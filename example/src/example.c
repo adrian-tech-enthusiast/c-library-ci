@@ -1,4 +1,5 @@
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,26 +17,45 @@ char *example_repeat(const char *text, size_t count) {
     return NULL;
   }
 
-  // calloc() sets the null character too.
-  char *result = calloc(text_length * count + 1, 1);
+  // Allocate the result, with room for its null character.
+  char *result = malloc(text_length * count + 1);
   if (result == NULL) {
     return NULL;
   }
   for (size_t i = 0; i < count; i++) {
     memcpy(result + i * text_length, text, text_length);
   }
+  result[text_length * count] = '\0';
   return result;
+}
+
+/**
+ * Tell whether the sum of two numbers fits in an int.
+ *
+ * @param int first
+ *   The first number.
+ * @param int second
+ *   The second number.
+ *
+ * @return bool
+ *   Whether it fits.
+ */
+static bool sum_fits(int first, int second) {
+  if (second > 0) {
+    return first <= INT_MAX - second;
+  }
+  return first >= INT_MIN - second;
 }
 
 /** {@inheritdoc} */
 int example_add(int first, int second, int *sum) {
   if (sum == NULL) {
-    return -1;
+    return 1;
   }
 
   // Refuse a sum that doesn't fit, before adding.
-  if ((second > 0 && first > INT_MAX - second) || (second < 0 && first < INT_MIN - second)) {
-    return -1;
+  if (!sum_fits(first, second)) {
+    return 1;
   }
   *sum = first + second;
   return 0;

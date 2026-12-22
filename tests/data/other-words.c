@@ -1,6 +1,7 @@
-/* camelCase
-   StillOne */
-// It isn't AndThis's name.
+/**
+ * camelCase
+ * StillOne
+ */
 #include <inttypes.h>
 #ifdef EXAMPLE_NEVER_SET
 #error Set neverSet first.
@@ -25,6 +26,7 @@ extern int example_mark(char mark, unsigned flags);
  *   1 when it is, otherwise 0.
  */
 int example_mark(char mark, unsigned flags) {
+  // It isn't AndThis's name.
   return mark == '\'' && flags == 0xFFu && example_text[0] == 'A' && flags > EXAMPLE_SIZE_TWO;
 }
 /** {@inheritdoc} */

@@ -5,6 +5,11 @@
   int second(int value)
 EXAMPLE_FUNCTION(example_third);
 struct example_work {
+  /**
+   * What to run.
+   *
+   * @var int (*run)(int value).
+   */
   int (*run)(int value);
 };
 int example_apply(int pick(int value), int value);

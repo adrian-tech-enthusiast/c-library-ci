@@ -29,7 +29,7 @@ char *example_repeat(const char *text, size_t count);
  *   Receives the sum; it stays as it was when the sum doesn't fit in an int.
  *
  * @return int
- *   0 on success, -1 when the sum doesn't fit or sum is NULL.
+ *   0 on success, 1 when the sum doesn't fit or sum is NULL.
  */
 int example_add(int first, int second, int *sum);
 

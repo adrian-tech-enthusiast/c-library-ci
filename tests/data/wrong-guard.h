@@ -1,6 +1,6 @@
-struct example_first {
-  int size;
-};
+extern int example_first;
+extern int example_third;
+
 #ifndef WRONG_GUARD_H
 #define WRONG_GUARD_H
 #ifndef EXAMPLE_SECOND_H

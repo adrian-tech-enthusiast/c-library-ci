@@ -101,10 +101,31 @@ The unit tests job also refuses code that is written in more than one way:
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
-| Functions | each has a doc comment above it: `/** ... */`, or `/** {@inheritdoc} */` when a header has it |
+| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
+| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it |
+| Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, and no path cut in two at the end of a line |
 | Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
+
+### The statements
+
+Each line does one thing, and each function can be read in one pass. The unit tests job refuses
+code that is written another way:
+
+| What | How it is written |
+|---|---|
+| A statement | whole, on one line, and one on each line; the body of an `if` or a loop between `{` and `}`, on lines of its own |
+| A list | on one line, or each row on a line of its own |
+| A call inside another call | its result gets a name on the line before |
+| `++` and `--` | a statement of their own, or the last part of a `for` |
+| A condition | no assignment inside; `== NULL` or `== 0` instead of a `!` before a variable; at most 3 tests, and more in a function with a name |
+| A choice, `?:` | never inside another one |
+| A function | at most 50 lines of code, and at most 3 blocks inside one another |
+| `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
+| An error message of the library | starts with `Error: ` |
+| Left out | `goto`, macros with parameters, a pointer that walks (`*p++`), `calloc()`, `gets()`, `strtok()`, and what C11 doesn't have, such as `strdup()` |
 
 The log lists every place with its file and line, and what to write there.
 
