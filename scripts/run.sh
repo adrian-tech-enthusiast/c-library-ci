@@ -25,6 +25,8 @@
 #                   unit tests, and x86-64-v2 for the other checks; CI sets
 #                   x86-64-v2 for all
 #   CC              the compiler; gcc by default
+#   MEMORY_LIMIT    the memory the tests may take under Valgrind, in GB; 12 by
+#                   default
 #   DEV_PREFIX      a folder that holds the pinned libraries already, in lib/
 #                   and include/; without it each pin is built from source
 #   GH_TOKEN        the token that reads the private pins, and that attaches

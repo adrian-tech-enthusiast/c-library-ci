@@ -88,8 +88,9 @@ gdb bin/lib<name>.app            # debugs the tests
 The unit tests build for the machine's own CPU, and the other checks for `x86-64-v2`, which
 every tool knows. `MARCH` sets another one for either; CI sets `x86-64-v2` for all. The Valgrind job
 sets `UNDER_VALGRIND=1`, so that a test can leave out what Valgrind can't judge: it computes
-a `long double` with a `double`'s precision. Tests run from the library's folder; when they
-write files there, run one job at a time.
+a `long double` with a `double`'s precision. It also gives the tests 12 GB of memory at most,
+because one that never frees could take the whole machine's; `MEMORY_LIMIT=20` makes it 20.
+Tests run from the library's folder; when they write files there, run one job at a time.
 
 ### Move to a new version
 

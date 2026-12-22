@@ -29,6 +29,7 @@ FAMILY_WARNING_FLAGS=(
 SANITIZER_FLAGS=(-fsanitize=address,undefined -fno-sanitize-recover=all);
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
+MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgrind, in GB.
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
@@ -600,6 +601,10 @@ run_sanitizers() {
 # The tests see UNDER_VALGRIND=1, so that one can leave out what Valgrind
 # can't judge: it computes a long double with a double's precision.
 #
+# They run with a limit on their memory. A test that never frees takes several
+# times more under Valgrind, enough for the system to stop other programs. The
+# sanitizers can't have this limit: they reserve far more than they use.
+#
 # Usage:
 #   run_valgrind;
 run_valgrind() {
@@ -607,11 +612,24 @@ run_valgrind() {
   if ! command -v valgrind > /dev/null; then
     fail "Valgrind is not installed.";
   fi;
+  if [[ ! "$MEMORY_LIMIT" =~ ^[1-9][0-9]{0,4}$ ]]; then
+    fail "MEMORY_LIMIT must be a whole number of GB, such as 12: \"$MEMORY_LIMIT\".";
+  fi;
   prepare_flags;
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   export UNDER_VALGRIND=1;
-  run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
+  (
+    # ulimit counts in KB. It can't raise a limit that is there already, and
+    # then the lower one stays.
+    ulimit -v $((MEMORY_LIMIT * 1024 * 1024)) 2> /dev/null;
+    run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
+  );
+  if [ $? -ne 0 ]; then
+    # Without memory, a test can fail in any way: name the limit each time.
+    echo "The tests had at most $MEMORY_LIMIT GB of memory. If they ran out of it, set MEMORY_LIMIT to more." >&2;
+    exit 1;
+  fi;
 }
 
 # Function to compile the library and its tests with gcc's static analyzer.
