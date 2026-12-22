@@ -8,6 +8,15 @@ struct example_work {
   int (*run)(int value);
 };
 int example_apply(int pick(int value), int value);
+/**
+ * Return a value when it is large enough.
+ *
+ * @param int *value
+ *   The value.
+ *
+ * @return int*
+ *   The value, or NULL.
+ */
 static inline int *twice(int *value) {
   return abs(*value) > 1 ? value : NULL;
 }

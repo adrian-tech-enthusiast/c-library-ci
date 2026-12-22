@@ -11,9 +11,9 @@
 #   scripts/run.sh <library folder> [job] [argument]
 #
 # Jobs:
-#   unit-tests      check the names, build the library and its tests into
-#                   bin/, and run the tests and the README's examples; the
-#                   default
+#   unit-tests      check the code style, build the library and its tests
+#                   into bin/, and run the tests and the README's examples;
+#                   the default
 #   sanitizers      run the tests under the address, leak and
 #                   undefined-behaviour sanitizers
 #   valgrind        run the tests under Valgrind's Memcheck

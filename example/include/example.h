@@ -33,4 +33,4 @@ char *example_repeat(const char *text, size_t count);
  */
 int example_add(int first, int second, int *sum);
 
-#endif /* EXAMPLE_H */
+#endif // EXAMPLE_H

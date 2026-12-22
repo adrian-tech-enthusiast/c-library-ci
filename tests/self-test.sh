@@ -373,6 +373,71 @@ case_names_written_another_way() {
   expect_lines unit-tests 'write it in' 9;
 }
 
+# Each place is listed with its line, and all in one run.
+case_code_written_another_way() {
+  expect_failures '';
+  cp "$REPOSITORY_PATH/tests/data/wrong-style.h" include/wrong_style.h;
+  cp "$REPOSITORY_PATH/tests/data/wrong-style.c" src/wrong_style.c;
+  expect fails unit-tests 'include/wrong_style.h:2: start the header with #ifndef WRONG_STYLE_H.';
+  expect fails unit-tests 'include/wrong_style.h:3: write #define WRONG_STYLE_H under the #ifndef.';
+  expect fails unit-tests 'include/wrong_style.h:11: the doc comment of the field says "@var int width.": write "@var int size.".';
+  expect fails unit-tests 'include/wrong_style.h:25: the doc comment says "@param struct example_box* box": write "@param struct example_box *box".';
+  expect fails unit-tests 'include/wrong_style.h:25: the doc comment says "@param int count": write "@param size_t count".';
+  expect fails unit-tests 'include/wrong_style.h:25: the doc comment says "@return int": write "@return struct example_box*".';
+  expect fails unit-tests 'include/wrong_style.h:33: the doc comment has 0 @param, and the function 1 parameters.';
+  expect fails unit-tests 'include/wrong_style.h:33: the doc comment has a @return, and the function returns nothing.';
+  expect fails unit-tests 'include/wrong_style.h: end the header with #endif // WRONG_STYLE_H.';
+  expect fails unit-tests 'src/wrong_style.c:2: write the comment of the function as a doc comment, /** ... */.';
+  expect fails unit-tests 'src/wrong_style.c:6: the function has no doc comment.';
+  expect fails unit-tests 'src/wrong_style.c:7: indent with 2 spaces for each level.';
+  expect fails unit-tests 'src/wrong_style.c:11: write /** {@inheritdoc} */ on one line.';
+  expect fails unit-tests 'src/wrong_style.c:13: write the * next to the name: char *name.';
+  expect fails unit-tests 'src/wrong_style.c:14: put a space before the ( and the {.';
+  expect fails unit-tests 'src/wrong_style.c:15: write a cast without a space: (int)value.';
+  expect fails unit-tests 'src/wrong_style.c:17: leave out the cast of malloc, calloc and realloc.';
+  expect fails unit-tests 'src/wrong_style.c:18: put a space before the ( and the {.';
+  expect fails unit-tests 'src/wrong_style.c:21: put else on the line of the } before it.';
+  expect fails unit-tests 'src/wrong_style.c:24: indent with spaces, not with a tab.';
+  expect fails unit-tests 'src/wrong_style.c:24: give the struct, union or enum a name.';
+  expect fails unit-tests 'src/wrong_style.c:25: remove the spaces at the end of the line.';
+  expect fails unit-tests 'src/wrong_style.c:16: put the body between { and }, on lines of its own.';
+  expect_lines unit-tests 'wrong_style' 23;
+}
+
+# The header is the last file the check reads.
+case_a_header_with_two_guards() {
+  expect_failures '';
+  cp "$REPOSITORY_PATH/tests/data/wrong-guard.h" tests/wrong_guard.h;
+  expect fails unit-tests 'tests/wrong_guard.h:4: put the include guard above all the code.';
+  expect fails unit-tests 'tests/wrong_guard.h:6: one header has one include guard.';
+  expect fails unit-tests 'tests/wrong_guard.h: end the header with #endif // WRONG_GUARD_H.';
+  expect_lines unit-tests 'wrong_guard' 3;
+}
+
+case_a_name_that_starts_with_an_underscore() {
+  expect_failures '';
+  replace src/example.c '/** {@inheritdoc} */
+int example_add(' '/**
+ * Give one.
+ *
+ * @return int
+ *   One.
+ */
+static int _example_one(void) {
+  return 1;
+}
+
+/** {@inheritdoc} */
+int example_add(';
+  expect fails unit-tests '_example_one starts with an underscore, which C keeps for itself';
+}
+
+case_another_librarys_header_in_quotes() {
+  add_pin public;
+  replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
+  expect_failures 'unit-tests' "src/example.c:6: write #include <word.h>: quotes are for the library's own headers.";
+}
+
 # In a comment, a text or the README's own words, a name is only a word.
 case_words_that_are_not_names() {
   add_code src/example.c other-words.c;
@@ -456,8 +521,8 @@ case_a_header_only_library() {
   rm -r src tests README.md .github/library.conf;
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
-  printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif /* EXAMPLE_H */' > include/example.h;
-  printf '%s\n' '#include "../include/example.h"' 'int main(void) {' '  return example_double(2) == 4 ? 0 : 1;' '}' > tests/main.c;
+  printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' > include/example.h;
+  printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return example_double(2) == 4 ? 0 : 1;' '}' > tests/main.c;
   expect_failures '';
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.so;

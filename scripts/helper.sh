@@ -521,28 +521,6 @@ check_headers() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to check the public headers' quoted includes: each names a header
-# of this library or of a pin. gcc also finds a system header named that way,
-# but other compilers may not.
-#
-# Usage:
-#   check_quoted_includes;
-check_quoted_includes() {
-  local public_headers=();
-  local header='';
-  local included_names='';
-  local included_name='';
-  list_files public_headers '*.h' "$PROJECT_PATH/include";
-  for header in "${public_headers[@]}"; do
-    included_names=$(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"([^"]+)".*/\1/p' "$header");
-    for included_name in $included_names; do
-      if [ ! -f "$PROJECT_PATH/include/$included_name" ] && [ ! -f "$PINS_PATH/include/$included_name" ]; then
-        fail "$header: write #include <$included_name>; quotes are for this library's headers and its pins'.";
-      fi;
-    done;
-  done;
-}
-
 # Function to create the shared and the static library.
 #
 # Arguments:
@@ -575,24 +553,30 @@ build_library() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to check that the names in the library's C code are written one way:
-# see names.awk. It reads every C file but those a build makes, and the C code
-# of the README.
+# Function to check that the library's C code is written one way: its names
+# (see names.awk), and its layout and doc comments (see style.awk). It reads
+# every C file but those a build makes, and the names in the README's C code.
 #
 # Usage:
-#   check_names;
-check_names() {
+#   check_code_style;
+check_code_style() {
+  local code_files=();
+  local code_file='';
   local named_files=();
-  local named_file='';
-  while IFS= read -r -d '' named_file; do
-    named_files+=("${named_file#./}");
+  while IFS= read -r -d '' code_file; do
+    code_files+=("${code_file#./}");
   done < <(find . \( -path ./build -o -path ./bin -o -name '.?*' \) -prune -o -type f -name '*.[ch]' -print0 | sort -z);
+  named_files=("${code_files[@]}");
   if [ -f README.md ]; then
     named_files+=(README.md);
   fi;
-  awk -v allowed_names="$ALLOWED_NAMES" -v function_prefixes="$FUNCTION_PREFIXES" -f "$SCRIPTS_PATH/names.awk" "${named_files[@]}" >&2;
+  awk -v allowed_names="$ALLOWED_NAMES" -v function_prefixes="$FUNCTION_PREFIXES" -f "$SCRIPTS_PATH/code.awk" -f "$SCRIPTS_PATH/names.awk" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
+  fi;
+  awk -f "$SCRIPTS_PATH/code.awk" -f "$SCRIPTS_PATH/style.awk" "${code_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
 }
 
@@ -735,7 +719,7 @@ check_readme() {
   echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
 }
 
-# Function to check the names, to build the library and its tests into bin/, to
+# Function to check the code style, to build the library and its tests into bin/, to
 # run the tests, and to check the README's examples.
 #
 # Usage:
@@ -745,8 +729,7 @@ run_unit_tests() {
   prepare_flags;
   clean_folder "$build_path";
   clean_folder "$PROJECT_PATH/bin";
-  check_names;
-  check_quoted_includes;
+  check_code_style;
   check_headers "$build_path/headers";
   build_tests "$PROJECT_PATH/bin" "$build_path";
   # A library without src/ is header-only.
