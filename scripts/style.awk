@@ -172,6 +172,10 @@ function check_layout(code, line,    indent) {
   if (code ~ /^ *else([^A-Za-z_0-9]|$)/) {
     report("put else on the line of the } before it.");
   }
+  # A block of OpenMP starts on its own line, under the #pragma.
+  if (code ~ /^ *\{$/ && previous_code !~ /^ *#/ && previous_code ~ /[)=A-Za-z_0-9]$/) {
+    report("put the { at the end of the line before it.");
+  }
   if (code ~ /^ *(\} else )?(if|for|while) \(.*\).*;$/ && code !~ /\{$/) {
     report("put the body between { and }, on lines of its own.");
   }
@@ -218,6 +222,7 @@ FNR == 1 {
   directive_count = 0;
   has_code = 0;
   in_struct = 0;
+  previous_code = "";
   forget_comment();
 }
 
@@ -228,6 +233,12 @@ FNR == 1 {
   }
   if ($0 ~ /[ \r]$/) {
     report("remove the spaces at the end of the line.");
+  }
+  if ($0 ~ /^ *(\/\/|\*).*[A-Za-z0-9]\/[^ ]*-$/) {
+    report("write the path whole, on the next line.");
+  }
+  if ((in_comment && $0 ~ /^ *\*[^ \/*]/) || $0 ~ /^ *\/\/[^ \/]/) {
+    report("put a space before the text of the comment.");
   }
   starts_in_comment = in_comment;
   code = remove_texts($0);
@@ -274,6 +285,7 @@ FNR == 1 {
   } else if (code ~ /^\}/) {
     in_struct = 0;
   }
+  previous_code = code;
   forget_comment();
 }
 

@@ -401,7 +401,11 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:24: give the struct, union or enum a name.';
   expect fails unit-tests 'src/wrong_style.c:25: remove the spaces at the end of the line.';
   expect fails unit-tests 'src/wrong_style.c:16: put the body between { and }, on lines of its own.';
-  expect_lines unit-tests 'wrong_style' 23;
+  expect fails unit-tests 'src/wrong_style.c:29: put a space before the text of the comment.';
+  expect fails unit-tests 'src/wrong_style.c:29: write the path whole, on the next line.';
+  expect fails unit-tests 'src/wrong_style.c:36: put the { at the end of the line before it.';
+  expect fails unit-tests 'src/wrong_style.c:37: put a space before the text of the comment.';
+  expect_lines unit-tests 'wrong_style' 27;
 }
 
 # The header is the last file the check reads.
