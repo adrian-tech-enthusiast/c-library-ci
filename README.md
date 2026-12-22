@@ -97,12 +97,13 @@ The unit tests job also refuses code that is written in more than one way:
 | What | How it is written |
 |---|---|
 | Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
-| Pointers, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast |
+| Pointers, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast. The `{` stands at the end of a line, except under a `#pragma omp` |
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
 | Functions | each has a doc comment above it: `/** ... */`, or `/** {@inheritdoc} */` when a header has it |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Text of a comment | a space before it, and no path cut in two at the end of a line |
 | Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
 
 The log lists every place with its file and line, and what to write there.
