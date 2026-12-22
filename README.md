@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks that each header compiles on its own, and compiles and runs the examples of the library's README |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names in the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer |
@@ -49,6 +49,8 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `TEST_DEFINES` | the macros the tests are built with |
 | `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
+| `FUNCTION_PREFIXES` | what every public function starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
+| `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 
 Four more are for a library that isn't ready for the rules. Put a comment above each with
 the reason, or with the issue that removes it:
@@ -76,6 +78,17 @@ already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
+
+### The names
+
+Names are written one way, in every C file and in the README's C code:
+
+| In snake_case | In capitals |
+|---|---|
+| structs, unions, enums, functions, members, variables and files: `struct json_node` | macros and the values of an enum: `JSON_ARRAY` |
+
+The log lists every wrong name with its file and line. One thing it can't tell: a name all in
+capitals after a type from a `typedef` may be a macro, so it isn't listed.
 
 ### The README's examples
 
