@@ -27,7 +27,7 @@ trap 'rm -rf "$WORK_PATH"' EXIT;
 CHECKS='unit-tests sanitizers valgrind analyzer';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN;
+unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT;
 
 # Function to report that a case didn't end as it should.
 #
@@ -299,6 +299,18 @@ case_a_header_only_library() {
 case_the_valgrind_switch() {
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += check("not under Valgrind", getenv("UNDER_VALGRIND") == NULL);';
   expect_failures 'valgrind' 'FAIL: not under Valgrind';
+}
+
+case_the_memory_limit() {
+  # The compiler would remove a block that nothing uses, so print where it is.
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(2000000000);\n  printf("%p\\n", (void *)block);\n  failures += check("2 GB of memory", block != NULL);\n  free(block);';
+  expect_failures '';
+
+  # Only the Valgrind job has the limit.
+  export MEMORY_LIMIT=1;
+  expect_failures 'valgrind' 'The tests had at most 1 GB of memory.';
+  export MEMORY_LIMIT=1.5;
+  expect fails valgrind 'MEMORY_LIMIT must be';
 }
 
 case_a_macro_for_the_tests() {
