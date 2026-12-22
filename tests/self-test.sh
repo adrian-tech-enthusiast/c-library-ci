@@ -253,6 +253,37 @@ case_two_sources_with_one_name() {
   expect_failures "$CHECKS" 'two source files share a name';
 }
 
+# The compiler writes down which CPU each job builds for.
+case_the_cpu_of_each_job() {
+  local check='';
+  local expected='';
+  local built_for='';
+  unset MARCH;
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" | grep -e -march >> "$CASE_PATH/cpus.txt";' 'exec gcc "$@"' > "$CASE_PATH/programs/compiler";
+  chmod +x "$CASE_PATH/programs/compiler";
+  export CC="$CASE_PATH/programs/compiler";
+  for check in $CHECKS; do
+    rm -f "$CASE_PATH/cpus.txt";
+    expect passes "$check";
+    built_for=$(sort -u "$CASE_PATH/cpus.txt");
+    expected='-march=x86-64-v2';
+    if [ "$check" = 'unit-tests' ]; then
+      expected='-march=native';
+    fi;
+    if [ "$built_for" != "$expected" ]; then
+      report "$check builds with $built_for; expected: $expected.";
+    fi;
+  done;
+  export MARCH=x86-64-v3;
+  rm "$CASE_PATH/cpus.txt";
+  expect passes unit-tests;
+  built_for=$(sort -u "$CASE_PATH/cpus.txt");
+  if [ "$built_for" != '-march=x86-64-v3' ]; then
+    report "MARCH does not count: $built_for.";
+  fi;
+}
+
 case_a_header_only_library() {
   rm -r src tests .github/library.conf;
   mkdir tests;

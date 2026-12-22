@@ -21,13 +21,28 @@
 #   attach <tag>    attach the built release files to a GitHub release
 #
 # Environment:
-#   MARCH           the CPU to build for; native by default, x86-64-v2 in CI
+#   MARCH           the CPU to build for: by default this machine's own for the
+#                   unit tests, and x86-64-v2 for the other checks; CI sets
+#                   x86-64-v2 for all
 #   CC              the compiler; gcc by default
 #   DEV_PREFIX      a folder that holds the pinned libraries already, in lib/
 #                   and include/; without it each pin is built from source
 #   GH_TOKEN        the token that reads the private pins, and that attaches
 #                   the release files
 #   PREFIX          where the install job copies to; /usr/local by default
+
+# The library's folder and the job.
+PROJECT_PATH=$(readlink -f "$1");
+JOB=${2:-unit-tests};
+JOB_ARGUMENT=${3:-};
+
+# The CPU to build for. The other checks don't use this machine's own:
+# Valgrind stops at an instruction it doesn't know, and a new CPU has some.
+if [ "$JOB" = 'unit-tests' ]; then
+  MARCH=${MARCH:-native};
+else
+  MARCH=${MARCH:-x86-64-v2};
+fi;
 
 # Find this script's folder, and load the functions.
 script_path=$(readlink -f "$0");
@@ -37,11 +52,6 @@ if [ $? -ne 0 ]; then
   echo "Error: cannot load helper.sh." >&2;
   exit 1;
 fi;
-
-# The library's folder and the job.
-PROJECT_PATH=$(readlink -f "$1");
-JOB=${2:-unit-tests};
-JOB_ARGUMENT=${3:-};
 cd "$PROJECT_PATH" || exit 1;
 
 # The pins and library.conf decide what the compiler finds, not the machine.

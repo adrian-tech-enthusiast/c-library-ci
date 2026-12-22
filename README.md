@@ -85,7 +85,8 @@ the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both 
 gdb bin/lib<name>.app            # debugs the tests
 ```
 
-The library is built for the machine's own CPU, or for the one in `MARCH`. The Valgrind job
+The unit tests build for the machine's own CPU, and the other checks for `x86-64-v2`, which
+every tool knows. `MARCH` sets another one for either; CI sets `x86-64-v2` for all. The Valgrind job
 sets `UNDER_VALGRIND=1`, so that a test can leave out what Valgrind can't judge: it computes
 a `long double` with a `double`'s precision. Tests run from the library's folder; when they
 write files there, run one job at a time.
