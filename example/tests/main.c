@@ -65,6 +65,12 @@ static int test_example_add(void) {
   return failures;
 }
 
+/**
+ * Run every check.
+ *
+ * @return int
+ *   EXIT_SUCCESS when every check holds, otherwise EXIT_FAILURE.
+ */
 int main(void) {
   int failures = test_example_repeat();
   failures += test_example_add();

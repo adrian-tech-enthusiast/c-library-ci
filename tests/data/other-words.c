@@ -13,6 +13,18 @@ enum example_size {
 };
 static const char example_text[] = "aText \" MoreText %" PRIu64;
 extern int example_mark(char mark, unsigned flags);
+/**
+ * Tells whether a mark is set.
+ *
+ * @param char mark
+ *   The mark.
+ * @param unsigned flags
+ *   The flags.
+ *
+ * @return int
+ *   1 when it is, otherwise 0.
+ */
 int example_mark(char mark, unsigned flags) {
   return mark == '\'' && flags == 0xFFu && example_text[0] == 'A' && flags > EXAMPLE_SIZE_TWO;
 }
+/** {@inheritdoc} */

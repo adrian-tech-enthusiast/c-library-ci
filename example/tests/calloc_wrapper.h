@@ -24,4 +24,4 @@ void fail_next_calloc(void);
  */
 void *__wrap_calloc(size_t count, size_t size);
 
-#endif /* CALLOC_WRAPPER_H */
+#endif // CALLOC_WRAPPER_H

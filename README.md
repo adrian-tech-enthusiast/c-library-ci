@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names in the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer |
@@ -89,6 +89,23 @@ Names are written one way, in every C file and in the README's C code:
 
 The log lists every wrong name with its file and line. One thing it can't tell: a name all in
 capitals after a type from a `typedef` may be a macro, so it isn't listed.
+
+### The code style
+
+The unit tests job also refuses code that is written in more than one way:
+
+| What | How it is written |
+|---|---|
+| Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
+| Pointers, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast |
+| Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
+| Includes | quotes for the library's own headers, and `<word.h>` for every other one |
+| Structs, unions and enums | each has a name |
+| Functions | each has a doc comment above it: `/** ... */`, or `/** {@inheritdoc} */` when a header has it |
+| Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
+
+The log lists every place with its file and line, and what to write there.
 
 ### The README's examples
 

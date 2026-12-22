@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../include/example.h"
 
+/** {@inheritdoc} */
 char *example_repeat(const char *text, size_t count) {
   if (text == NULL) {
     return NULL;
@@ -26,6 +27,7 @@ char *example_repeat(const char *text, size_t count) {
   return result;
 }
 
+/** {@inheritdoc} */
 int example_add(int first, int second, int *sum) {
   if (sum == NULL) {
     return -1;

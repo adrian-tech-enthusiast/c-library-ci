@@ -2,7 +2,8 @@
 # @brief Lists the names in C code that are not written the family's way.
 #
 # Structs, functions, members, variables and files are in snake_case. Macros
-# and the values of an enum are in capitals. It reads C files, and the C blocks
+# and the values of an enum are in capitals. No name starts with an underscore:
+# C keeps those for the compiler and its library. It reads C files, and the C blocks
 # of a README, and prints each wrong name once, where it stands first. It ends
 # with 1 when there is one.
 #
@@ -15,7 +16,7 @@
 #                      "vector matrix"; empty leaves this check out
 #
 # @usage
-#   awk -v allowed_names='' -v function_prefixes='' -f names.awk src/*.c;
+#   awk -v allowed_names='' -v function_prefixes='' -f code.awk -f names.awk src/*.c;
 
 BEGIN {
   allowed_count = split(allowed_names, allowed_list, " ");
@@ -43,41 +44,6 @@ function report(name, problem) {
   printf "%s:%d: %s %s\n", FILENAME, FNR, name, problem;
 }
 
-# Return a line without its comments, and with every text and character empty.
-function remove_texts(line,    code, mark, text_pattern) {
-  code = "";
-  while (line != "") {
-    if (in_comment) {
-      if (!match(line, /\*\//)) {
-        return code;
-      }
-      in_comment = 0;
-      line = substr(line, RSTART + RLENGTH);
-      continue;
-    }
-    if (!match(line, /\/\/|\/\*|["']/)) {
-      return code line;
-    }
-    mark = substr(line, RSTART, RLENGTH);
-    code = code substr(line, 1, RSTART - 1) " ";
-    line = substr(line, RSTART + RLENGTH);
-    if (mark == "//") {
-      return code;
-    }
-    if (mark == "/*") {
-      in_comment = 1;
-      continue;
-    }
-    text_pattern = mark == "\"" ? "^([^\"\\\\]|\\\\.)*\"" : "^([^'\\\\]|\\\\.)*'";
-    if (!match(line, text_pattern)) {
-      return code;
-    }
-    code = code "\"";
-    line = substr(line, RSTART + RLENGTH);
-  }
-  return code;
-}
-
 # Forget the code before this token: a file or a block starts.
 function start_code() {
   in_comment = 0;
@@ -97,6 +63,10 @@ function names_type(token) {
 # Check a name where it stands: the two tokens before it say what it is.
 function check_name(name) {
   is_used[name] = 1;
+  if (name ~ /^_[a-z]/) {
+    report(name, "starts with an underscore, which C keeps for itself: use static, or a prefix of the library.");
+    return;
+  }
   if (enum_step == "value") {
     enum_step = "after value";
     if (name ~ /[a-z]/) {
