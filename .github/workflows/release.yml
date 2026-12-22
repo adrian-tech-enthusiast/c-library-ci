@@ -1,0 +1,49 @@
+# Builds a library and attaches the files to its release, called from the
+# library's own release.yml.
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: The library's folder; only this repository's own CI sets it, to release the example with the scripts beside it.
+        type: string
+        default: .
+    secrets:
+      GH_TOKEN:
+        description: Reads the private libraries that deps.txt names.
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    name: Build and attach the release files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.directory }}
+    env:
+      MARCH: x86-64-v2
+      C_LIBRARY_CI_PATH: ${{ inputs.directory != '.' && github.workspace || '' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build the library and run its tests
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          .github/build.sh;
+
+      - name: Attach the release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          .github/build.sh attach "$TAG";

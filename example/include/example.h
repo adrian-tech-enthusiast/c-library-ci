@@ -1,0 +1,36 @@
+#ifndef EXAMPLE_H
+#define EXAMPLE_H
+
+#include <stddef.h>
+
+/**
+ * Repeat a text.
+ *
+ * @param const char *text
+ *   The text; it ends with a null character.
+ * @param size_t count
+ *   How many times to repeat it; 0 gives an empty text.
+ *
+ * @return char*
+ *   A new text, which the caller frees with free(). NULL when text is NULL,
+ *   when the result would be too long for a size_t, or when there is no
+ *   memory left.
+ */
+char *example_repeat(const char *text, size_t count);
+
+/**
+ * Add two numbers whose sum may not fit.
+ *
+ * @param int first
+ *   The first number.
+ * @param int second
+ *   The second number.
+ * @param int *sum
+ *   Receives the sum; it stays as it was when the sum doesn't fit in an int.
+ *
+ * @return int
+ *   0 on success, -1 when the sum doesn't fit or sum is NULL.
+ */
+int example_add(int first, int second, int *sum);
+
+#endif /* EXAMPLE_H */

@@ -1,0 +1,74 @@
+#!/bin/bash
+#
+# @file run.sh
+# @brief Runs one job on a C library: a check, or one of its release's steps.
+#
+# A library's own .github/build.sh fetches this repository and runs this
+# script. It reads what is particular to the library from
+# .github/library.conf and .github/deps.txt, and treats every library alike.
+#
+# @usage
+#   scripts/run.sh <library folder> [job] [argument]
+#
+# Jobs:
+#   unit-tests      build the library and its tests into bin/, and run the
+#                   tests; the default
+#   sanitizers      run the tests under the address, leak and
+#                   undefined-behaviour sanitizers
+#   valgrind        run the tests under Valgrind's Memcheck
+#   analyzer        compile the library and its tests with gcc's analyzer
+#   install         copy the built library and its headers into $PREFIX
+#   attach <tag>    attach the built release files to a GitHub release
+#
+# Environment:
+#   MARCH           the CPU to build for; native by default, x86-64-v2 in CI
+#   CC              the compiler; gcc by default
+#   DEV_PREFIX      a folder that holds the pinned libraries already, in lib/
+#                   and include/; without it each pin is built from source
+#   GH_TOKEN        the token that reads the private pins, and that attaches
+#                   the release files
+#   PREFIX          where the install job copies to; /usr/local by default
+
+# Find this script's folder, and load the functions.
+script_path=$(readlink -f "$0");
+SCRIPTS_PATH=$(dirname "$script_path");
+source "$SCRIPTS_PATH/helper.sh";
+if [ $? -ne 0 ]; then
+  echo "Error: cannot load helper.sh." >&2;
+  exit 1;
+fi;
+
+# The library's folder and the job.
+PROJECT_PATH=$(readlink -f "$1");
+JOB=${2:-unit-tests};
+JOB_ARGUMENT=${3:-};
+cd "$PROJECT_PATH" || exit 1;
+
+# The pins and library.conf decide what the compiler finds, not the machine.
+unset CPATH C_INCLUDE_PATH LIBRARY_PATH LD_LIBRARY_PATH;
+
+# Read the library's settings, and check that its files name one version.
+read_settings "$PROJECT_PATH/.github/library.conf";
+check_versions "$PROJECT_PATH/.github";
+
+# Leave out a check the library does not pass yet, and say so.
+for skipped_check in $SKIPPED_CHECKS; do
+  if [ "$JOB" = "$skipped_check" ]; then
+    echo "$NAME: $JOB SKIPPED: library.conf names it in SKIPPED_CHECKS.";
+    exit 0;
+  fi;
+done;
+
+# The log says which compiler ran.
+"$COMPILER" --version | head -n 1;
+
+case "$JOB" in
+  unit-tests) run_unit_tests ;;
+  sanitizers) run_sanitizers ;;
+  valgrind) run_valgrind ;;
+  analyzer) run_analyzer ;;
+  install) install_library "${PREFIX:-/usr/local}" ;;
+  attach) attach_release_files "$JOB_ARGUMENT" ;;
+  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, install or attach." ;;
+esac;
+echo "$NAME: $JOB passed.";

@@ -1,0 +1,50 @@
+# This repository's own CI: the self-test, and the example checked the way a
+# library is.
+name: Self-test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  self-test:
+    name: Self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v6
+
+      - name: Install Valgrind
+        run: |
+          sudo apt-get update;
+          sudo apt-get install -y valgrind;
+
+      - name: Run the self-test
+        run: |
+          .github/build.sh;
+
+  example:
+    name: Example
+    uses: ./.github/workflows/checks.yml
+    with:
+      directory: example
+
+  required:
+    name: Run Unit Testing
+    needs:
+      - self-test
+      - example
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every check passed
+        run: |
+          test "${{ needs.self-test.result }} ${{ needs.example.result }}" = "success success";

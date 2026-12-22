@@ -1,0 +1,18 @@
+# Each release of this repository also releases the example, so the release
+# workflow runs before a library uses it.
+name: Release the example
+
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release
+    uses: ./.github/workflows/release.yml
+    with:
+      directory: example
