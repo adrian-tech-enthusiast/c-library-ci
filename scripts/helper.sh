@@ -33,8 +33,11 @@ MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgri
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
+# The warnings a README's example is compiled with: those a careful user has.
+EXAMPLE_FLAGS=(-Wall -Wextra -Werror -pedantic-errors);
 CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
 CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
+EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
 # The settings of library.conf, with their defaults.
 NAME='';                   # The library's name, such as libjson.
@@ -46,6 +49,7 @@ STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O3';      # The optimization the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
+FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 
 # Function to end the script with a message.
 #
@@ -87,7 +91,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS)
+      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *) fail "library.conf: unknown setting ${BASH_REMATCH[1]}." ;;
@@ -103,6 +107,9 @@ read_settings() {
   fi;
   if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]$ ]]; then
     fail "library.conf: ANALYZER_LEVEL must be -O0, -O1, -O2 or -O3.";
+  fi;
+  if [[ ! "$FAILING_EXAMPLES" =~ ^([1-9][0-9]*( [1-9][0-9]*)*)?$ ]]; then
+    fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
   fi;
 }
 
@@ -563,7 +570,147 @@ build_library() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to build the library and its tests into bin/, and to run the tests.
+# Function to write each C block of README.md to a file of its own,
+# block_<line>.c, where <line> is the block's first line in the README. A
+# #line at the top makes the compiler name the README's lines.
+#
+# Arguments:
+#   $1 - The README.
+#   $2 - The folder the files go into.
+#
+# Usage:
+#   extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
+extract_readme_blocks() {
+  local readme_file=$1;
+  local blocks_path=$2;
+  awk -v folder="$blocks_path" '
+    /^[ \t]*```[ \t]*$/ && block != "" { close(block); block = ""; next }
+    /^[ \t]*```[cC][ \t]*$/ && block == "" {
+      block = sprintf("%s/block_%05d.c", folder, NR + 1);
+      printf "#line %d \"README.md\"\n", NR + 1 > block;
+      next;
+    }
+    block != "" { print > block }
+  ' "$readme_file";
+  if [ $? -ne 0 ]; then
+    fail "cannot read the C code of $readme_file.";
+  fi;
+}
+
+# Function to check that the README's C code includes the installed headers,
+# this library's and its pins', with angle brackets. With quotes, a file of
+# that name beside the user's program is taken first.
+#
+# Arguments:
+#   $1... - The files with the blocks.
+#
+# Usage:
+#   check_readme_includes "${blocks[@]}";
+check_readme_includes() {
+  local block='';
+  local included_names='';
+  local included_name='';
+  for block in "$@"; do
+    included_names=$(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"([^"]+)".*/\1/p' "$block");
+    for included_name in $included_names; do
+      if [ -f "$PROJECT_PATH/include/$included_name" ] || [ -f "$PINS_PATH/include/$included_name" ]; then
+        fail "README.md: write #include <$included_name>, as for every installed header.";
+      fi;
+    done;
+  done;
+}
+
+# Function to compile one example as a user would, against the built library,
+# and to run it in an empty folder.
+#
+# Arguments:
+#   $1 - The file with the example.
+#   $2 - The example's number in the README, from 1.
+#   $3 - An empty folder for it.
+#
+# Usage:
+#   run_readme_example "$build_path/block_00082.c" 1 "$build_path/example_1";
+run_readme_example() {
+  local source_file=$1;
+  local example_number=$2;
+  local run_path=$3;
+  local library_flags=();
+  local expected='success';
+  local exit_code=0;
+  local line='';
+  local name='';
+  line=${source_file##*_};
+  line=${line%.c};
+  name="README.md: example $example_number, on line $((10#$line)),";
+  if [ -d "$PROJECT_PATH/src" ]; then
+    library_flags=(-L"$PROJECT_PATH/bin" -l"${NAME#lib}");
+  fi;
+  "$COMPILER" -std="$C_STANDARD" "${EXAMPLE_FLAGS[@]}" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" -o "$run_path.app" "$source_file" "${library_flags[@]}" "${LINK_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "$name does not compile.";
+  fi;
+
+  # An example that waits for ever, or for an answer, must not hold the job.
+  clean_folder "$run_path";
+  cd "$run_path" || exit 1;
+  LD_LIBRARY_PATH="$PROJECT_PATH/bin:$PINS_PATH/lib" timeout "$EXAMPLE_SECONDS" "$run_path.app" < /dev/null;
+  exit_code=$?;
+  cd "$PROJECT_PATH" || exit 1;
+
+  # timeout ends with 124; a program that a signal stops, with 128 or more.
+  if [ "$exit_code" -eq 124 ]; then
+    fail "$name still ran after $EXAMPLE_SECONDS seconds.";
+  fi;
+  if [ "$exit_code" -ge 128 ]; then
+    fail "$name crashed: exit code $exit_code.";
+  fi;
+  if [[ " $FAILING_EXAMPLES " == *" $example_number "* ]]; then
+    expected='an error';
+  fi;
+  if [ "$expected" = 'success' ] && [ "$exit_code" -ne 0 ]; then
+    fail "$name ended with exit code $exit_code. If it must, name it in FAILING_EXAMPLES.";
+  fi;
+  if [ "$expected" = 'an error' ] && [ "$exit_code" -eq 0 ]; then
+    fail "$name ended without an error, but library.conf names it in FAILING_EXAMPLES.";
+  fi;
+}
+
+# Function to compile and run the examples of README.md: its C blocks with a
+# main(). The others are fragments, which can't be compiled on their own.
+#
+# Arguments:
+#   $1 - The folder for the examples.
+#
+# Usage:
+#   check_readme "$PROJECT_PATH/build/unit-tests/readme";
+check_readme() {
+  local build_path=$1;
+  local blocks=();
+  local block='';
+  local example_count=0;
+  local example_number='';
+  clean_folder "$build_path";
+  if [ -f "$PROJECT_PATH/README.md" ]; then
+    extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
+  fi;
+  list_files blocks 'block_*.c' "$build_path";
+  check_readme_includes "${blocks[@]}";
+  for block in "${blocks[@]}"; do
+    if grep -qE '^[[:space:]]*int[[:space:]]+main[[:space:]]*\(' "$block"; then
+      example_count=$((example_count + 1));
+      run_readme_example "$block" "$example_count" "$build_path/example_$example_count";
+    fi;
+  done;
+  for example_number in $FAILING_EXAMPLES; do
+    if [ "$example_number" -gt "$example_count" ]; then
+      fail "library.conf: FAILING_EXAMPLES names example $example_number, but README.md has $example_count.";
+    fi;
+  done;
+  echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
+}
+
+# Function to build the library and its tests into bin/, to run the tests, and
+# to check the README's examples.
 #
 # Usage:
 #   run_unit_tests;
@@ -580,6 +727,7 @@ run_unit_tests() {
     build_library "$PROJECT_PATH/bin" "$build_path/library";
   fi;
   run_tests "$PROJECT_PATH/bin" "$build_path";
+  check_readme "$build_path/readme";
 }
 
 # Function to run the tests under the sanitizers, which end the run at the

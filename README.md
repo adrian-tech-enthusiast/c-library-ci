@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, and checks that each header compiles on its own |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks that each header compiles on its own, and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer |
@@ -48,6 +48,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `TEST_WRAPS` | the functions the tests replace, such as `malloc`: a call to `malloc()` then reaches the tests' `__wrap_malloc()` |
 | `TEST_DEFINES` | the macros the tests are built with |
 | `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
+| `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 
 Four more are for a library that isn't ready for the rules. Put a comment above each with
 the reason, or with the issue that removes it:
@@ -75,6 +76,16 @@ already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
+
+### The README's examples
+
+Every C block of the library's `README.md` that has an `int main` is an example. It is compiled
+as a user would, with `-Wall -Wextra -pedantic` and the library's C standard, linked with the built
+library, and run in an empty folder for 60 seconds at most (`EXAMPLE_SECONDS` changes that). A
+warning, a crash or an exit code other than 0 fails the job. The other C blocks are fragments:
+the log says how many there are, so that you notice an example that isn't checked.
+
+In both, the installed headers are included with angle brackets: `#include <json.h>`.
 
 ### Commands
 

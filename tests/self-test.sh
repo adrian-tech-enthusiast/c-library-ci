@@ -27,7 +27,7 @@ trap 'rm -rf "$WORK_PATH"' EXIT;
 CHECKS='unit-tests sanitizers valgrind analyzer';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT;
+unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS;
 
 # Function to report that a case didn't end as it should.
 #
@@ -253,6 +253,81 @@ case_two_sources_with_one_name() {
   expect_failures "$CHECKS" 'two source files share a name';
 }
 
+# Only the unit tests job reads the README, and its messages name its lines.
+case_a_readme_example() {
+  expect_failures '';
+  expect passes unit-tests 'README.md: 1 example(s) compiled and run, 1 fragment(s) left out.';
+  replace README.md '#include <stdlib.h>' '';
+  expect_failures 'unit-tests' 'README.md:19:3: error';
+  expect fails unit-tests 'README.md: example 1, on line 9, does not compile.';
+}
+
+case_a_readme_example_of_an_old_function() {
+  replace README.md 'example_repeat("hello ", 2)' 'example_twice("hello ")';
+  expect fails unit-tests 'example_twice';
+}
+
+case_a_readme_example_with_a_warning() {
+  replace README.md '  free(text);' $'  int count = 2;\n  free(text);';
+  expect fails unit-tests 'unused variable';
+  replace README.md $'  int count = 2;\n  free(text);' '  free(text + 0b0);';
+  expect fails unit-tests 'binary constants';
+}
+
+case_a_readme_example_that_crashes() {
+  replace README.md '  free(text);' '  abort();';
+  expect fails unit-tests 'example 1, on line 9, crashed: exit code 134';
+}
+
+case_a_readme_example_that_never_ends() {
+  export EXAMPLE_SECONDS=1;
+  replace README.md '  free(text);' $'  free(text);\n  for (volatile int i = 0; i < 1;) {\n  }';
+  expect fails unit-tests 'example 1, on line 9, still ran after 1 seconds';
+}
+
+case_a_readme_example_that_ends_with_an_error() {
+  replace README.md '  return EXIT_SUCCESS;' '  return 3;';
+  expect fails unit-tests 'ended with exit code 3';
+  echo 'FAILING_EXAMPLES="1"' >> .github/library.conf;
+  expect passes unit-tests;
+  replace README.md '  return 3;' '  return EXIT_SUCCESS;';
+  expect fails unit-tests 'ended without an error';
+  replace .github/library.conf 'FAILING_EXAMPLES="1"' 'FAILING_EXAMPLES="2"';
+  expect fails unit-tests 'names example 2, but README.md has 1';
+  replace .github/library.conf 'FAILING_EXAMPLES="2"' 'FAILING_EXAMPLES="all"';
+  expect_failures "$CHECKS" 'FAILING_EXAMPLES must hold';
+}
+
+# Fragments too, and the headers of the pins; a user's own header is fine.
+case_an_installed_header_in_quotes() {
+  add_pin public;
+  replace README.md 'int sum = 0;' $'#include "own.h"\nint sum = 0;';
+  expect passes unit-tests;
+  replace README.md '#include "own.h"' '#include "word.h"';
+  expect_failures 'unit-tests' 'README.md: write #include <word.h>';
+  replace README.md '#include "word.h"' '';
+  replace README.md '#include <example.h>' '#include "example.h"';
+  expect fails unit-tests 'README.md: write #include <example.h>';
+}
+
+# The example uses a pin, stands in a list, writes a file, and finds no input.
+case_a_readme_example_in_a_list() {
+  add_pin public;
+  printf '%s\n' '1. Copy a word:' '' '    ```C' '    #include <stdio.h>' '    #include <stdlib.h>' '    #include <word.h>' '' '    int main() {' \
+    '      char *word = word_copy("hello");' '      FILE *file = fopen("word.txt", "wx");' '      if (word == NULL || file == NULL || getchar() != EOF) {' '        return 1;' '      }' \
+    '      fputs(word, file);' '      fclose(file);' '      free(word);' '      return 0;' '    }' '    ```' >> README.md;
+  expect passes unit-tests 'README.md: 2 example(s) compiled and run, 1 fragment(s) left out.' <<< 'an answer';
+  expect passes unit-tests;
+  expect_file absent word.txt;
+}
+
+case_a_readme_without_code() {
+  echo '# libexample' > README.md;
+  expect passes unit-tests 'README.md: 0 example(s) compiled and run, 0 fragment(s) left out.';
+  rm README.md;
+  expect passes unit-tests;
+}
+
 # The compiler writes down which CPU each job builds for.
 case_the_cpu_of_each_job() {
   local check='';
@@ -285,7 +360,7 @@ case_the_cpu_of_each_job() {
 }
 
 case_a_header_only_library() {
-  rm -r src tests .github/library.conf;
+  rm -r src tests README.md .github/library.conf;
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif /* EXAMPLE_H */' > include/example.h;
