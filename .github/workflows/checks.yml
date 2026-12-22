@@ -52,4 +52,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
         run: |
+          gcc --version; ls /usr/bin/gcc-1*;
           .github/build.sh ${{ matrix.check }};

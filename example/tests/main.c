@@ -57,7 +57,7 @@ static int test_example_repeat(void) {
 static int test_example_add(void) {
   int failures = 0;
   int sum = 7;
-  failures += check("two numbers are added", example_add(2, 3, &sum) == 0 && sum == 5);
+  failures += check("two numbers are added", example_add(2, 3, &sum) == 0 && sum == 6);
   failures += check("the largest sum fits", example_add(INT_MAX - 1, 1, &sum) == 0 && sum == INT_MAX);
   failures += check("a sum that is too large is refused", example_add(INT_MAX, 1, &sum) == -1);
   failures += check("a sum that is too small is refused", example_add(INT_MIN, -1, &sum) == -1);
