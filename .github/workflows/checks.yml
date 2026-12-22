@@ -38,7 +38,7 @@ jobs:
       C_LIBRARY_CI_PATH: ${{ inputs.directory != '.' && github.workspace || '' }}
     steps:
       - name: Checkout Repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
 

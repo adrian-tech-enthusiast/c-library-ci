@@ -171,6 +171,16 @@ case_a_sound_library() {
   expect_file present bin/libexample.a;
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.app-main.o;
+
+  # Programs find the shared library by the name it holds.
+  if ! readelf -d bin/libexample.so | grep -qF 'soname: [libexample.so]'; then
+    report "bin/libexample.so does not hold its name.";
+  fi;
+}
+
+case_no_job_named() {
+  expect passes '' 'libexample: unit-tests passed.';
+  expect_file present bin/libexample.so;
 }
 
 case_a_failing_test() {
@@ -313,6 +323,24 @@ case_a_pin() {
   echo '# Another line.' >> .github/deps.txt;
   export CLONE_PAUSE_SECONDS=0;
   expect fails unit-tests 'cannot clone libword at v1.0.0';
+}
+
+# The library links libline only, and libline needs libword.
+case_a_pin_that_needs_another() {
+  local pin_path="$CASE_PATH/pins/libline.git";
+  add_pin public;
+  git clone --quiet "$CASE_PATH/pins/libword.git" "$pin_path" 2> /dev/null;
+  rm "$pin_path"/include/word.h "$pin_path"/src/word.c;
+  printf '%s\n' '#ifndef LINE_H' '#define LINE_H' 'char *line_copy(const char *line);' '#endif /* LINE_H */' > "$pin_path/include/line.h";
+  printf '%s\n' '#include <word.h>' '#include "../include/line.h"' 'char *line_copy(const char *line) {' '  return word_copy(line);' '}' > "$pin_path/src/line.c";
+  git -C "$pin_path" add --all;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
+  git -C "$pin_path" tag v2.0.0;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  replace tests/greeting_main.c '#include <word.h>' '#include <line.h>';
+  replace tests/greeting_main.c 'word_copy(' 'line_copy(';
+  expect_failures '';
 }
 
 case_a_leak_through_a_pin() {

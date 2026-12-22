@@ -59,6 +59,9 @@ for skipped_check in $SKIPPED_CHECKS; do
   fi;
 done;
 
+# The log says which compiler ran.
+"$COMPILER" --version | head -n 1;
+
 case "$JOB" in
   unit-tests) run_unit_tests ;;
   sanitizers) run_sanitizers ;;
