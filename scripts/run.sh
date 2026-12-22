@@ -12,7 +12,7 @@
 #
 # Jobs:
 #   unit-tests      build the library and its tests into bin/, and run the
-#                   tests; the default
+#                   tests and the README's examples; the default
 #   sanitizers      run the tests under the address, leak and
 #                   undefined-behaviour sanitizers
 #   valgrind        run the tests under Valgrind's Memcheck
@@ -27,6 +27,7 @@
 #   CC              the compiler; gcc by default
 #   MEMORY_LIMIT    the memory the tests may take under Valgrind, in GB; 12 by
 #                   default
+#   EXAMPLE_SECONDS the time one example of the README may take; 60 by default
 #   DEV_PREFIX      a folder that holds the pinned libraries already, in lib/
 #                   and include/; without it each pin is built from source
 #   GH_TOKEN        the token that reads the private pins, and that attaches
