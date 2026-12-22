@@ -1,0 +1,18 @@
+/* camelCase
+   StillOne */
+// It isn't AndThis's name.
+#include <inttypes.h>
+#ifdef EXAMPLE_NEVER_SET
+#error Set neverSet first.
+#endif
+#define EXAMPLE_FIRST(first, second) (first)
+_Static_assert(sizeof(int) > 1, "anInt is too small");
+enum example_size {
+  EXAMPLE_SIZE_ONE = EXAMPLE_FIRST(1, sizeof(int)),
+  EXAMPLE_SIZE_TWO
+};
+static const char example_text[] = "aText \" MoreText %" PRIu64;
+extern int example_mark(char mark, unsigned flags);
+int example_mark(char mark, unsigned flags) {
+  return mark == '\'' && flags == 0xFFu && example_text[0] == 'A' && flags > EXAMPLE_SIZE_TWO;
+}

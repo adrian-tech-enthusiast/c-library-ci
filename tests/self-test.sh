@@ -66,6 +66,22 @@ replace() {
   printf '%s\n' "${content%%"$old_text"*}$new_text$rest" > "$file";
 }
 
+# Function to add C code from tests/data/ to a file, above example_add().
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#   $2 - The name of the file in tests/data/.
+#
+# Usage:
+#   add_code src/example.c wrong-names.c;
+add_code() {
+  local file=$1;
+  local added_file=$2;
+  local added_code='';
+  added_code=$(cat "$REPOSITORY_PATH/tests/data/$added_file");
+  replace "$file" 'int example_add(' "$added_code"$'\n''int example_add(';
+}
+
 # Function to run one job, and to compare how it ends.
 #
 # Arguments:
@@ -112,6 +128,26 @@ expect_failures() {
       expect passes "$check";
     fi;
   done;
+}
+
+# Function to count the lines of a job's last output that hold a text.
+#
+# Arguments:
+#   $1 - The job.
+#   $2 - The text.
+#   $3 - How many lines must hold it.
+#
+# Usage:
+#   expect_lines unit-tests 'write it in' 6;
+expect_lines() {
+  local job=$1;
+  local text=$2;
+  local expected_count=$3;
+  local count='';
+  count=$(grep -cF -- "$text" "$CASE_PATH/$job.log");
+  if [ "$count" != "$expected_count" ]; then
+    report "$job wrote $count line(s) with the text: $text; expected: $expected_count.";
+  fi;
 }
 
 # Function to check that a file is there, or that it is not.
@@ -319,6 +355,63 @@ case_a_readme_example_in_a_list() {
   expect passes unit-tests 'README.md: 2 example(s) compiled and run, 1 fragment(s) left out.' <<< 'an answer';
   expect passes unit-tests;
   expect_file absent word.txt;
+}
+
+# Each wrong name is listed once, with its first place, and all in one run.
+case_names_written_another_way() {
+  expect_failures '';
+  add_code src/example.c wrong-names.c;
+  expect fails unit-tests 'exampleKind is the name of a type, after "enum": write it in snake_case.';
+  expect fails unit-tests 'EXAMPLE_PAIR is the name of a type, after "struct": write it in snake_case.';
+  expect fails unit-tests 'kind_two is a value of an enum: write it in capitals.';
+  expect fails unit-tests 'one_more is a macro: write it in capitals.';
+  expect fails unit-tests 'firstValue has capitals and small letters: write it in snake_case.';
+  expect fails unit-tests 'secondValue has capitals and small letters: write it in snake_case.';
+  expect fails unit-tests 'HALF is a function or a variable: write it in snake_case.';
+  expect fails unit-tests 'PAIRS is a function or a variable: write it in snake_case.';
+  expect fails unit-tests 'WORD is a function or a variable: write it in snake_case.';
+  expect_lines unit-tests 'write it in' 9;
+}
+
+# In a comment, a text or the README's own words, a name is only a word.
+case_words_that_are_not_names() {
+  add_code src/example.c other-words.c;
+  printf '%s\n' 'The word camelCase, and `anotherOne`.' '```bash' 'export someValue=1;' '```' >> README.md;
+  # What a build leaves behind isn't the library's code.
+  mkdir -p build/old;
+  echo 'int oldValue;' > build/old/more.c;
+  expect passes unit-tests;
+  printf '%s\n' '```c' 'int readmeValue = 1;' '```' >> README.md;
+  expect_failures 'unit-tests' 'readmeValue has capitals and small letters';
+}
+
+case_a_file_with_a_capital() {
+  printf '%s\n' '#include "../include/example.h"' > src/moreText.c;
+  expect_failures 'unit-tests' 'src/moreText.c:1: moreText.c is a file: write its name in snake_case.';
+}
+
+case_a_name_that_must_be_different() {
+  replace include/example.h 'int example_add(' $'#define old_size 8\nextern int exampleOld;\nint example_add(';
+  expect fails unit-tests 'include/example.h:35: exampleOld';
+  echo 'ALLOWED_NAMES="exampleOld old_size"' >> .github/library.conf;
+  expect passes unit-tests;
+  replace .github/library.conf 'exampleOld' 'exampleGone exampleOld';
+  expect fails unit-tests 'ALLOWED_NAMES holds exampleGone, which is not in the code.';
+}
+
+# The macros, the member and the parameter are not public functions.
+case_a_function_without_the_prefix() {
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <stdlib.h>';
+  add_code include/example.h one-public-function.h;
+  expect passes unit-tests;
+  echo 'FUNCTION_PREFIXES="other example"' >> .github/library.conf;
+  expect_failures 'unit-tests' 'twice is a public function: start it with a prefix of the library, other example.';
+  expect_lines unit-tests 'start it with' 1;
+  # A prefix is a whole word.
+  replace .github/library.conf 'other example' 'example twic';
+  expect fails unit-tests 'twice is a public function';
+  replace .github/library.conf 'example twic' 'Example';
+  expect_failures "$CHECKS" 'FUNCTION_PREFIXES must hold words in snake_case';
 }
 
 case_a_readme_without_code() {

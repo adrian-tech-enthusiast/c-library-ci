@@ -50,6 +50,8 @@ C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O3';      # The optimization the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
+FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
+ALLOWED_NAMES='';          # The names that can't follow the rule.
 
 # Function to end the script with a message.
 #
@@ -91,7 +93,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES)
+      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *) fail "library.conf: unknown setting ${BASH_REMATCH[1]}." ;;
@@ -110,6 +112,9 @@ read_settings() {
   fi;
   if [[ ! "$FAILING_EXAMPLES" =~ ^([1-9][0-9]*( [1-9][0-9]*)*)?$ ]]; then
     fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
+  fi;
+  if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
+    fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
   fi;
 }
 
@@ -570,6 +575,27 @@ build_library() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
+# Function to check that the names in the library's C code are written one way:
+# see names.awk. It reads every C file but those a build makes, and the C code
+# of the README.
+#
+# Usage:
+#   check_names;
+check_names() {
+  local named_files=();
+  local named_file='';
+  while IFS= read -r -d '' named_file; do
+    named_files+=("${named_file#./}");
+  done < <(find . \( -path ./build -o -path ./bin -o -name '.?*' \) -prune -o -type f -name '*.[ch]' -print0 | sort -z);
+  if [ -f README.md ]; then
+    named_files+=(README.md);
+  fi;
+  awk -v allowed_names="$ALLOWED_NAMES" -v function_prefixes="$FUNCTION_PREFIXES" -f "$SCRIPTS_PATH/names.awk" "${named_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
+  fi;
+}
+
 # Function to write each C block of README.md to a file of its own,
 # block_<line>.c, where <line> is the block's first line in the README. A
 # #line at the top makes the compiler name the README's lines.
@@ -709,8 +735,8 @@ check_readme() {
   echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
 }
 
-# Function to build the library and its tests into bin/, to run the tests, and
-# to check the README's examples.
+# Function to check the names, to build the library and its tests into bin/, to
+# run the tests, and to check the README's examples.
 #
 # Usage:
 #   run_unit_tests;
@@ -719,6 +745,7 @@ run_unit_tests() {
   prepare_flags;
   clean_folder "$build_path";
   clean_folder "$PROJECT_PATH/bin";
+  check_names;
   check_quoted_includes;
   check_headers "$build_path/headers";
   build_tests "$PROJECT_PATH/bin" "$build_path";
