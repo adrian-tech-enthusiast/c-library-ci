@@ -5,13 +5,13 @@
 #
 # Each function works on the library in $PROJECT_PATH, whose settings
 # read_settings() has read, and ends the script with a message when a step
-# fails.
+# fails. run.sh sets $JOB and $MARCH, the CPU to build for.
 #
 # @usage
 #   source helper.sh;
 
 # The flags every compile uses.
-BASE_FLAGS=(-O3 -march="${MARCH:-native}" -ffp-contract=off -g -fpic -save-temps);
+BASE_FLAGS=(-O3 -march="$MARCH" -ffp-contract=off -g -fpic -save-temps);
 STRICT_FLAGS=(-Wall -Werror -pedantic-errors);
 # The warnings on top, unless library.conf turns them off.
 FAMILY_WARNING_FLAGS=(
