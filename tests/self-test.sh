@@ -50,7 +50,7 @@ report() {
 #   $3 - What replaces it.
 #
 # Usage:
-#   replace src/example.c 'calloc(' 'malloc(';
+#   replace src/example.c 'memcpy(' 'memmove(';
 replace() {
   local file=$1;
   local old_text=$2;
@@ -236,20 +236,17 @@ case_a_leak() {
 
 # No test takes the path that leaks, so only the analyzer can see it.
 case_a_leak_no_test_reaches() {
-  replace src/example.c '  // calloc() sets' $'  char *copy = malloc(1);\n  if (copy == NULL || count == 123456) {\n    return NULL;\n  }\n  free(copy);\n\n  // calloc() sets';
+  replace src/example.c '  // Allocate the result' $'  char *copy = malloc(1);\n  if (copy == NULL || count == 123456) {\n    return NULL;\n  }\n  free(copy);\n\n  // Allocate the result';
   expect_failures 'analyzer' 'leak of';
 }
 
 case_a_write_past_the_end() {
-  replace src/example.c 'text_length * count + 1, 1' 'text_length * count + (count == 0), 1';
-  replace src/example.c '  return result;' $'  result[text_length * count] = \'\\0\';\n  return result;';
+  replace src/example.c 'malloc(text_length * count + 1)' 'malloc(text_length * count + (count == 0))';
   expect_failures 'sanitizers valgrind';
 }
 
 case_a_value_read_before_it_is_set() {
-  replace src/example.c 'calloc(text_length * count + 1, 1)' 'malloc(text_length * count + 1)';
-  replace tests/main.c '  fail_next_calloc();' '';
-  replace tests/main.c '  failures += check("no memory gives NULL", example_repeat("abcde", 1) == NULL);' '';
+  replace src/example.c "  result[text_length * count] = '\\0';" '';
   expect fails valgrind 'uninitialised value';
 }
 
@@ -387,7 +384,7 @@ case_code_written_another_way() {
   expect fails unit-tests 'include/wrong_style.h:33: the doc comment has 0 @param, and the function 1 parameters.';
   expect fails unit-tests 'include/wrong_style.h:33: the doc comment has a @return, and the function returns nothing.';
   expect fails unit-tests 'include/wrong_style.h: end the header with #endif // WRONG_STYLE_H.';
-  expect fails unit-tests 'src/wrong_style.c:2: write the comment of the function as a doc comment, /** ... */.';
+  expect fails unit-tests 'src/wrong_style.c:1: write a comment outside a function as a doc comment, /** ... */.';
   expect fails unit-tests 'src/wrong_style.c:6: the function has no doc comment.';
   expect fails unit-tests 'src/wrong_style.c:7: indent with 2 spaces for each level.';
   expect fails unit-tests 'src/wrong_style.c:11: write /** {@inheritdoc} */ on one line.';
@@ -405,7 +402,54 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:29: write the path whole, on the next line.';
   expect fails unit-tests 'src/wrong_style.c:36: put the { at the end of the line before it.';
   expect fails unit-tests 'src/wrong_style.c:37: put a space before the text of the comment.';
-  expect_lines unit-tests 'wrong_style' 27;
+  expect fails unit-tests 'include/wrong_style.h:1: write /** on a line of its own, and the text under it.';
+  expect fails unit-tests 'include/wrong_style.h:35: write // for a step or a note, and /** ... */ for the rest; never /* ... */.';
+  expect fails unit-tests 'src/wrong_style.c:56: write /** on a line of its own, and the text under it.';
+  expect fails unit-tests 'src/wrong_style.c:57: write */ on a line of its own.';
+  expect fails unit-tests 'src/wrong_style.c:59: the field has no doc comment.';
+  expect fails unit-tests 'src/wrong_style.c:64: the doc comment of the field says "@var ": write "@var int second.".';
+  expect fails unit-tests 'src/wrong_style.c:66: write // for a step or a note, and /** ... */ for the rest; never /* ... */.';
+  expect fails unit-tests 'src/wrong_style.c:67: write a list without spaces inside: {1, 2}.';
+  expect fails unit-tests 'src/wrong_style.c:76: write the comment of a step with //.';
+  expect fails unit-tests 'src/wrong_style.c:79: write // for a step or a note, and /** ... */ for the rest; never /* ... */.';
+  expect fails unit-tests 'src/wrong_style.c:24: write a list without spaces inside: {1, 2}.';
+  expect_lines unit-tests 'wrong_style' 38;
+}
+
+# Each statement is listed with its line. The file's last function is right.
+case_statements_written_another_way() {
+  expect_failures '';
+  cp "$REPOSITORY_PATH/tests/data/wrong-statements.c" src/wrong_statements.c;
+  expect fails unit-tests 'src/wrong_statements.c:1: leave this macro out: the code is plain C11.';
+  expect fails unit-tests 'src/wrong_statements.c:7: write a static function, not a macro with parameters.';
+  expect fails unit-tests 'src/wrong_statements.c:23: call example_count() on a line of its own, not inside example_sum().';
+  expect fails unit-tests 'src/wrong_statements.c:24: write the whole statement on one line.';
+  expect fails unit-tests 'src/wrong_statements.c:26: put the ++ on a line of its own.';
+  expect fails unit-tests 'src/wrong_statements.c:27: put the -- on a line of its own.';
+  expect fails unit-tests 'src/wrong_statements.c:28: read the array with [i]; don'\''t walk a pointer.';
+  expect fails unit-tests 'src/wrong_statements.c:29: set the variable on the line before the condition.';
+  expect fails unit-tests 'src/wrong_statements.c:32: compare with == NULL or == 0, not with a !.';
+  expect fails unit-tests 'src/wrong_statements.c:33: leave goto out: use a function and return.';
+  expect fails unit-tests 'src/wrong_statements.c:35: keep the old pointer until realloc() has worked: give the result another name.';
+  expect fails unit-tests 'src/wrong_statements.c:36: C11 has no strdup(): use strlen(), malloc() and memcpy().';
+  expect fails unit-tests 'src/wrong_statements.c:37: use malloc() and set each value in a loop, not calloc().';
+  expect fails unit-tests 'src/wrong_statements.c:38: write one statement on each line.';
+  expect fails unit-tests 'src/wrong_statements.c:39: put the body between { and }, on lines of its own.';
+  expect fails unit-tests 'src/wrong_statements.c:40: put the body between { and }, on lines of its own.';
+  expect fails unit-tests 'src/wrong_statements.c:40: write the whole statement on one line.';
+  expect fails unit-tests 'src/wrong_statements.c:42: one ?: stands inside another; give the inner choice a name, or use an if.';
+  expect fails unit-tests 'src/wrong_statements.c:43: the statement joins 4 tests; move them into a function with a name, at most 3.';
+  expect fails unit-tests 'src/wrong_statements.c:44: start the message with "Error: ".';
+  expect fails unit-tests 'src/wrong_statements.c:46: write the list on one line, or each value on a line of its own.';
+  expect fails unit-tests 'src/wrong_statements.c:51: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.';
+  expect fails unit-tests 'src/wrong_statements.c:63: example_do_too_much() has 51 lines of code; split it, at most 50.';
+  expect_lines unit-tests 'wrong_statements' 23;
+}
+
+# Each branch of the #if starts a block, and one } ends both.
+case_a_bracket_without_its_partner() {
+  replace src/example.c '  if (sum == NULL) {' $'#ifdef EXAMPLE_NEVER_SET\n  if (first == 0) {\n#else\n  if (sum == NULL) {\n#endif';
+  expect_failures 'unit-tests' 'a bracket has no partner; each branch of an #if must have both.';
 }
 
 # The header is the last file the check reads.
@@ -439,7 +483,7 @@ int example_add(';
 case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
-  expect_failures 'unit-tests' "src/example.c:6: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:7: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -449,7 +493,9 @@ case_words_that_are_not_names() {
   # What a build leaves behind isn't the library's code.
   mkdir -p build/old;
   echo 'int oldValue;' > build/old/more.c;
-  expect passes unit-tests;
+  # Only the check after the names refuses the code: it has a macro with parameters.
+  expect fails unit-tests 'write a static function, not a macro with parameters.';
+  expect_lines unit-tests 'write it in' 0;
   printf '%s\n' '```c' 'int readmeValue = 1;' '```' >> README.md;
   expect_failures 'unit-tests' 'readmeValue has capitals and small letters';
 }
@@ -472,7 +518,8 @@ case_a_name_that_must_be_different() {
 case_a_function_without_the_prefix() {
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <stdlib.h>';
   add_code include/example.h one-public-function.h;
-  expect passes unit-tests;
+  expect fails unit-tests 'write a static function, not a macro with parameters.';
+  expect_lines unit-tests 'start it with' 0;
   echo 'FUNCTION_PREFIXES="other example"' >> .github/library.conf;
   expect_failures 'unit-tests' 'twice is a public function: start it with a prefix of the library, other example.';
   expect_lines unit-tests 'start it with' 1;
@@ -534,7 +581,7 @@ case_a_header_only_library() {
 }
 
 case_the_valgrind_switch() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += check("not under Valgrind", getenv("UNDER_VALGRIND") == NULL);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *under_valgrind = getenv("UNDER_VALGRIND");\n  failures += check("not under Valgrind", under_valgrind == NULL);';
   expect_failures 'valgrind' 'FAIL: not under Valgrind';
 }
 
@@ -638,7 +685,7 @@ case_a_private_pin_without_a_token() {
 case_a_token_the_tests_must_not_see() {
   add_pin private;
   export GH_TOKEN=not-a-token;
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += check("no token", getenv("GH_TOKEN") == NULL);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *token = getenv("GH_TOKEN");\n  failures += check("no token", token == NULL);';
   expect passes unit-tests 'PASS: no token';
   if grep -rqF not-a-token build bin "$CASE_PATH/unit-tests.log"; then
     report "the token is in a file.";

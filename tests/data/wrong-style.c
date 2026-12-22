@@ -53,3 +53,28 @@ static int example_threads(void) {
   return count;
 }
 
+/** A pair of numbers.
+ * It has two. */
+struct example_pair {
+  int first;
+
+  /**
+   * The second number.
+   */
+  int second;
+};
+/* The pairs. */
+static const int example_pairs[] = { 1, 2 };
+
+/**
+ * Return the first pair.
+ *
+ * @return int
+ *   The first pair.
+ */
+static int example_first_pair(void) {
+  /**
+   * Read it.
+   */
+  return example_pairs[0]; /* The first. */
+}

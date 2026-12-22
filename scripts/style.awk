@@ -1,10 +1,13 @@
 # @file style.awk
 # @brief Lists the places in C files that are not written the family's way.
 #
-# It checks the layout of a line, the include guard of a header, and that each
-# doc comment says what the code under it says: the type and name of every
-# parameter and field, and the type of the result. It prints each place with
-# its file and line, and ends with 1 when there is one.
+# It checks the layout of a line, the include guard of a header, the form of
+# each comment, and that each doc comment says what the code under it says: the
+# type and name of every parameter and field, and the type of the result. It
+# prints each place with its file and line, and ends with 1 when there is one.
+#
+# Outside a function every comment is a doc comment, /** ... */; inside one, a
+# // comment stands above each step. A note at the end of a line is a // too.
 #
 # A function, its parameters and its opening brace stand on one line, so one
 # line holds all that a doc comment has to match.
@@ -68,7 +71,6 @@ function check_function(line,    open_at, start, result, text, count, i) {
   text = substr(line, open_at + 1);
   sub(/\) ?[;{]$/, "", text);
   if (comment_kind == "line" && line ~ /\{$/) {
-    report("write the comment of the function as a doc comment, /** ... */.");
     return;
   }
   if (comment_kind == "" && line ~ /\{$/) {
@@ -106,9 +108,51 @@ function check_function(line,    open_at, start, result, text, count, i) {
 function check_field(code,    field) {
   field = code;
   gsub(/^ +|;.*$/, "", field);
+  if (comment_kind != "doc") {
+    report("the field has no doc comment.");
+    return;
+  }
   if (doc_field != field "." && field !~ /,/) {
     report("the doc comment of the field says \"@var " doc_field "\": write \"@var " field ".\".");
   }
+}
+
+# Check the form of a comment: which marks it has, and where they stand.
+function check_comment_form(line,    is_doc_start) {
+  is_doc_start = !starts_in_comment && line ~ /^ *\/\*\*/;
+  if (!starts_in_comment && line ~ /^ *\/\// && !in_function) {
+    report("write a comment outside a function as a doc comment, /** ... */.");
+  }
+  if (!starts_in_comment && has_plain_comment(line)) {
+    report("write // for a step or a note, and /** ... */ for the rest; never /* ... */.");
+  }
+  if (is_doc_start && in_function) {
+    report("write the comment of a step with //.");
+  }
+  if (line ~ /\{@inheritdoc\}/) {
+    return;
+  }
+  if (is_doc_start && line !~ /^ *\/\*\*$/) {
+    report("write /** on a line of its own, and the text under it.");
+  }
+  if (starts_in_comment && !in_comment && line !~ /^ *\*\/$/) {
+    report("write */ on a line of its own.");
+  }
+}
+
+# Return a line without its // comment, and with a 0 for every text.
+function without_texts(line,    text) {
+  text = line;
+  gsub(/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/, "0", text);
+  sub(/ *\/\/.*$/, "", text);
+  return text;
+}
+
+# Tell whether a line starts a comment with /* and not with /**, or puts a
+# /** after code.
+function has_plain_comment(line,    text) {
+  text = without_texts(line);
+  return text ~ /\/\*/ && text !~ /^ *\/\*\*/;
 }
 
 # Forget the comment before this line.
@@ -179,6 +223,9 @@ function check_layout(code, line,    indent) {
   if (code ~ /^ *(\} else )?(if|for|while) \(.*\).*;$/ && code !~ /\{$/) {
     report("put the body between { and }, on lines of its own.");
   }
+  if (without_texts(line) ~ /\{ +[^ ]|[^ ] +\}/ && code !~ /\{[^}]*;/) {
+    report("write a list without spaces inside: {1, 2}.");
+  }
   if (code ~ /(^|[^A-Za-z_0-9])(struct|union|enum) *\{/) {
     report("give the struct, union or enum a name.");
   }
@@ -222,6 +269,7 @@ FNR == 1 {
   directive_count = 0;
   has_code = 0;
   in_struct = 0;
+  in_function = 0;
   previous_code = "";
   forget_comment();
 }
@@ -243,6 +291,7 @@ FNR == 1 {
   starts_in_comment = in_comment;
   code = remove_texts($0);
   sub(/ +$/, "", code);
+  check_comment_form($0);
 
   # A comment: keep what it says for the code under it.
   if (starts_in_comment || $0 ~ /^ *\/\*/) {
@@ -277,13 +326,16 @@ FNR == 1 {
   check_layout(code, $0);
   if (code ~ function_line && code !~ /^(return|else|typedef) /) {
     check_function(code);
-  } else if (in_struct && comment_kind == "doc" && code ~ /^ +[^{}]*;$/) {
+  } else if (in_struct && code ~ /^ +[^{}]*;$/) {
     check_field(code);
   }
   if (code ~ /^(static |const )*(struct|union) [a-z_0-9]+ \{$/) {
     in_struct = 1;
   } else if (code ~ /^\}/) {
     in_struct = 0;
+    in_function = 0;
+  } else if (code == "{" || (code ~ function_line && code ~ /\{$/ && code !~ /^ /)) {
+    in_function = 1;
   }
   previous_code = code;
   forget_comment();

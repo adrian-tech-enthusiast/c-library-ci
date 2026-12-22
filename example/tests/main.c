@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/example.h"
-#include "calloc_wrapper.h"
+#include "malloc_wrapper.h"
 
 /**
  * Print one check's result.
@@ -34,17 +34,22 @@ static int test_example_repeat(void) {
 
   // The text, three times and no times.
   char *three_times = example_repeat("abcde", 3);
-  failures += check("a text is repeated", three_times != NULL && strcmp(three_times, "abcdeabcdeabcde") == 0);
+  bool is_repeated = three_times != NULL && strcmp(three_times, "abcdeabcdeabcde") == 0;
+  failures += check("a text is repeated", is_repeated);
   free(three_times);
   char *no_times = example_repeat("abcde", 0);
-  failures += check("no repeats give an empty text", no_times != NULL && strcmp(no_times, "") == 0);
+  bool is_empty = no_times != NULL && strcmp(no_times, "") == 0;
+  failures += check("no repeats give an empty text", is_empty);
   free(no_times);
 
   // What it refuses.
-  failures += check("no text gives NULL", example_repeat(NULL, 1) == NULL);
-  failures += check("a result too long for a size_t gives NULL", example_repeat("abcde", SIZE_MAX / 2) == NULL);
-  fail_next_calloc();
-  failures += check("no memory gives NULL", example_repeat("abcde", 1) == NULL);
+  const char *no_text = example_repeat(NULL, 1);
+  failures += check("no text gives NULL", no_text == NULL);
+  const char *too_long = example_repeat("abcde", SIZE_MAX / 2);
+  failures += check("a result too long for a size_t gives NULL", too_long == NULL);
+  fail_next_malloc();
+  const char *no_memory = example_repeat("abcde", 1);
+  failures += check("no memory gives NULL", no_memory == NULL);
   return failures;
 }
 
@@ -56,12 +61,24 @@ static int test_example_repeat(void) {
  */
 static int test_example_add(void) {
   int failures = 0;
+
+  // Sums that fit.
   int sum = 7;
-  failures += check("two numbers are added", example_add(2, 3, &sum) == 0 && sum == 5);
-  failures += check("the largest sum fits", example_add(INT_MAX - 1, 1, &sum) == 0 && sum == INT_MAX);
-  failures += check("a sum that is too large is refused", example_add(INT_MAX, 1, &sum) == -1);
-  failures += check("a sum that is too small is refused", example_add(INT_MIN, -1, &sum) == -1);
-  failures += check("no place for the sum is refused", example_add(2, 3, NULL) == -1);
+  int status = example_add(2, 3, &sum);
+  failures += check("two numbers are added", status == 0 && sum == 5);
+  status = example_add(INT_MAX - 1, 1, &sum);
+  failures += check("the largest sum fits", status == 0 && sum == INT_MAX);
+  status = example_add(INT_MIN + 1, -1, &sum);
+  failures += check("the smallest sum fits", status == 0 && sum == INT_MIN);
+
+  // What it refuses, and leaves the sum as it was.
+  sum = 7;
+  status = example_add(INT_MAX, 1, &sum);
+  failures += check("a sum that is too large is refused", status == 1 && sum == 7);
+  status = example_add(INT_MIN, -1, &sum);
+  failures += check("a sum that is too small is refused", status == 1 && sum == 7);
+  status = example_add(2, 3, NULL);
+  failures += check("no place for the sum is refused", status == 1);
   return failures;
 }
 
