@@ -24,8 +24,18 @@ jobs:
 
       - name: Install Valgrind
         run: |
-          sudo apt-get update;
-          sudo apt-get install -y valgrind;
+          # The runner's package server is very slow at times. A try that takes too long
+          # is stopped, and the next one asks Ubuntu's own server.
+          for seconds in 60 120 120; do
+            if sudo timeout "$seconds" apt-get update \
+              && sudo timeout "$seconds" apt-get install -y --no-install-recommends valgrind libc6-dbg; then
+              exit 0;
+            fi;
+            echo "Warning: Valgrind could not be installed within $seconds seconds. Trying Ubuntu's own server.";
+            sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt;
+          done;
+          echo "Error: Valgrind could not be installed in three tries.";
+          exit 1;
 
       - name: Run the self-test
         run: |
