@@ -1,2 +1,109 @@
 # c-library-ci
-The build, the checks and the release that the C libraries share.
+
+The build, the checks and the release that the C libraries share. A library keeps five
+small files; everything they do is here, at a version the library chooses.
+
+## What every library gets
+
+| Job | What it does |
+|---|---|
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, and checks that each header compiles on its own |
+| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
+| `valgrind` | runs the tests under Valgrind's Memcheck |
+| `analyzer` | compiles the library and its tests with gcc's static analyzer |
+
+All four compile with the same strict warnings, and a warning is an error. CI runs them on
+every pull request. When a release is published, its workflow builds `lib<name>.so` and
+`lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
+them. For a header-only library, one without `src/`, it attaches the headers.
+
+## Use it in a library
+
+A library has its headers in `include/`, its sources in `src/` and its tests in `tests/`,
+where `main.c` returns 0 when every test passes. [example/](example/) is a complete one.
+
+1. Copy [example/.github/](example/.github/) into the library.
+2. Replace the commit, forty zeros, in `build.sh` and in the two files in `workflows/` by the
+   commit of the [release](https://github.com/adrian-tech-enthusiast/c-library-ci/releases)
+   to use, and `v0.0.0` beside it by the release's name:
+
+   ```bash
+   sed -i 's/0000000000000000000000000000000000000000/<commit>/; s/v0\.0\.0/v1.0.0/' .github/build.sh .github/workflows/*.yml
+   ```
+
+3. Write the library's settings in `library.conf`, and the libraries it needs in `deps.txt`.
+4. Run `.github/build.sh`.
+
+A rule that protects `main` can wait for the check `Run Unit Testing`, which passes only
+when all four jobs do.
+
+### Settings: `.github/library.conf`
+
+Lines of the form `SETTING="value"`. Only `NAME` is required.
+
+| Setting | What it holds |
+|---|---|
+| `NAME` | the library's name, such as `libjson` |
+| `LINK` | what the library and its tests link, such as `-lstr -lm` |
+| `TEST_WRAPS` | the functions the tests replace, such as `malloc`: a call to `malloc()` then reaches the tests' `__wrap_malloc()` |
+| `TEST_DEFINES` | the macros the tests are built with |
+| `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
+
+Four more are for a library that isn't ready for the rules. Put a comment above each with
+the reason, or with the issue that removes it:
+
+| Setting | What it changes |
+|---|---|
+| `STRICT_WARNINGS="no"` | keeps only `-Wall` and `-pedantic-errors` |
+| `C_STANDARD="gnu17"` | compiles with another standard than C11 |
+| `ANALYZER_LEVEL="-O1"` | runs the analyzer at another optimization level than `-O3`; a level can hide a fault or report one that isn't there |
+| `SKIPPED_CHECKS="valgrind"` | leaves out the checks it names, and says so in the log |
+
+### Libraries it needs: `.github/deps.txt`
+
+One line for each library, with its tag and whether its repository is public or private. A
+library comes after the ones it needs itself:
+
+```
+libstr v2.1.0 public
+libfile v1.1.0 public
+```
+
+Each job builds them from source with its own flags, so that the sanitizers and Valgrind
+see inside them too. Nothing is installed on the machine. To use libraries that are built
+already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
+
+For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
+the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
+
+### Commands
+
+```bash
+.github/build.sh                 # the unit tests; the library is in bin/ afterwards
+.github/build.sh sanitizers      # or valgrind, or analyzer
+.github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
+gdb bin/lib<name>.app            # debugs the tests
+```
+
+The library is built for the machine's own CPU, or for the one in `MARCH`. The Valgrind job
+sets `UNDER_VALGRIND=1`, so that a test can leave out what Valgrind can't judge: it computes
+a `long double` with a `double`'s precision. Tests run from the library's folder; when they
+write files there, run one job at a time.
+
+### Move to a new version
+
+Replace the commit in the three files, and the version beside it. `build.sh` stops when the
+workflows name another commit than it does.
+
+## Change this repository
+
+`.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
+and checks that the right jobs fail. To try a change on a library before it is released:
+
+```bash
+C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
+```
+
+## License
+
+[GNU General Public License v3.0](LICENSE)

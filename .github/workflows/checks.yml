@@ -1,0 +1,55 @@
+# The checks every library runs, called from its own unit-tests.yml.
+name: Checks
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: The library's folder; only this repository's own CI sets it, to check the example with the scripts beside it.
+        type: string
+        default: .
+    secrets:
+      GH_TOKEN:
+        description: Reads the private libraries that deps.txt names.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - unit-tests
+          - sanitizers
+          - valgrind
+          - analyzer
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ inputs.directory }}
+    env:
+      MARCH: x86-64-v2
+      C_LIBRARY_CI_PATH: ${{ inputs.directory != '.' && github.workspace || '' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Valgrind
+        if: matrix.check == 'valgrind'
+        run: |
+          sudo apt-get update;
+          sudo apt-get install -y valgrind;
+
+      - name: Run the check
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+        run: |
+          .github/build.sh ${{ matrix.check }};

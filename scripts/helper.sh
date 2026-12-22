@@ -1,0 +1,684 @@
+#!/bin/bash
+#
+# @file helper.sh
+# @brief The functions run.sh is made of.
+#
+# Each function works on the library in $PROJECT_PATH, whose settings
+# read_settings() has read, and ends the script with a message when a step
+# fails.
+#
+# @usage
+#   source helper.sh;
+
+# The flags every compile uses.
+BASE_FLAGS=(-O3 -march="${MARCH:-native}" -ffp-contract=off -g -fpic -save-temps);
+STRICT_FLAGS=(-Wall -Werror -pedantic-errors);
+# The warnings on top, unless library.conf turns them off.
+FAMILY_WARNING_FLAGS=(
+  -Wextra -Werror=return-mismatch -Werror=int-conversion
+  -Werror=implicit-function-declaration -Werror=incompatible-pointer-types
+  -Wconversion -Wdouble-promotion -Wformat=2 -Wformat-overflow=2
+  -Wformat-truncation=2 -Wwrite-strings -Wcast-qual -Wmissing-prototypes
+  -Wmissing-declarations -Wstrict-prototypes -Wold-style-definition -Wshadow
+  -Wnull-dereference -Wcast-align=strict -Wpointer-arith -Wundef -Wvla
+  -Walloca -Wredundant-decls -Wjump-misses-init -Wlogical-op
+  -Wduplicated-cond -Wduplicated-branches -Winit-self -Warray-bounds=2
+  -Wshift-overflow=2 -Wstringop-overflow=4 -Wbad-function-cast
+  -Wnested-externs
+);
+SANITIZER_FLAGS=(-fsanitize=address,undefined -fno-sanitize-recover=all);
+VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
+COMPILER=${CC:-gcc};
+
+# Where the pins are cloned from; the self-test clones from a local folder.
+PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
+CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
+CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
+
+# The settings of library.conf, with their defaults.
+NAME='';                   # The library's name, such as libjson.
+LINK='';                   # What the library and its tests link, such as -lstr -lm.
+TEST_WRAPS='';             # The functions the tests replace, such as malloc.
+TEST_DEFINES='';           # The macros the tests are built with.
+OUTPUT_TESTS='';           # The programs whose output is compared with a file.
+STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
+C_STANDARD='c11';          # The C standard to compile with.
+ANALYZER_LEVEL='-O3';      # The optimization the static analyzer runs at.
+SKIPPED_CHECKS='';         # The checks a library does not pass yet.
+
+# Function to end the script with a message.
+#
+# Arguments:
+#   $1 - What failed.
+#
+# Usage:
+#   fail "cannot create the folder.";
+fail() {
+  local message=$1;
+  echo "Error: $message" >&2;
+  exit 1;
+}
+
+# Function to read a library's settings into the variables above.
+#
+# The file holds SETTING="value" lines, comments and blank lines. It is read,
+# never run as a script.
+#
+# Arguments:
+#   $1 - Path to the library.conf file.
+#
+# Usage:
+#   read_settings "$PROJECT_PATH/.github/library.conf";
+read_settings() {
+  local settings_file=$1;
+  local line='';
+  local setting_pattern='^([A-Z_]+)="([^"]*)"$';
+  if [ ! -f "$settings_file" ]; then
+    fail "there is no $settings_file.";
+  fi;
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Skip the comments and the blank lines.
+    if [[ -z "$line" || "$line" == '#'* ]]; then
+      continue;
+    fi;
+    if [[ ! "$line" =~ $setting_pattern ]]; then
+      fail "library.conf: cannot read the line: $line";
+    fi;
+    case "${BASH_REMATCH[1]}" in
+      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS)
+        printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
+        ;;
+      *) fail "library.conf: unknown setting ${BASH_REMATCH[1]}." ;;
+    esac;
+  done < "$settings_file";
+
+  # Check the values the rest relies on.
+  if [[ ! "$NAME" =~ ^lib[a-z0-9_]+$ ]]; then
+    fail "library.conf: NAME must hold the library's name, such as libjson.";
+  fi;
+  if [ "$STRICT_WARNINGS" != 'yes' ] && [ "$STRICT_WARNINGS" != 'no' ]; then
+    fail "library.conf: STRICT_WARNINGS must be \"yes\" or \"no\".";
+  fi;
+  if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]$ ]]; then
+    fail "library.conf: ANALYZER_LEVEL must be -O0, -O1, -O2 or -O3.";
+  fi;
+}
+
+# Function to check that a library's workflows name the commit its build.sh
+# names, so that CI and a local run use the same version.
+#
+# Arguments:
+#   $1 - Path to the library's .github folder.
+#
+# Usage:
+#   check_versions "$PROJECT_PATH/.github";
+check_versions() {
+  local github_path=$1;
+  local build_commit='';
+  local references='';
+  local reference='';
+  build_commit=$(sed -n "s/^COMMIT='\([0-9a-f]*\)'.*/\1/p" "$github_path/build.sh");
+  if [ -z "$build_commit" ]; then
+    fail ".github/build.sh names no commit of c-library-ci.";
+  fi;
+  references=$(grep -rhoE 'c-library-ci/\.github/workflows/[a-z-]+\.yml@[^ ]+' "$github_path/workflows");
+  if [ -z "$references" ]; then
+    fail "no workflow in .github/workflows calls c-library-ci.";
+  fi;
+  for reference in $references; do
+    if [ "${reference##*@}" != "$build_commit" ]; then
+      fail ".github/build.sh names commit $build_commit, but a workflow calls $reference.";
+    fi;
+  done;
+}
+
+# Function to clean up a folder.
+#
+# Arguments:
+#   $1 - Path to the folder.
+#
+# Usage:
+#   clean_folder "$PROJECT_PATH/build/valgrind";
+clean_folder() {
+  local folder=$1;
+  rm -rf "$folder" && mkdir -p "$folder";
+  if [ $? -ne 0 ]; then
+    fail "cannot clean up $folder.";
+  fi;
+}
+
+# Function to list the files of some folders by name, in one order on every
+# machine: the order of the sources is the order of the code in the library.
+#
+# Arguments:
+#   $1 - Name of the array that takes the paths.
+#   $2 - The files' name pattern, such as '*.c'.
+#   $3... - The folders; the ones that don't exist are left out.
+#
+# Usage:
+#   list_files sources '*.c' "$PROJECT_PATH/src";
+list_files() {
+  local -n files_list=$1;
+  local name_pattern=$2;
+  local folder='';
+  local folder_files=();
+  shift 2;
+  files_list=();
+  for folder in "$@"; do
+    if [ -d "$folder" ]; then
+      mapfile -t folder_files < <(find "$folder" -type f -name "$name_pattern" | LC_ALL=C sort);
+      files_list+=("${folder_files[@]}");
+    fi;
+  done;
+}
+
+# Function to clone one pinned library at its tag.
+#
+# The token of a private library reaches git through a credential helper, so
+# it is never in a URL, a file or the log.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The tag.
+#   $3 - "public" or "private".
+#   $4 - The folder to clone into.
+#
+# Usage:
+#   clone_pin libstr v2.1.0 public "$pins_path/src/libstr";
+clone_pin() {
+  local pin_name=$1;
+  local pin_tag=$2;
+  local visibility=$3;
+  local clone_path=$4;
+  local attempt=0;
+  local token_helper='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f';
+  local credential_options=(-c credential.helper=);
+  if [ "$visibility" = 'private' ]; then
+    if [ -z "${GH_TOKEN:-}" ]; then
+      fail "$pin_name is private: set GH_TOKEN to a token that reads it, or DEV_PREFIX to a folder that holds the library.";
+    fi;
+    credential_options+=(-c credential.helper="$token_helper");
+  fi;
+
+  for ((attempt = 1; attempt <= CLONE_ATTEMPTS; attempt++)); do
+    rm -rf "$clone_path";
+    GIT_TERMINAL_PROMPT=0 git "${credential_options[@]}" clone --quiet --depth 1 --branch "$pin_tag" -c advice.detachedHead=false "$PINS_URL/$pin_name.git" "$clone_path";
+    if [ $? -eq 0 ]; then
+      return 0;
+    fi;
+    if [ "$attempt" -lt "$CLONE_ATTEMPTS" ]; then
+      sleep "$CLONE_PAUSE_SECONDS";
+    fi;
+  done;
+  fail "cannot clone $pin_name at $pin_tag.";
+}
+
+# Function to build one cloned pin into the pins' folder.
+#
+# A pin was checked when it was released, so its warnings are left out here.
+# It is compiled as gnu17, which takes a release written before the C11 rule
+# as well as one written after it.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The folder with its clone.
+#   $3 - The pins' folder, whose lib/ and include/ it goes into.
+#   $4... - The flags the job adds, such as the sanitizers.
+#
+# Usage:
+#   build_pin libstr "$pins_path/src/libstr" "$pins_path" "${SANITIZER_FLAGS[@]}";
+build_pin() {
+  local pin_name=$1;
+  local clone_path=$2;
+  local pins_path=$3;
+  local pin_sources=();
+  local pin_objects=();
+  local earlier_pin='';
+  local earlier_pins=();
+  shift 3;
+
+  # Copy its headers. A header-only pin has nothing else.
+  cp "$clone_path"/include/*.h "$pins_path/include/";
+  if [ $? -ne 0 ]; then
+    fail "cannot copy the headers of $pin_name.";
+  fi;
+  list_files pin_sources '*.c' "$clone_path/src";
+  if [ "${#pin_sources[@]}" -eq 0 ]; then
+    return 0;
+  fi;
+
+  # Compile its sources.
+  mkdir -p "$clone_path/objects" && cd "$clone_path/objects" || exit 1;
+  "$COMPILER" "${BASE_FLAGS[@]}" -std=gnu17 -w "$@" -I"$pins_path/include" -c "${pin_sources[@]}";
+  if [ $? -ne 0 ]; then
+    fail "$pin_name did not compile.";
+  fi;
+
+  # Link them with the pins before it; --as-needed keeps the ones it uses.
+  list_files pin_objects '*.o' "$clone_path/objects";
+  for earlier_pin in "$pins_path"/lib/lib*.so; do
+    if [ -f "$earlier_pin" ]; then
+      earlier_pins+=("$earlier_pin");
+    fi;
+  done;
+  "$COMPILER" -shared "$@" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
+  if [ $? -ne 0 ]; then
+    fail "$pin_name did not link.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to make the pinned libraries ready, and to set PINS_PATH to the
+# folder with their lib/ and include/.
+#
+# The pins are built once for each job, and again when a pin, the flags or
+# the compiler changes.
+#
+# Arguments:
+#   $1... - The flags the job adds to every compile.
+#
+# Usage:
+#   prepare_pins "${SANITIZER_FLAGS[@]}";
+prepare_pins() {
+  local pins_file="$PROJECT_PATH/.github/deps.txt";
+  local compiler_version='';
+  local pins_text='';
+  local wanted_state='';
+  local built_state='';
+  local pin_name='';
+  local pin_tag='';
+  local visibility='';
+  local rest='';
+  PINS_PATH='';
+  if [ ! -f "$pins_file" ]; then
+    return 0;
+  fi;
+  if [ -n "${DEV_PREFIX:-}" ]; then
+    PINS_PATH=$(readlink -f "$DEV_PREFIX");
+    return 0;
+  fi;
+
+  # Keep the ones an earlier run built, when nothing they depend on changed.
+  PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
+  compiler_version=$("$COMPILER" --version);
+  pins_text=$(cat "$pins_file");
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} $* $pins_text";
+  if [ -f "$PINS_PATH/state.txt" ]; then
+    built_state=$(cat "$PINS_PATH/state.txt");
+    if [ "$built_state" = "$wanted_state" ]; then
+      return 0;
+    fi;
+  fi;
+
+  # Build each pin, in the file's order.
+  clean_folder "$PINS_PATH";
+  mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src";
+  while read -r pin_name pin_tag visibility rest || [ -n "$pin_name" ]; do
+    if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
+      continue;
+    fi;
+    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') ]]; then
+      fail "deps.txt: each line holds a library, its tag, and public or private: $pin_name $pin_tag $visibility $rest";
+    fi;
+    echo "==> pin $pin_name $pin_tag";
+    clone_pin "$pin_name" "$pin_tag" "$visibility" "$PINS_PATH/src/$pin_name" < /dev/null;
+    build_pin "$pin_name" "$PINS_PATH/src/$pin_name" "$PINS_PATH" "$@";
+  done < "$pins_file";
+  printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";
+}
+
+# Function to set COMPILE_FLAGS and LINK_FLAGS for one job.
+#
+# Arguments:
+#   $1... - The flags the job adds to every compile.
+#
+# Usage:
+#   prepare_flags "${SANITIZER_FLAGS[@]}";
+prepare_flags() {
+  prepare_pins "$@";
+  # The tests must not see the token the pins needed.
+  unset GH_TOKEN;
+
+  COMPILE_FLAGS=("${BASE_FLAGS[@]}" "${STRICT_FLAGS[@]}" -std="$C_STANDARD");
+  if [ "$STRICT_WARNINGS" = 'yes' ]; then
+    COMPILE_FLAGS+=("${FAMILY_WARNING_FLAGS[@]}");
+  fi;
+  COMPILE_FLAGS+=("$@");
+
+  # LINK holds words that are meant to split.
+  LINK_FLAGS=($LINK);
+  if [ -n "$PINS_PATH" ]; then
+    COMPILE_FLAGS+=(-I"$PINS_PATH/include");
+    LINK_FLAGS=(-L"$PINS_PATH/lib" -Wl,-rpath-link,"$PINS_PATH/lib" "${LINK_FLAGS[@]}");
+  fi;
+}
+
+# Function to check that no two sources of one program share a name: the
+# compiler names the object of each source after it, so one would silently
+# replace the other.
+#
+# Arguments:
+#   $1... - The sources.
+#
+# Usage:
+#   check_source_names "${library_sources[@]}" "${test_sources[@]}";
+check_source_names() {
+  local source_file='';
+  local source_name='';
+  local -A seen_sources=();
+  for source_file in "$@"; do
+    source_name=${source_file##*/};
+    if [ -n "${seen_sources[$source_name]:-}" ]; then
+      fail "two source files share a name: ${seen_sources[$source_name]} and $source_file.";
+    fi;
+    seen_sources[$source_name]=$source_file;
+  done;
+}
+
+# Function to compile the library's test programs.
+#
+# <name>.app holds every test. Each program of OUTPUT_TESTS is one source,
+# tests/<program>_main.c, with a main() of its own.
+#
+# Arguments:
+#   $1 - The folder the programs go into.
+#   $2 - The folder for the compiler's own files.
+#
+# Usage:
+#   build_tests "$PROJECT_PATH/bin" "$PROJECT_PATH/build/unit-tests";
+build_tests() {
+  local programs_path=$1;
+  local build_path=$2;
+  local library_sources=();
+  local found_sources=();
+  local test_sources=();
+  local source_file='';
+  local program='';
+  local test_flags=();
+  local word='';
+  list_files library_sources '*.c' "$PROJECT_PATH/src";
+  list_files found_sources '*.c' "$PROJECT_PATH/tests";
+  if [ "${#found_sources[@]}" -eq 0 ]; then
+    fail "there are no tests in tests/.";
+  fi;
+
+  # The macros and the replaced functions, for the test programs only.
+  for word in $TEST_DEFINES; do
+    test_flags+=(-D"$word");
+  done;
+  for word in $TEST_WRAPS; do
+    test_flags+=(-Wl,--wrap="$word");
+  done;
+
+  # Leave the output tests' sources out of the main program.
+  for source_file in "${found_sources[@]}"; do
+    for program in $OUTPUT_TESTS; do
+      if [ "$source_file" = "$PROJECT_PATH/tests/${program}_main.c" ]; then
+        continue 2;
+      fi;
+    done;
+    test_sources+=("$source_file");
+  done;
+  check_source_names "${library_sources[@]}" "${test_sources[@]}";
+
+  cd "$build_path" || exit 1;
+  "$COMPILER" "${COMPILE_FLAGS[@]}" "${test_flags[@]}" -o "$NAME.app" "${library_sources[@]}" "${test_sources[@]}" "${LINK_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "the tests did not compile.";
+  fi;
+  for program in $OUTPUT_TESTS; do
+    "$COMPILER" "${COMPILE_FLAGS[@]}" -o "$NAME.$program.app" "$PROJECT_PATH/tests/${program}_main.c" "${library_sources[@]}" "${LINK_FLAGS[@]}";
+    if [ $? -ne 0 ]; then
+      fail "the $program test did not compile.";
+    fi;
+  done;
+
+  # The compiler leaves its own files beside a program; bin/ gets the programs.
+  if [ "$programs_path" != "$build_path" ]; then
+    mv "$NAME"*.app "$programs_path/" || exit 1;
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to run the test programs from the library's folder.
+#
+# Arguments:
+#   $1 - The folder with the programs.
+#   $2 - The folder for the output that is compared.
+#   $3... - The command that runs them, such as valgrind and its options;
+#           nothing to run them directly.
+#
+# Usage:
+#   run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
+run_tests() {
+  local programs_path=$1;
+  local output_path=$2;
+  local program='';
+  shift 2;
+  if [ -n "$PINS_PATH" ]; then
+    export LD_LIBRARY_PATH="$PINS_PATH/lib";
+  fi;
+  "$@" "$programs_path/$NAME.app";
+  if [ $? -ne 0 ]; then
+    fail "the tests failed.";
+  fi;
+  for program in $OUTPUT_TESTS; do
+    "$@" "$programs_path/$NAME.$program.app" > "$output_path/$program.txt";
+    if [ $? -ne 0 ]; then
+      fail "the $program test failed.";
+    fi;
+    diff "$PROJECT_PATH/tests/expected/$program.txt" "$output_path/$program.txt";
+    if [ $? -ne 0 ]; then
+      fail "the $program test's output is not tests/expected/$program.txt.";
+    fi;
+  done;
+  unset LD_LIBRARY_PATH;
+}
+
+# Function to check that each header compiles on its own: a program may
+# include it first.
+#
+# Arguments:
+#   $1 - The folder for the compiler's own files.
+#
+# Usage:
+#   check_headers "$PROJECT_PATH/build/unit-tests/headers";
+check_headers() {
+  local build_path=$1;
+  local headers=();
+  local header='';
+  local header_number=0;
+  local header_sources=();
+  clean_folder "$build_path";
+  list_files headers '*.h' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  if [ ! -d "$PROJECT_PATH/include" ]; then
+    fail "there is no include/ folder.";
+  fi;
+  for header in "${headers[@]}"; do
+    header_number=$((header_number + 1));
+    printf '#include "%s"\n' "$header" > "$build_path/header_$header_number.c";
+    header_sources+=("$build_path/header_$header_number.c");
+  done;
+  cd "$build_path" || exit 1;
+  "$COMPILER" "${COMPILE_FLAGS[@]}" -c "${header_sources[@]}";
+  if [ $? -ne 0 ]; then
+    fail "a header does not compile on its own.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to check the public headers' quoted includes: each names a header
+# of this library or of a pin. gcc also finds a system header named that way,
+# but other compilers may not.
+#
+# Usage:
+#   check_quoted_includes;
+check_quoted_includes() {
+  local public_headers=();
+  local header='';
+  local included_names='';
+  local included_name='';
+  list_files public_headers '*.h' "$PROJECT_PATH/include";
+  for header in "${public_headers[@]}"; do
+    included_names=$(sed -nE 's/^[[:space:]]*#[[:space:]]*include[[:space:]]*"([^"]+)".*/\1/p' "$header");
+    for included_name in $included_names; do
+      if [ ! -f "$PROJECT_PATH/include/$included_name" ] && [ ! -f "$PINS_PATH/include/$included_name" ]; then
+        fail "$header: write #include <$included_name>; quotes are for this library's headers and its pins'.";
+      fi;
+    done;
+  done;
+}
+
+# Function to create the shared and the static library.
+#
+# Arguments:
+#   $1 - The folder the two files go into.
+#   $2 - The folder for the compiler's own files.
+#
+# Usage:
+#   build_library "$PROJECT_PATH/bin" "$PROJECT_PATH/build/unit-tests/library";
+build_library() {
+  local library_path=$1;
+  local build_path=$2;
+  local library_sources=();
+  local library_objects=();
+  clean_folder "$build_path";
+  list_files library_sources '*.c' "$PROJECT_PATH/src";
+  cd "$build_path" || exit 1;
+  "$COMPILER" "${COMPILE_FLAGS[@]}" -c "${library_sources[@]}";
+  if [ $? -ne 0 ]; then
+    fail "the library did not compile.";
+  fi;
+  list_files library_objects '*.o' "$build_path";
+  "$COMPILER" -shared -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "the shared library did not link.";
+  fi;
+  ar rcs "$library_path/$NAME.a" "${library_objects[@]}";
+  if [ $? -ne 0 ]; then
+    fail "cannot create the static library.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to build the library and its tests into bin/, and to run the tests.
+#
+# Usage:
+#   run_unit_tests;
+run_unit_tests() {
+  local build_path="$PROJECT_PATH/build/unit-tests";
+  prepare_flags;
+  clean_folder "$build_path";
+  clean_folder "$PROJECT_PATH/bin";
+  check_quoted_includes;
+  check_headers "$build_path/headers";
+  build_tests "$PROJECT_PATH/bin" "$build_path";
+  # A library without src/ is header-only.
+  if [ -d "$PROJECT_PATH/src" ]; then
+    build_library "$PROJECT_PATH/bin" "$build_path/library";
+  fi;
+  run_tests "$PROJECT_PATH/bin" "$build_path";
+}
+
+# Function to run the tests under the sanitizers, which end the run at the
+# first finding.
+#
+# Usage:
+#   run_sanitizers;
+run_sanitizers() {
+  local build_path="$PROJECT_PATH/build/sanitizers";
+  prepare_flags "${SANITIZER_FLAGS[@]}";
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+  run_tests "$build_path" "$build_path";
+}
+
+# Function to run the tests under Valgrind's Memcheck, which fails on any
+# error and on any lost block.
+#
+# The tests see UNDER_VALGRIND=1, so that one can leave out what Valgrind
+# can't judge: it computes a long double with a double's precision.
+#
+# Usage:
+#   run_valgrind;
+run_valgrind() {
+  local build_path="$PROJECT_PATH/build/valgrind";
+  if ! command -v valgrind > /dev/null; then
+    fail "Valgrind is not installed.";
+  fi;
+  prepare_flags;
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+  export UNDER_VALGRIND=1;
+  run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
+}
+
+# Function to compile the library and its tests with gcc's static analyzer.
+#
+# Usage:
+#   run_analyzer;
+run_analyzer() {
+  local build_path="$PROJECT_PATH/build/analyzer";
+  prepare_flags;
+  # The last level on the command line counts.
+  COMPILE_FLAGS+=(-fanalyzer "$ANALYZER_LEVEL");
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+}
+
+# Function to copy the built library and its headers where the compiler finds
+# them.
+#
+# Arguments:
+#   $1 - The folder with lib/ and include/.
+#
+# Usage:
+#   install_library /usr/local;
+install_library() {
+  local install_path=$1;
+  local public_headers=();
+  list_files public_headers '*.h' "$PROJECT_PATH/include";
+  if [ -d "$PROJECT_PATH/src" ] && [ ! -f "$PROJECT_PATH/bin/$NAME.so" ]; then
+    fail "there is no bin/$NAME.so: run .github/build.sh first.";
+  fi;
+  mkdir -p "$install_path/lib" "$install_path/include" && cp "${public_headers[@]}" "$install_path/include/";
+  if [ $? -ne 0 ]; then
+    fail "cannot copy the headers into $install_path.";
+  fi;
+  if [ -d "$PROJECT_PATH/src" ]; then
+    cp "$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a" "$install_path/lib/";
+    if [ $? -ne 0 ]; then
+      fail "cannot copy the library into $install_path.";
+    fi;
+  fi;
+}
+
+# Function to attach the built files to a GitHub release: the two libraries,
+# or the headers of a header-only library.
+#
+# Arguments:
+#   $1 - The release's tag.
+#
+# Usage:
+#   attach_release_files v1.0.0;
+attach_release_files() {
+  local release_tag=$1;
+  local release_files=("$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a");
+  local release_file='';
+  if [ -z "$release_tag" ]; then
+    fail "attach needs the release's tag.";
+  fi;
+  if [ ! -d "$PROJECT_PATH/src" ]; then
+    list_files release_files '*.h' "$PROJECT_PATH/include";
+  fi;
+  for release_file in "${release_files[@]}"; do
+    if [ ! -f "$release_file" ]; then
+      fail "there is no $release_file: run .github/build.sh first.";
+    fi;
+  done;
+  gh release upload "$release_tag" "${release_files[@]}" --clobber;
+  if [ $? -ne 0 ]; then
+    fail "cannot attach the files to the release $release_tag.";
+  fi;
+}

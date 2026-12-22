@@ -1,0 +1,473 @@
+#!/bin/bash
+#
+# @file self-test.sh
+# @brief Checks that each job passes on a sound library and fails on a faulty one.
+#
+# Each case copies the example library to a folder of its own, changes one
+# thing there, runs some jobs and compares how each one ends. The cases need
+# no network: the pins come from a repository the test makes. They run at the
+# same time, as many as the machine has cores.
+#
+# @usage
+#   tests/self-test.sh           # every case
+#   tests/self-test.sh a_leak    # the ones named
+
+# Find the repository, and make a folder for the cases.
+script_path=$(readlink -f "$0");
+tests_path=$(dirname "$script_path");
+REPOSITORY_PATH=$(dirname "$tests_path");
+WORK_PATH=$(mktemp -d);
+if [ $? -ne 0 ]; then
+  echo "Error: cannot create a folder for the cases." >&2;
+  exit 1;
+fi;
+trap 'rm -rf "$WORK_PATH"' EXIT;
+
+# The jobs, from the example's own build.sh, with the scripts beside it.
+CHECKS='unit-tests sanitizers valgrind analyzer';
+export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
+export MARCH=x86-64-v2;
+unset DEV_PREFIX GH_TOKEN;
+
+# Function to report that a case didn't end as it should.
+#
+# Arguments:
+#   $1 - What went wrong.
+#
+# Usage:
+#   report "the job passed.";
+report() {
+  local problem=$1;
+  echo "$problem" >> "$CASE_PATH/problems.txt";
+}
+
+# Function to replace a text that is in a file once; a case whose change no
+# longer applies must not pass.
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#   $2 - The text.
+#   $3 - What replaces it.
+#
+# Usage:
+#   replace src/example.c 'calloc(' 'malloc(';
+replace() {
+  local file=$1;
+  local old_text=$2;
+  local new_text=$3;
+  local content='';
+  local rest='';
+  content=$(cat "$file");
+  rest=${content#*"$old_text"};
+  if [ "$rest" = "$content" ] || [ "${rest#*"$old_text"}" != "$rest" ]; then
+    report "cannot change $file: it does not hold this once: $old_text";
+    return 1;
+  fi;
+  printf '%s\n' "${content%%"$old_text"*}$new_text$rest" > "$file";
+}
+
+# Function to run one job, and to compare how it ends.
+#
+# Arguments:
+#   $1 - "passes" or "fails".
+#   $2 - The job, with its argument if it has one.
+#   $3 - A text its output must hold; may be left out.
+#
+# Usage:
+#   expect fails valgrind 'definitely lost';
+expect() {
+  local expected=$1;
+  local job=$2;
+  local message=${3:-};
+  local log_file='';
+  local result='passes';
+  log_file="$CASE_PATH/${job%% *}.log";
+  # The job and its argument are meant to split.
+  .github/build.sh $job > "$log_file" 2>&1 || result='fails';
+  if [ "$result" != "$expected" ]; then
+    report "$job $result; expected: $expected. Its last lines:";
+    tail -n 15 "$log_file" >> "$CASE_PATH/problems.txt";
+  elif [ -n "$message" ] && ! grep -qF -- "$message" "$log_file"; then
+    report "$job $result, but without the text: $message";
+    tail -n 15 "$log_file" >> "$CASE_PATH/problems.txt";
+  fi;
+}
+
+# Function to check which of the four checks fail; the others must pass.
+#
+# Arguments:
+#   $1 - The checks that must fail, separated by spaces.
+#   $2 - A text the output of each of those must hold; may be left out.
+#
+# Usage:
+#   expect_failures 'sanitizers valgrind';
+expect_failures() {
+  local failing_checks=$1;
+  local message=${2:-};
+  local check='';
+  for check in $CHECKS; do
+    if [[ " $failing_checks " == *" $check "* ]]; then
+      expect fails "$check" "$message";
+    else
+      expect passes "$check";
+    fi;
+  done;
+}
+
+# Function to check that a file is there, or that it is not.
+#
+# Arguments:
+#   $1 - "present" or "absent".
+#   $2 - The file, from the library's folder.
+#
+# Usage:
+#   expect_file present bin/libexample.so;
+expect_file() {
+  local expected=$1;
+  local file=$2;
+  local found='absent';
+  if [ -e "$file" ]; then
+    found='present';
+  fi;
+  if [ "$found" != "$expected" ]; then
+    report "$file is $found; expected: $expected.";
+  fi;
+}
+
+# Function to make a repository with a small library, and to pin it: libword
+# v1.0.0, whose word_copy() the example's greeting test then calls.
+#
+# Arguments:
+#   $1 - "public" or "private".
+#
+# Usage:
+#   add_pin public;
+add_pin() {
+  local visibility=$1;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  mkdir -p "$pin_path/include" "$pin_path/src";
+  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' 'char *word_copy(const char *word);' '#endif /* WORD_H */' > "$pin_path/include/word.h";
+  # Its unused parameter would fail this library's flags; a pin's warnings don't count.
+  printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word.h"' 'static int unused(int number) { return 0; }' \
+    'char *word_copy(const char *word) {' '  char *copy = malloc(strlen(word) + 1);' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
+  git -C "$pin_path" init --quiet;
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
+  git -C "$pin_path" tag v1.0.0;
+  export PINS_URL="file://$CASE_PATH/pins";
+
+  # Pin it, link it and use it.
+  printf '# The pins.\nlibword v1.0.0 %s\n' "$visibility" > .github/deps.txt;
+  echo 'LINK="-lword"' >> .github/library.conf;
+  replace tests/greeting_main.c '#include <stdlib.h>' $'#include <stdlib.h>\n#include <word.h>';
+  replace tests/greeting_main.c 'char *greeting = example_repeat("hello ", 2);' $'char *word = word_copy("hello ");\n  char *greeting = example_repeat(word, 2);\n  free(word);';
+}
+
+# The cases. Each starts in its own copy of the example.
+
+case_a_sound_library() {
+  expect_failures '';
+  expect_file present bin/libexample.so;
+  expect_file present bin/libexample.a;
+  expect_file present bin/libexample.app;
+  expect_file absent bin/libexample.app-main.o;
+}
+
+case_a_failing_test() {
+  replace tests/main.c 'sum == 5' 'sum == 6';
+  expect_failures 'unit-tests sanitizers valgrind' 'FAIL: two numbers are added';
+}
+
+case_a_changed_output() {
+  echo 'hello' > tests/expected/greeting.txt;
+  expect_failures 'unit-tests sanitizers valgrind' "the greeting test's output is not tests/expected/greeting.txt";
+}
+
+case_a_leak() {
+  replace tests/greeting_main.c '  free(greeting);' '';
+  expect_failures 'sanitizers valgrind';
+}
+
+# No test takes the path that leaks, so only the analyzer can see it.
+case_a_leak_no_test_reaches() {
+  replace src/example.c '  // calloc() sets' $'  char *copy = malloc(1);\n  if (copy == NULL || count == 123456) {\n    return NULL;\n  }\n  free(copy);\n\n  // calloc() sets';
+  expect_failures 'analyzer' 'leak of';
+}
+
+case_a_write_past_the_end() {
+  replace src/example.c 'text_length * count + 1, 1' 'text_length * count + (count == 0), 1';
+  replace src/example.c '  return result;' $'  result[text_length * count] = \'\\0\';\n  return result;';
+  expect_failures 'sanitizers valgrind';
+}
+
+case_a_value_read_before_it_is_set() {
+  replace src/example.c 'calloc(text_length * count + 1, 1)' 'malloc(text_length * count + 1)';
+  replace tests/main.c '  fail_next_calloc();' '';
+  replace tests/main.c '  failures += check("no memory gives NULL", example_repeat("abcde", 1) == NULL);' '';
+  expect fails valgrind 'uninitialised value';
+}
+
+case_a_signed_overflow() {
+  replace src/example.c '  // Refuse a sum' $'  int early_sum = first + second;\n  if (early_sum == 7) {\n    *sum = early_sum;\n  }\n\n  // Refuse a sum';
+  expect_failures 'sanitizers' 'signed integer overflow';
+}
+
+case_a_conversion_that_loses_digits() {
+  replace src/example.c '*sum = first + second;' $'double exact_sum = (double)first + second;\n  *sum = exact_sum;';
+  expect_failures "$CHECKS" 'may change value';
+  # A library that isn't ready leaves the warnings on top out.
+  echo 'STRICT_WARNINGS="no"' >> .github/library.conf;
+  expect_failures '';
+}
+
+case_a_language_extension() {
+  replace src/example.c 'if (sum == NULL)' $'typeof(first) copy = first;\n  first = copy;\n  if (sum == NULL)';
+  expect fails unit-tests;
+  echo 'C_STANDARD="gnu17"' >> .github/library.conf;
+  expect passes unit-tests;
+}
+
+case_a_header_that_needs_another_first() {
+  replace include/example.h '#include <stddef.h>' '';
+  expect_failures 'unit-tests' 'a header does not compile on its own';
+}
+
+case_a_system_header_in_quotes() {
+  replace include/example.h '#include <stddef.h>' '#include "stddef.h"';
+  expect_failures 'unit-tests' 'write #include <stddef.h>';
+}
+
+case_two_sources_with_one_name() {
+  mkdir src/more;
+  printf '%s\n' '#include "../../include/example.h"' > src/more/example.c;
+  expect_failures "$CHECKS" 'two source files share a name';
+}
+
+case_a_header_only_library() {
+  rm -r src tests .github/library.conf;
+  mkdir tests;
+  echo 'NAME="libexample"' > .github/library.conf;
+  printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif /* EXAMPLE_H */' > include/example.h;
+  printf '%s\n' '#include "../include/example.h"' 'int main(void) {' '  return example_double(2) == 4 ? 0 : 1;' '}' > tests/main.c;
+  expect_failures '';
+  expect_file present bin/libexample.app;
+  expect_file absent bin/libexample.so;
+  expect_attached 'v1.2.3 include/example.h';
+}
+
+case_the_valgrind_switch() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += check("not under Valgrind", getenv("UNDER_VALGRIND") == NULL);';
+  expect_failures 'valgrind' 'FAIL: not under Valgrind';
+}
+
+case_a_macro_for_the_tests() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'#ifndef EXAMPLE_TEST_MACRO\n#error "the macro is missing"\n#endif\n  int failures = test_example_repeat();';
+  expect fails unit-tests 'the macro is missing';
+  echo 'TEST_DEFINES="EXAMPLE_TEST_MACRO"' >> .github/library.conf;
+  expect_failures '';
+}
+
+case_the_analyzer_level() {
+  echo 'ANALYZER_LEVEL="-O1"' >> .github/library.conf;
+  expect passes analyzer;
+  replace .github/library.conf '"-O1"' '"fast"';
+  expect fails analyzer 'ANALYZER_LEVEL must be';
+}
+
+case_a_skipped_check() {
+  replace tests/greeting_main.c '  free(greeting);' '';
+  echo 'SKIPPED_CHECKS="sanitizers analyzer"' >> .github/library.conf;
+  expect_failures 'valgrind';
+  expect passes analyzer 'analyzer SKIPPED';
+}
+
+case_wrong_settings() {
+  local settings='';
+  settings=$(cat .github/library.conf);
+  echo 'NMAE="libexample"' >> .github/library.conf;
+  expect_failures "$CHECKS" 'unknown setting NMAE';
+  echo "$settings" > .github/library.conf;
+  replace .github/library.conf 'NAME="libexample"' '';
+  expect_failures "$CHECKS" 'NAME must hold';
+  echo 'NAME=libexample' >> .github/library.conf;
+  expect fails unit-tests 'cannot read the line: NAME=libexample';
+  rm .github/library.conf;
+  expect fails unit-tests 'there is no';
+}
+
+case_a_workflow_with_another_commit() {
+  sed -i 's/release\.yml@0/release.yml@1/' .github/workflows/release.yml;
+  expect_failures "$CHECKS" 'but a workflow calls';
+}
+
+case_an_unknown_job() {
+  expect fails unit-test 'unknown job "unit-test"';
+}
+
+case_a_pin() {
+  add_pin public;
+  expect_failures '';
+  # The built pins are kept, and built again when the file changes.
+  rm -rf "$CASE_PATH/pins";
+  expect passes unit-tests;
+  echo '# Another line.' >> .github/deps.txt;
+  export CLONE_PAUSE_SECONDS=0;
+  expect fails unit-tests 'cannot clone libword at v1.0.0';
+}
+
+case_a_leak_through_a_pin() {
+  add_pin public;
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy("lost");\n  word = word_copy("hello ");';
+  expect fails sanitizers 'word_copy';
+  expect fails valgrind 'word_copy';
+}
+
+case_a_private_pin_without_a_token() {
+  add_pin private;
+  expect_failures "$CHECKS" 'libword is private: set GH_TOKEN';
+}
+
+case_a_token_the_tests_must_not_see() {
+  add_pin private;
+  export GH_TOKEN=not-a-token;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += check("no token", getenv("GH_TOKEN") == NULL);';
+  expect passes unit-tests 'PASS: no token';
+  if grep -rqF not-a-token build bin "$CASE_PATH/unit-tests.log"; then
+    report "the token is in a file.";
+  fi;
+}
+
+case_a_wrong_line_in_the_pins() {
+  add_pin public;
+  echo 'libword v1.0.0' >> .github/deps.txt;
+  expect fails unit-tests 'each line holds a library, its tag, and public or private';
+}
+
+case_the_pins_from_a_folder() {
+  add_pin public;
+  expect passes unit-tests;
+  mkdir "$CASE_PATH/prefix";
+  cp -r build/deps/unit-tests/lib build/deps/unit-tests/include "$CASE_PATH/prefix/";
+  rm -rf build "$CASE_PATH/pins";
+  export DEV_PREFIX="$CASE_PATH/prefix";
+  expect_failures '';
+  expect_file absent build/deps;
+}
+
+case_the_environment_does_not_count() {
+  mkdir -p "$CASE_PATH/other";
+  echo '#error "from the environment"' > "$CASE_PATH/other/limits.h";
+  export CPATH="$CASE_PATH/other";
+  expect_failures '';
+}
+
+case_the_install() {
+  export PREFIX="$CASE_PATH/prefix";
+  expect fails install 'run .github/build.sh first';
+  expect passes unit-tests;
+  expect passes install;
+  expect_file present ../prefix/lib/libexample.so;
+  expect_file present ../prefix/lib/libexample.a;
+  expect_file present ../prefix/include/example.h;
+}
+
+# Function to check what the attach job uploads, with a gh that only writes
+# down its arguments.
+#
+# Arguments:
+#   $1 - The tag and the files, as gh must get them.
+#
+# Usage:
+#   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a';
+expect_attached() {
+  local expected=$1;
+  local attached='';
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
+  chmod +x "$CASE_PATH/programs/gh";
+  export PATH="$CASE_PATH/programs:$PATH";
+  expect passes 'attach v1.2.3';
+  attached=$(sed "s#$CASE_PATH/library/##g" "$CASE_PATH/gh.txt");
+  if [ "$attached" != "release upload $expected --clobber" ]; then
+    report "gh got: $attached";
+  fi;
+}
+
+case_the_release_files() {
+  expect fails 'attach v1.2.3' 'run .github/build.sh first';
+  expect passes unit-tests;
+  expect fails attach "attach needs the release's tag";
+  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a';
+}
+
+case_the_scripts_from_their_repository() {
+  local commit='';
+  local shared_path="$CASE_PATH/shared";
+  mkdir "$shared_path";
+  cp -r "$REPOSITORY_PATH/scripts" "$shared_path/";
+  git -C "$shared_path" init --quiet;
+  git -C "$shared_path" add .;
+  git -C "$shared_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the scripts';
+  commit=$(git -C "$shared_path" rev-parse HEAD);
+  unset C_LIBRARY_CI_PATH;
+  sed -i "s#^REPOSITORY=.*#REPOSITORY='file://$shared_path';#" .github/build.sh;
+
+  # A commit the repository doesn't have, then the one it has.
+  sed -i 's/ sleep 5;/ sleep 0;/' .github/build.sh;
+  expect fails unit-tests 'cannot fetch c-library-ci at 0000000';
+  sed -i "s/0000000000000000000000000000000000000000/$commit/" .github/build.sh .github/workflows/*.yml;
+  expect passes unit-tests;
+
+  # They are fetched once.
+  rm -rf "$shared_path";
+  expect passes unit-tests;
+}
+
+# Function to run one case in its own folder, and to print how it ended.
+#
+# Arguments:
+#   $1 - The case's name.
+#
+# Usage:
+#   run_case a_leak;
+run_case() {
+  local case_name=$1;
+  export CASE_PATH="$WORK_PATH/$case_name";
+  mkdir "$CASE_PATH" && cp -r "$REPOSITORY_PATH/example" "$CASE_PATH/library" && cd "$CASE_PATH/library" || exit 1;
+  rm -rf bin build;
+  "case_$case_name";
+  if [ -f "$CASE_PATH/problems.txt" ]; then
+    echo "FAIL: $case_name";
+    sed 's/^/    /' "$CASE_PATH/problems.txt";
+    exit 1;
+  fi;
+  echo "PASS: $case_name";
+}
+
+# Choose the cases: the ones named, or all.
+cases=("$@");
+if [ "${#cases[@]}" -eq 0 ]; then
+  mapfile -t cases < <(compgen -A function case_ | sed 's/^case_//');
+fi;
+
+# Run them, a core each, and count the ones that fail.
+failed_cases=0;
+running_cases=0;
+core_count=$(nproc);
+for case_name in "${cases[@]}"; do
+  if [ "$running_cases" -ge "$core_count" ]; then
+    wait -n || failed_cases=$((failed_cases + 1));
+    running_cases=$((running_cases - 1));
+  fi;
+  run_case "$case_name" &
+  running_cases=$((running_cases + 1));
+done;
+while [ "$running_cases" -gt 0 ]; do
+  wait -n || failed_cases=$((failed_cases + 1));
+  running_cases=$((running_cases - 1));
+done;
+
+echo "${#cases[@]} cases, $failed_cases failed.";
+if [ "$failed_cases" -ne 0 ]; then
+  exit 1;
+fi;
