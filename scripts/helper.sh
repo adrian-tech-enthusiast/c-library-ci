@@ -841,7 +841,8 @@ run_sanitizers() {
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
-  export ASAN_OPTIONS="$SANITIZER_OPTIONS";
+  # The options of the caller come last, so they win.
+  export ASAN_OPTIONS="$SANITIZER_OPTIONS${ASAN_OPTIONS:+:$ASAN_OPTIONS}";
   run_tests "$build_path" "$build_path";
 }
 

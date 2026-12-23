@@ -21,8 +21,11 @@ static int check_text(const char *text, const char *expected) {
     return 1;
   }
   memcpy(copy, text, length + 1);
-  int failures = check(strcmp(copy, expected) == 0);
-  failures += check(strlen(copy) == strlen(expected));
+  int order = strcmp(copy, expected);
+  int failures = check(order == 0);
+  size_t copy_length = strlen(copy);
+  size_t expected_length = strlen(expected);
+  failures += check(copy_length == expected_length);
   free(copy);
   return failures;
 }

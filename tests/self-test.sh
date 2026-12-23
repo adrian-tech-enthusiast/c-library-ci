@@ -918,13 +918,33 @@ case_a_number_too_large_for_an_int() {
   expect_failures 'sanitizers' 'outside the range of representable values';
 }
 
-# The value stands behind the first 4,096 bytes of its block.
-case_a_value_that_nobody_set() {
+# Function to let the example's tests read a value that nobody set. It stands behind
+# the first 4,096 bytes of its block.
+#
+# Usage:
+#   add_value_that_nobody_set;
+add_value_that_nobody_set() {
   printf '%s\n' '#include <stddef.h>' '#include "read_byte.h"' '' '/** {@inheritdoc} */' 'int read_byte(unsigned char *block, size_t index) {' '  return block[index];' '}' > tests/read_byte.c;
   printf '%s\n' '#ifndef READ_BYTE_H' '#define READ_BYTE_H' '' '#include <stddef.h>' '' '/**' ' * Read a byte.' ' */' 'int read_byte(unsigned char *block, size_t index);' '' '#endif // READ_BYTE_H' > tests/read_byte.h;
   replace tests/main.c '#include "malloc_wrapper.h"' $'#include "malloc_wrapper.h"\n#include "read_byte.h"';
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  unsigned char *block = malloc(10000);\n  int byte = read_byte(block, 9000);\n  failures += check("the byte is 0", byte == 0);\n  free(block);';
+}
+
+case_a_value_that_nobody_set() {
+  add_value_that_nobody_set;
   expect fails sanitizers 'FAIL: the byte is 0';
+}
+
+# They come on top of the job's own ones, and win where both say something.
+case_the_sanitizer_options_of_the_caller() {
+  add_value_that_nobody_set;
+  export ASAN_OPTIONS='verbosity=1';
+  expect fails sanitizers 'FAIL: the byte is 0';
+  if ! grep -q 'AddressSanitizer' "$CASE_PATH/sanitizers.log"; then
+    report 'the option of the caller is lost.';
+  fi;
+  export ASAN_OPTIONS='max_malloc_fill_size=4096';
+  expect passes sanitizers;
 }
 
 # At -O0 it finds all four leaks, and stops there. It names the open file twice: as

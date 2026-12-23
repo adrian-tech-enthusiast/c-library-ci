@@ -8,7 +8,7 @@ small files; everything they do is here, at a version the library chooses.
 | Job | What it does |
 |---|---|
 | `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
-| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows |
+| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
