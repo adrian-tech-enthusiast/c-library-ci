@@ -51,6 +51,12 @@ ANALYZER_FLAGS=(
 # keep it. The other checks look at the warnings: without optimization gcc gives
 # false ones.
 COVERAGE_FLAGS=(-O0 --coverage -fkeep-inline-functions -fprofile-update=atomic -w);
+# Each call keeps its name, and each function and each variable has a section of
+# its own. The warnings are left to the other compiles.
+CALL_FLAGS=(
+  -O0 -fno-builtin -ffunction-sections -fdata-sections -fkeep-inline-functions
+  -fkeep-static-functions -w
+);
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
 MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgrind, in GB.
@@ -62,6 +68,7 @@ EXAMPLE_FLAGS=(-Wall -Wextra -Werror -pedantic-errors);
 # The lines around a C block of the README.
 CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 FENCE_END_PATTERN='^[[:blank:]]*```[[:blank:]]*$';
+MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
 CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
 CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
@@ -80,6 +87,20 @@ SKIPPED_CHECKS='';         # The checks a library does not pass yet.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
+# The jobs whose risky functions the library may call. Each holds the reason. See
+# calls.sh for the functions.
+CALL_SETTINGS=(
+  MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS
+  CLOCK_CALLS SURROUNDINGS_CALLS
+);
+MEMORY_CALLS='';
+FILE_CALLS='';
+STREAM_CALLS='';
+MESSAGE_CALLS='';
+NUMBER_CALLS='';
+RANDOM_CALLS='';
+CLOCK_CALLS='';
+SURROUNDINGS_CALLS='';
 
 # Function to end the script with a message.
 #
@@ -124,7 +145,15 @@ read_settings() {
       NAME | LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
-      *) fail "library.conf: unknown setting ${BASH_REMATCH[1]}." ;;
+      *)
+        if [[ " ${CALL_SETTINGS[*]} " != *" ${BASH_REMATCH[1]} "* ]]; then
+          fail "library.conf: unknown setting ${BASH_REMATCH[1]}.";
+        fi;
+        if [ "${#BASH_REMATCH[2]}" -lt "$MIN_REASON_LENGTH" ]; then
+          fail "library.conf: ${BASH_REMATCH[1]} must hold the reason why the library calls these functions.";
+        fi;
+        printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
+        ;;
     esac;
   done < "$settings_file";
 
@@ -585,6 +614,65 @@ check_headers() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
+# Function to check that no risky function is called outside the one place for it
+# (see calls.sh): in the source, and in the compiled files, which are made for
+# this. The headers have been compiled alone before.
+#
+# Arguments:
+#   $1 - The folder for the compiled files.
+#   $2 - The folder of check_headers().
+#
+# Usage:
+#   check_calls "$build_path/calls" "$build_path/headers";
+check_calls() {
+  local build_path=$1;
+  local headers_path=$2;
+  local setting='';
+  local jobs=();
+  local code_files=();
+  local sources=();
+  local source_file='';
+  local object='';
+  local test_flags=();
+  local extra_flags=();
+  local word='';
+  for setting in "${CALL_SETTINGS[@]}"; do
+    if [ -n "${!setting}" ]; then
+      jobs+=("$setting");
+    fi;
+  done;
+  list_files code_files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  "$SCRIPTS_PATH/calls.sh" source "${jobs[*]}" "${code_files[@]#"$PROJECT_PATH/"}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the calls above are risky. README.md of c-library-ci lists the functions, and says where each one belongs.";
+  fi;
+
+  # Without -fno-builtin gcc turns a printf() into a puts(). The functions of a
+  # header are compiled too when nobody calls them. Two files can have one name, so
+  # each object goes into the folder of its source.
+  for word in $TEST_DEFINES; do
+    test_flags+=(-D"$word");
+  done;
+  list_files sources '*.c' "$PROJECT_PATH/src" "$PROJECT_PATH/tests" "$headers_path";
+  clean_folder "$build_path";
+  for source_file in "${sources[@]}"; do
+    extra_flags=();
+    if [[ "$source_file" == "$PROJECT_PATH/tests/"* ]]; then
+      extra_flags=("${test_flags[@]}");
+    fi;
+    object="$build_path/${source_file#"$PROJECT_PATH/"}";
+    mkdir -p "${object%/*}";
+    "$COMPILER" "${COMPILE_FLAGS[@]}" "${extra_flags[@]}" "${CALL_FLAGS[@]}" -c -o "${object%.c}.o" "$source_file";
+    if [ $? -ne 0 ]; then
+      fail "$source_file did not compile for the check of the calls.";
+    fi;
+  done;
+  "$SCRIPTS_PATH/calls.sh" compiled "${jobs[*]}" "$build_path" "${sources[@]#"$PROJECT_PATH/"}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the calls above are risky, and the source hides them behind a macro or a pointer. README.md of c-library-ci lists the functions, and says where each one belongs.";
+  fi;
+}
+
 # Function to create the shared and the static library.
 #
 # Arguments:
@@ -820,6 +908,7 @@ run_unit_tests() {
   clean_folder "$PROJECT_PATH/bin";
   check_code_style;
   check_headers "$build_path/headers";
+  check_calls "$build_path/calls" "$build_path/headers";
   build_tests "$PROJECT_PATH/bin" "$build_path";
   # A library without src/ is header-only.
   if [ -d "$PROJECT_PATH/src" ]; then

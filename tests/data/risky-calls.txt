@@ -1,0 +1,93 @@
+src/risky_calls.c:3: malloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:4: calloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:5: realloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:6: aligned_alloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:7: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:8: fopen() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:9: freopen() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:10: fclose() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:11: remove() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:12: rename() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:13: tmpfile() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:14: tmpnam() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:15: fread() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:16: fgets() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:17: fgetc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:18: getc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:19: getchar() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:20: ungetc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:21: fwrite() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:22: fputs() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:23: fputc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:24: putc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:25: fseek() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:26: ftell() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:27: rewind() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:28: fgetpos() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:29: fsetpos() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:30: printf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:31: fprintf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:32: vprintf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:33: vfprintf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:34: puts() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:35: putchar() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:36: perror() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/risky_calls.c:37: strtod() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:38: strtof() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:39: strtold() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:40: strtol() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:41: strtoll() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:42: strtoul() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:43: strtoull() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:44: strtoimax() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:45: strtoumax() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/risky_calls.c:46: rand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/risky_calls.c:47: srand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/risky_calls.c:48: time() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:49: clock() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:50: localtime() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:51: gmtime() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:52: mktime() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:53: timespec_get() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/risky_calls.c:54: getenv() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/risky_calls.c:55: setlocale() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/risky_calls.c:56: leave gets() out: it writes past the end of its block. Read with fgets().
+src/risky_calls.c:57: leave sprintf() out: it writes past the end of its block. Use snprintf().
+src/risky_calls.c:58: leave vsprintf() out: it writes past the end of its block. Use vsnprintf().
+src/risky_calls.c:59: leave gcvt() out: it writes past the end of its block. Use snprintf().
+src/risky_calls.c:60: leave strcpy() out: it writes past the end of its block. Use memcpy() with the length.
+src/risky_calls.c:61: leave strcat() out: it writes past the end of its block. Use memcpy() with the length.
+src/risky_calls.c:62: leave strncpy() out: it can leave a text without its end. Use memcpy() with the length.
+src/risky_calls.c:63: leave strncat() out: its number is not the size of the block. Use memcpy() with the length.
+src/risky_calls.c:64: leave strtok() out: it changes its text and keeps it between calls. Search with strchr().
+src/risky_calls.c:65: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
+src/risky_calls.c:66: leave atol() out: it gives 0 for a text that is no number. Take libstr.
+src/risky_calls.c:67: leave atoll() out: it gives 0 for a text that is no number. Take libstr.
+src/risky_calls.c:68: leave atof() out: it gives 0 for a text that is no number. Take libstr.
+src/risky_calls.c:69: leave scanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:70: leave fscanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:71: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:72: leave vscanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:73: leave vfscanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:74: leave vsscanf() out: it says nothing about a number that is too large. Take libstr.
+src/risky_calls.c:75: leave asctime() out: it gives the same block to every caller. Use strftime().
+src/risky_calls.c:76: leave ctime() out: it gives the same block to every caller. Use strftime().
+src/risky_calls.c:77: leave system() out: it gives a text to a shell, which can run anything in it.
+src/risky_calls.c:78: leave setjmp() out: it jumps over the code that frees. Return an error.
+src/risky_calls.c:79: leave longjmp() out: it jumps over the code that frees. Return an error.
+src/risky_calls.c:80: leave strdup() out: C11 does not have it. Use strlen(), an allocation and memcpy().
+src/risky_calls.c:81: leave strndup() out: C11 does not have it. Use an allocation and memcpy().
+src/risky_calls.c:82: leave random() out: C11 does not have it. Take libprng.
+src/risky_calls.c:83: leave srandom() out: C11 does not have it. Take libprng.
+src/risky_calls.c:84: leave access() out: C11 does not have it. Open the file, and see whether that works.
+src/risky_calls.c:85: only main() may call exit(). Return an error.
+src/risky_calls.c:86: only main() may call abort(). Return an error.
+src/risky_calls.c:87: only main() may call _Exit(). Return an error.
+src/risky_calls.c:88: only main() may call quick_exit(). Return an error.
+src/risky_calls.c:104: fgets() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:105: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:133: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/risky_calls.c:138: mkdir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:139: stat() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:140: opendir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/risky_calls.c:141: readdir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
