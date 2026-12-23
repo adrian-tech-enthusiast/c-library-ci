@@ -1,0 +1,6 @@
+braced-groups within expressions | return ({ first; });
+omitting the middle term | return first ?: 3;
+implicit declaration of function | typeof(first) other = first;
+implicit declaration of function | asm("nop");
+attributes before C23 | [[maybe_unused]] int other = first;
+[-Werror=switch-default] | switch (first) { case 1: return 2; }

@@ -1,0 +1,243 @@
+#!/bin/bash
+#
+# @file mistakes.sh
+# @brief Checks what the jobs say about each mistake in tests/data/mistakes/.
+#
+# Each file there holds one mistake, but for clean.c, change.c and example.h.
+# mistakes.txt says what is wrong, who finds it, and a part of the message; or
+# why nobody does. This script lets the scripts, the compiler, the analyzer, the
+# sanitizers and Valgrind look at every file, and compares. A mistake that is no
+# longer found fails, and one that is found now too, until its line says so.
+#
+# @usage
+#   tests/mistakes.sh            # prints each difference and the count
+#   tests/mistakes.sh messages   # prints every message: file | who | message
+
+# Each byte is a character.
+export LC_ALL=C;
+
+ACTION=${1:-compare};
+script_path=$(readlink -f "$0");
+tests_path=$(dirname "$script_path");
+REPOSITORY_PATH=$(dirname "$tests_path");
+SCRIPTS_PATH="$REPOSITORY_PATH/scripts";
+MISTAKES_PATH="$tests_path/data/mistakes";
+MARCH=x86-64-v2;
+# The first line of what Valgrind says about a mistake.
+VALGRIND_PATTERN='^==[0-9]+== (Invalid|Conditional jump|Use of uninit|Source and|Process terminating|.* definitely lost)';
+# What a file can get without a word about its mistake: the function belongs to
+# another library, or nothing in this one file uses it.
+OTHER_MESSAGE_PATTERN=' has one place: |defined but not used|macro .* is not used';
+
+# The mistakes are the sources of a library, so the jobs' own functions work.
+PROJECT_PATH=$(mktemp -d);
+if [ $? -ne 0 ]; then
+  echo "Error: cannot create a folder for the mistakes." >&2;
+  exit 1;
+fi;
+trap 'rm -rf "$PROJECT_PATH" "$RESULTS_PATH"' EXIT;
+JOB='unit-tests';
+source "$SCRIPTS_PATH/helper.sh" || exit 1;
+source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
+
+# Function to print the messages of a compiler or a script about one file.
+#
+# Arguments:
+#   $1 - The job or the script.
+#
+# Usage:
+#   gcc ... 2>&1 | print_messages gcc;
+print_messages() {
+  local job=$1;
+  local line='';
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^([^ :]*/)?src/([^:/]+):[0-9]+(:[0-9]+)?:\ (.*)$ && "${BASH_REMATCH[4]}" != 'note: '* ]]; then
+      echo "${BASH_REMATCH[2]} | $job | ${BASH_REMATCH[4]}";
+    fi;
+  done;
+}
+
+# Function to compile a file as the jobs do, and to print the messages.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   compile_mistake src/octal.c;
+compile_mistake() {
+  local file=$1;
+  local folder="$PROJECT_PATH/build/${file##*/}";
+  local source="$PROJECT_PATH/$file";
+  local level='';
+  mkdir -p "$folder";
+  cd "$folder" || return 1;
+
+  # The jobs see a header only through a source that includes it.
+  if [[ "$file" == *.h ]]; then
+    source="$folder/includes.c";
+    echo "#include \"$PROJECT_PATH/$file\"" > "$source";
+  fi;
+  "$COMPILER" "${WARNING_FLAGS[@]}" -c -o compiled.o "$source" 2>&1 | print_messages gcc;
+  for level in $ANALYZER_LEVEL; do
+    "$COMPILER" "${ANALYZER_JOB_FLAGS[@]}" "$level" -c -o analyzed.o "$source" 2>&1 | grep -v 'analyzer-too-complex' | print_messages analyzer;
+  done;
+}
+
+# Function to call a mistake, and to print what the sanitizers and Valgrind say.
+#
+# Arguments:
+#   $1 - The number of its line in the list.
+#
+# Usage:
+#   run_mistake 12;
+run_mistake() {
+  local number=$1;
+  local output='';
+  local line='';
+  local app="$PROJECT_PATH/build/calls";
+  output=$(valgrind "${VALGRIND_FLAGS[@]}" "$app-plain.app" "$number" 2>&1);
+  while IFS= read -r line; do
+    if [[ "$line" =~ $VALGRIND_PATTERN ]]; then
+      echo "${FILES[number]} | valgrind | ${line#==*== }";
+    fi;
+  done <<< "$output";
+  output=$(ASAN_OPTIONS="$SANITIZER_OPTIONS" "$app-sanitizers.app" "$number" 2>&1);
+  while IFS= read -r line; do
+    if [[ "$line" == *'runtime error: '* ]]; then
+      echo "${FILES[number]} | sanitizers | ${line#*runtime error: }";
+    elif [[ "$line" == *'ERROR: '*'Sanitizer: '* ]]; then
+      echo "${FILES[number]} | sanitizers | ${line#*Sanitizer: }";
+    fi;
+  done <<< "$output";
+}
+
+# Function to build two programs that can make each call of the list: one with the
+# sanitizers, and one for Valgrind.
+#
+# Usage:
+#   build_calls;
+build_calls() {
+  local number=0;
+  local sources=("$PROJECT_PATH/src/change.c");
+  local name='';
+  {
+    printf '#include <math.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include "../src/example.h"\n';
+    for number in "${CALLED_NUMBERS[@]}"; do
+      [[ "${CALLS[number]}" =~ example_[a-z0-9_]+ ]];
+      name=${BASH_REMATCH[0]};
+      grep -E "^[a-z].*[ *]$name\(.*\);$" "$PROJECT_PATH/src/${FILES[number]}";
+    done;
+    printf 'int main(int argc, char *argv[]) {\n  switch (atoi(argv[argc - 1])) {\n';
+    for number in "${CALLED_NUMBERS[@]}"; do
+      printf '    case %s: %s; break;\n' "$number" "${CALLS[number]}";
+    done;
+    printf '    default: return 2;\n  }\n  return 0;\n}\n';
+  } > "$PROJECT_PATH/build/calls.c";
+  for number in "${CALLED_NUMBERS[@]}"; do
+    sources+=("$PROJECT_PATH/src/${FILES[number]}");
+  done;
+  cd "$PROJECT_PATH/build" || exit 1;
+  "$COMPILER" "${SANITIZER_JOB_FLAGS[@]}" -w -o calls-sanitizers.app calls.c "${sources[@]}" -lm;
+  if [ $? -ne 0 ]; then
+    fail "the calls of the mistakes did not compile with the sanitizers.";
+  fi;
+  "$COMPILER" "${PLAIN_JOB_FLAGS[@]}" -w -o calls-plain.app calls.c "${sources[@]}" -lm;
+  if [ $? -ne 0 ]; then
+    fail "the calls of the mistakes did not compile for Valgrind.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to compare the messages with the list, and to print each difference.
+#
+# Usage:
+#   compare_messages || exit 1;
+compare_messages() {
+  local number=0;
+  local found_count=0;
+  local status=0;
+  local message='';
+  for number in "${!FILES[@]}"; do
+    if [ ! -f "$PROJECT_PATH/src/${FILES[number]}" ]; then
+      echo "mistakes.txt names ${FILES[number]}, and there is no such file.";
+      status=1;
+    elif [ "${JOBS[number]}" != 'nobody' ]; then
+      found_count=$((found_count + 1));
+      if ! grep -F "${FILES[number]} | ${JOBS[number]} | " "$PROJECT_PATH/messages.txt" | grep -qF -- "${TEXTS[number]}"; then
+        echo "${FILES[number]}: ${JOBS[number]} no longer says: ${TEXTS[number]}";
+        status=1;
+      fi;
+    fi;
+  done;
+
+  # The others must stay without a message, and so must the files without a mistake.
+  while IFS= read -r message; do
+    if [ -z "${FOUND_FILES[${message%% *}]:-}" ]; then
+      echo "This is new. If it means the mistake, write it into mistakes.txt: $message";
+      status=1;
+    fi;
+  done < <(grep -vE "$OTHER_MESSAGE_PATTERN" "$PROJECT_PATH/messages.txt");
+  echo "The checks find $found_count of ${#FILES[@]} planted mistakes.";
+  return "$status";
+}
+
+# Read the list.
+FILES=();
+JOBS=();
+TEXTS=();
+CALLS=();
+CALLED_NUMBERS=();
+declare -A FOUND_FILES=();
+while IFS= read -r line; do
+  if [[ "$line" == '#'* ]]; then
+    continue;
+  fi;
+  IFS='|' read -r file _ job text call <<< "${line// | /|}";
+  file=${file//-/_};
+  if [ -n "$call" ]; then
+    CALLED_NUMBERS+=("${#FILES[@]}");
+  fi;
+  if [ "$job" != 'nobody' ]; then
+    FOUND_FILES[$file]=1;
+  fi;
+  FILES+=("$file");
+  JOBS+=("$job");
+  TEXTS+=("$text");
+  CALLS+=("$call");
+done < "$MISTAKES_PATH/mistakes.txt";
+
+mkdir -p "$PROJECT_PATH/src" "$PROJECT_PATH/build" "$PROJECT_PATH/.github";
+for file in "$MISTAKES_PATH"/*.[ch]; do
+  file=${file##*/};
+  cp "$MISTAKES_PATH/$file" "$PROJECT_PATH/src/${file//-/_}";
+done;
+cd "$PROJECT_PATH" || exit 1;
+prepare_flags;
+WARNING_FLAGS=("${COMPILE_FLAGS[@]}" "$STACK_FLAG");
+PLAIN_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
+prepare_flags "${SANITIZER_FLAGS[@]}";
+SANITIZER_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
+JOB='analyzer';
+prepare_flags;
+ANALYZER_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
+build_calls;
+
+{
+  "$SCRIPTS_PATH/names.sh" '' 'example' src/*.[ch] 2>&1 | print_messages names.sh;
+  "$SCRIPTS_PATH/style.sh" src/*.[ch] 2>&1 | print_messages style.sh;
+  "$SCRIPTS_PATH/statements.sh" src/*.[ch] 2>&1 | print_messages statements.sh;
+  if [ -f "$SCRIPTS_PATH/forms.sh" ]; then
+    "$SCRIPTS_PATH/forms.sh" src/*.[ch] 2>&1 | print_messages forms.sh;
+  fi;
+  "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
+  check_side_by_side compile_mistake src/*.[ch];
+  print_results;
+  rm -rf "$RESULTS_PATH";
+  check_side_by_side run_mistake "${CALLED_NUMBERS[@]}";
+  print_results;
+} > "$PROJECT_PATH/messages.txt";
+if [ "$ACTION" = 'messages' ]; then
+  sort -u "$PROJECT_PATH/messages.txt";
+  exit 0;
+fi;
+compare_messages;

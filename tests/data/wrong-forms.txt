@@ -1,0 +1,65 @@
+src/wrong_forms.c:5: write 010 without the 0 in front: with it, C reads the number in base 8.
+src/wrong_forms.c:7: write the suffix in capitals: 30UL.
+src/wrong_forms.c:8: leave __attribute__ out: C11 does not have it.
+src/wrong_forms.c:9: write the suffix in capitals: 0x1FU.
+src/wrong_forms.c:11: write 010 without the 0 in front: with it, C reads the number in base 8.
+src/wrong_forms.c:77: read the array with [i], not with *(p + i).
+src/wrong_forms.c:78: read the array with [i], not with *(p + i).
+src/wrong_forms.c:79: read the array with [i], not with *(p + i).
+src/wrong_forms.c:80: read the array with [i], not with *(p + i).
+src/wrong_forms.c:81: read the array with [i], not with *(p + i).
+src/wrong_forms.c:82: read the array with [i], not with *(p + i).
+src/wrong_forms.c:83: read the array with [i], not with *(p + i).
+src/wrong_forms.c:84: read the array with [i], not with *(p + i).
+src/wrong_forms.c:85: write an if: nobody takes the value of this ?:, && or ||.
+src/wrong_forms.c:86: write an if: nobody takes the value of this ?:, && or ||.
+src/wrong_forms.c:87: write an if: nobody takes the value of this ?:, && or ||.
+src/wrong_forms.c:88: write two statements, without the comma between them.
+src/wrong_forms.c:89: write two statements, without the comma between them.
+src/wrong_forms.c:90: write two statements, without the comma between them.
+src/wrong_forms.c:91: write two statements, without the comma between them.
+src/wrong_forms.c:92: write two statements, without the comma between them.
+src/wrong_forms.c:93: write two statements, without the comma between them.
+src/wrong_forms.c:95: write one step in each part of the for.
+src/wrong_forms.c:96: write one step in each part of the for.
+src/wrong_forms.c:99: set one variable in each statement, and nothing else.
+src/wrong_forms.c:103: set one variable in each statement, and nothing else.
+src/wrong_forms.c:104: set one variable in each statement, and nothing else.
+src/wrong_forms.c:105: set one variable in each statement, and nothing else.
+src/wrong_forms.c:106: set one variable in each statement, and nothing else.
+src/wrong_forms.c:107: set one variable in each statement, and nothing else.
+src/wrong_forms.c:108: set one variable in each statement, and nothing else.
+src/wrong_forms.c:109: set one variable in each statement, and nothing else.
+src/wrong_forms.c:110: set one variable in each statement, and nothing else.
+src/wrong_forms.c:114: declare one variable in each statement.
+src/wrong_forms.c:115: declare one variable in each statement.
+src/wrong_forms.c:116: declare one variable in each statement.
+src/wrong_forms.c:117: declare one variable in each statement.
+src/wrong_forms.c:118: declare one variable in each statement.
+src/wrong_forms.c:119: declare one variable in each statement.
+src/wrong_forms.c:120: write for (;;) for a loop that ends inside.
+src/wrong_forms.c:123: write for (;;) for a loop that ends inside.
+src/wrong_forms.c:128: write for (;;) for a loop that ends inside.
+src/wrong_forms.c:131: end the chain with an else; when nothing is left to do there, a comment in it says why.
+src/wrong_forms.c:138: end the chain with an else; when nothing is left to do there, a comment in it says why.
+src/wrong_forms.c:141: leave volatile out: it is no lock. Threads need a mutex or an atomic variable.
+src/wrong_forms.c:142: leave register out: the compiler knows better which values it keeps at hand.
+src/wrong_forms.c:143: leave union out: reading another member than the one that was set gives a wrong value. Use a struct.
+src/wrong_forms.c:144: leave restrict out: gcc believes it without a check, so two blocks that overlap give wrong values.
+src/wrong_forms.c:145: leave __typeof__ out: C11 does not have it.
+src/wrong_forms.c:146: leave __asm__ out: C11 does not have it.
+src/wrong_forms.c:147: leave __builtin_popcount out: C11 does not have it.
+src/wrong_forms.c:147: leave __extension__ out: C11 does not have it.
+src/wrong_forms.c:148: write 010 without the 0 in front: with it, C reads the number in base 8.
+src/wrong_forms.c:149: write 00 without the 0 in front: with it, C reads the number in base 8.
+src/wrong_forms.c:150: write 0775 without the 0 in front: with it, C reads the number in base 8.
+src/wrong_forms.c:151: write the suffix in capitals: 0x1FU.
+src/wrong_forms.c:151: write the suffix in capitals: 3L.
+src/wrong_forms.c:151: write the suffix in capitals: 3U.
+src/wrong_forms.c:151: write the suffix in capitals: 3UL.
+src/wrong_forms.c:152: write the suffix in capitals: 1.5L.
+src/wrong_forms.c:157: declare one variable in each statement.
+src/wrong_forms.c:158: declare one variable in each statement.
+src/wrong_forms.c:159: declare one variable in each statement.
+src/wrong_forms.c:160: leave __attribute__ out: C11 does not have it.
+src/wrong_forms.c:160: write 010 without the 0 in front: with it, C reads the number in base 8.

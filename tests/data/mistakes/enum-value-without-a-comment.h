@@ -1,0 +1,12 @@
+#ifndef ENUM_VALUE_WITHOUT_A_COMMENT_H
+#define ENUM_VALUE_WITHOUT_A_COMMENT_H
+
+/**
+ * Shades.
+ */
+enum example_shade {
+  EXAMPLE_DARK,
+  EXAMPLE_LIGHT
+};
+
+#endif // ENUM_VALUE_WITHOUT_A_COMMENT_H

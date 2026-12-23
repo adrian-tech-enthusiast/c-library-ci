@@ -82,9 +82,12 @@ declare -A BANNED_FUNCTIONS=(
   [random]='C11 does not have it. Take libprng.'
   [srandom]='C11 does not have it. Take libprng.'
   [access]='C11 does not have it. Open the file, and see whether that works.'
+  [signal]='it changes what a signal does in the whole program. That is the decision of the program.'
+  [raise]='it sends a signal to the whole program. Return an error.'
+  [alloca]='a size that is too large overwrites the stack, and the call cannot say so. Take liballocator.'
 );
 # What ends the program: for main() only.
-ENDING_FUNCTIONS='exit abort _Exit quick_exit';
+ENDING_FUNCTIONS='exit abort _Exit quick_exit assert';
 # How a function is called in C, the variable in the name of a section, such as
 # .data.rel.ro.local.table.0, and a folder that the next step leaves again.
 NAME_PATTERN='^[A-Za-z_]';
@@ -96,8 +99,10 @@ PRINTING_FUNCTIONS="${JOB_FUNCTIONS[MESSAGE_CALLS]} fwrite fputs fputc putc";
 # A file of the library, and a file that is checked at all.
 LIBRARY_PATH_PATTERN='^(src|include)/';
 CHECKED_PATH_PATTERN='^(src|include|tests)/';
-# Another name that the C library gives to a function, such as __isoc99_sscanf.
-OTHER_NAME_PATTERN='^(__isoc[0-9]+_|_)(.+)$';
+# Another name that the C library gives to a function, such as __isoc99_sscanf, and
+# the function that assert() calls.
+OTHER_NAME_PATTERN='^(__isoc[0-9]+_|__sysv_|_)(.+)$';
+ASSERT_NAME='__assert_fail';
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
@@ -278,7 +283,9 @@ check_compiled() {
       section_file='src/';
       continue;
     fi;
-    if [[ "$name" =~ $OTHER_NAME_PATTERN && -z "${JOB_OF[$name]:-}" ]]; then
+    if [ "$name" = "$ASSERT_NAME" ]; then
+      name='assert';
+    elif [[ "$name" =~ $OTHER_NAME_PATTERN && -z "${JOB_OF[$name]:-}" ]]; then
       name=${BASH_REMATCH[2]};
     fi;
     if [[ -z "$name" || -z "${JOB_OF[$name]:-}" ]]; then

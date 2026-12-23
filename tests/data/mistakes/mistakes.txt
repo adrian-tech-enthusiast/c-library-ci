@@ -1,0 +1,200 @@
+# The planted mistakes, one in each file, and what the checks say about them. mistakes.sh
+# compares. A line holds:
+#   file | what is wrong | who finds it | a part of the message | the call that shows it
+# The one who finds it is a script, gcc, the analyzer, the sanitizers or Valgrind. The last two see
+# it only when it runs, so those lines need the call.
+#
+# "nobody" stands for a mistake that the checks don't see, with the reason in place of the message:
+#   gcc can't see it          the code is correct C, or only its result is wrong
+#   a script could see it     no rule asks for it today
+#   waits for #28             another tool has a check for it, which nobody has tried yet
+#   needs a person            the same code can be right
+#   allowed                   the rules make an exception for it
+attribute.c | __attribute__ | forms.sh | leave __attribute__ out: C11 does not have it.
+builtin.c | __builtin_ | forms.sh | leave __builtin_popcount out: C11 does not have it.
+vla.c | VLA | gcc | [-Werror=vla]
+strdup.c | strdup | calls.sh | leave strdup() out: C11 does not have it.
+untagged-struct.c | untagged struct | style.sh | give the struct, union or enum a name.
+read-before-a-value.c | read before a value | analyzer | [-Werror=analyzer-use-of-uninitialized-value] | example_read_before_a_value(2)
+two-declarators.c | two declarators | forms.sh | declare one variable in each statement.
+pointer-and-value.c | pointer and value | forms.sh | declare one variable in each statement.
+pointer-only-read.c | pointer only read | nobody | waits for #28: clang-tidy, readability-non-const-parameter
+local-hides-a-parameter.c | local hides a parameter | gcc | [-Werror=shadow]
+local-hides-a-library-function.c | local hides a library function | nobody | gcc can't see it: -Wshadow says nothing about a variable with the name of a function
+octal.c | octal | forms.sh | write 0775 without the 0 in front: with it, C reads the number in base 8.
+small-suffix.c | small suffix | forms.sh | write the suffix in capitals: 10L.
+magic-number.c | magic number | nobody | waits for #28: clang-tidy, readability-magic-numbers
+int-to-enum.c | int to enum | nobody | waits for #28: clang-tidy, clang-analyzer-optin.core.EnumCastOutOfRange
+flexible-array.c | flexible array | nobody | a script could see it: a field with an empty []
+restrict.c | restrict | forms.sh | leave restrict out: gcc believes it without a check, so two blocks that overlap give wrong values.
+signed-overflow.c | signed overflow | sanitizers | signed integer overflow: 2147483647 + 1 cannot be represented in type 'int' | example_signed_overflow(2147483647, 1)
+size-minus-one.c | size minus one | nobody | gcc can't see it: C lets a difference of unsigned numbers wrap | example_size_minus_one(0)
+product-wraps.c | product wraps | nobody | gcc can't see it: C lets a product of unsigned numbers wrap | example_product_wraps((size_t)-1)
+cast-without-a-check.c | cast without a check | nobody | gcc can't see it: a cast says that the value fits | example_cast_without_a_check((size_t)5000000000)
+no-cast.c | no cast | gcc | [-Werror=conversion]
+signed-with-unsigned.c | signed with unsigned | gcc | [-Werror=sign-compare]
+division-by-0.c | division by 0 | sanitizers | division by zero | example_division_by_0(1, 0)
+shift-too-far.c | shift too far | sanitizers | shift exponent 40 is too large for 32-bit type 'int' | example_shift_too_far(40)
+bits-of-a-signed-value.c | bits of a signed value | nobody | waits for #28: clang-tidy, bugprone-signed-bitwise | example_bits_of_a_signed_value(3)
+product-too-narrow.c | product too narrow | sanitizers | signed integer overflow: 100000 * 100000 cannot be represented in type 'int' | example_product_too_narrow(100000, 100000)
+counter-too-small.c | counter too small | nobody | waits for #28: clang-tidy, bugprone-too-small-loop-variable | example_counter_too_small(300)
+exact-comparison.c | exact comparison | nobody | needs a person: some comparisons with a decimal number are meant
+float-counter.c | float counter | nobody | waits for #28: clang-tidy, bugprone-float-loop-counter | example_float_counter(1)
+log-of-a-negative.c | log of a negative | nobody | gcc can't see it: the result is NaN, and no error | example_log_of_a_negative(-1.0)
+double-to-int.c | double to int | sanitizers | is outside the range of representable values of type 'int' | example_double_to_int(1e10)
+nan-to-int.c | NaN to int | sanitizers | nan is outside the range of representable values | example_nan_to_int(0.0 / 1.0 * NAN)
+int-division.c | int division | nobody | waits for #28: clang-tidy, bugprone-integer-division | example_int_division(1, 2)
+changed-twice.c | changed twice | gcc | [-Werror=sequence-point]
+plus-plus-in-an-index.c | ++ in an index | statements.sh | put the ++ on a line of its own.
+call-with-an-effect-after-and.c | call with an effect after && | nobody | needs a person: only a reader knows that the call changes something
+assignment-in-if.c | assignment in if | statements.sh | set the variable on the line before the condition.
+two-assignments.c | a = b = 0 | forms.sh | set one variable in each statement, and nothing else.
+assignment-in-for.c | assignment in for | forms.sh | set one variable in each statement, and nothing else.
+assignment-in-return.c | assignment in return | forms.sh | set one variable in each statement, and nothing else.
+not-pointer.c | !pointer | statements.sh | compare with == NULL or == 0, not with a !.
+bare-pointer.c | bare pointer | nobody | waits for #28: clang-tidy, readability-implicit-bool-conversion
+bare-count.c | bare count | nobody | waits for #28: clang-tidy, readability-implicit-bool-conversion
+bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
+and-with-or.c | && mixed with or | gcc | [-Werror=parentheses]
+plus-with-shift.c | + with << | gcc | [-Werror=parentheses]
+bit-and-with-equal.c | & with == | gcc | [-Werror=parentheses]
+comma-in-for.c | comma in for | forms.sh | write one step in each part of the for.
+comma.c | comma | forms.sh | write two statements, without the comma between them.
+nested-ternary.c | nested ?: | statements.sh | one ?: stands inside another; give the inner choice a name, or use an if.
+ternary-for-its-effect.c | ?: for its effect | forms.sh | write an if: nobody takes the value of this
+bit-and-between-tests.c | & between tests | nobody | waits for #28: cppcheck, bitwiseOnBoolean
+while-1.c | while (1) | forms.sh | write for (;;) for a loop that ends inside.
+if-0.c | if (0) | nobody | a script could see it: a condition that is a number
+recursion.c | recursion | nobody | waits for #28: clang-tidy, misc-no-recursion
+setjmp.c | setjmp | calls.sh | leave setjmp() out: it jumps over the code that frees. Return an error.
+goto.c | goto | statements.sh | leave goto out: use a function and return.
+counter-changed-in-the-body.c | counter changed in the body | nobody | a script could see it: the counter of a for on the left side in its body
+no-braces.c | no braces | statements.sh | put the body between { and }, on lines of its own.
+no-last-else.c | no last else | forms.sh | end the chain with an else; when nothing is left to do there, a comment in it says why.
+no-default.c | no default | gcc | [-Werror=switch-default]
+falls-through.c | falls through | gcc | [-Werror=implicit-fallthrough=]
+enum-value-left-out-default.c | enum value left out, default | gcc | [-Werror=switch-enum]
+enum-value-left-out-no-default.c | enum value left out, no default | gcc | [-Werror=switch]
+code-after-return.c | code after return | nobody | waits for #28: cppcheck, unreachableCode
+commented-out-code.c | commented-out code | nobody | a script could see it: a note that ends with a ;
+unused-variable.c | unused variable | gcc | [-Werror=unused-variable]
+value-never-read.c | value never read | nobody | waits for #28: clang-tidy, clang-analyzer-deadcode.DeadStores
+long.c | long | statements.sh | example_long() has 54 lines of code; split it, at most 50.
+deep.c | deep | statements.sh | example_deep() has more than 3 blocks inside one another; move the inner one into a function.
+four-tests-joined.c | four tests joined | nobody | allowed: the function does nothing but answer this one question
+nine-parameters.c | nine parameters | nobody | waits for #28: clang-tidy, readability-function-size
+path-without-a-value.c | path without a value | gcc | [-Werror=return-type]
+exit-in-a-library.c | exit in a library | calls.sh | only main() may call exit(). Return an error.
+pointer-never-checked.c | pointer never checked | nobody | needs a person: the caller may have promised that it is never NULL
+own-result-unused.c | own result unused | nobody | waits for #28: clang-tidy, bugprone-unused-return-value
+fread-unused.c | fread unused | gcc | [-Werror=unused-result]
+remove-unused.c | remove unused | nobody | waits for #28: clang-tidy, cert-err33-c
+parameter-changed.c | parameter changed | nobody | a script could see it: a parameter on the left side
+variadic.c | variadic | nobody | a script could see it: a ... among the parameters
+pointer-without-a-type-name.c | pointer without a type name | nobody | a script could see it: (*name)( among the parameters
+callback-not-checked.c | callback not checked | sanitizers | SEGV on unknown address 0x000000000000 | example_callback_not_checked(NULL)
+malloc-not-checked.c | malloc not checked | analyzer | [-Werror=analyzer-possible-null-dereference] | example_malloc_not_checked(1)
+index-past-the-end-constant.c | index past the end, constant | gcc | [-Werror=array-bounds=]
+index-past-the-end-heap.c | index past the end, heap | sanitizers | with insufficient space for an object of type 'int' | example_index_past_the_end_heap(3)
+pointer-plus-plus.c | *p++ | statements.sh | read the array with [i]; don't walk a pointer.
+pointer-plus-index.c | p + i | forms.sh | read the array with [i], not with *(p + i).
+pointers-of-two-arrays.c | pointers of two arrays | nobody | waits for #28: cppcheck, comparePointers
+sizeof-of-a-parameter.c | sizeof of a parameter | gcc | [-Werror=sizeof-pointer-div]
+address-of-a-local.c | address of a local | gcc | [-Werror=return-local-addr]
+other-type.c | other type | gcc | [-Werror=strict-aliasing]
+const-cast-away.c | const cast away | gcc | [-Werror=cast-qual]
+three-levels.c | three levels | nobody | a script could see it: three * in a row
+pointer-to-int.c | pointer to int | gcc | [-Werror=pointer-to-int-cast]
+pointer-from-a-number.c | pointer from a number | nobody | waits for #28: clang-tidy, performance-no-int-to-ptr
+zero-for-null.c | 0 for NULL | nobody | a script could see it: gcc has -Wzero-as-null-pointer-constant for it, which isn't on
+memcmp-of-structs.c | memcmp of structs | nobody | waits for #28: clang-tidy, bugprone-suspicious-memory-comparison
+memcpy-onto-itself.c | memcpy onto itself | nobody | gcc can't see it: Ubuntu's gcc makes it a __memcpy_chk(), which the sanitizers don't look at | example_memcpy_onto_itself(5)
+memcpy-of-null-0-bytes.c | memcpy of NULL, 0 bytes | sanitizers | null pointer passed as argument 2, which is declared to never be null | example_memcpy_of_null_0_bytes(NULL, 0)
+no-overflow-check.c | no overflow check | nobody | gcc can't see it: C lets a product of unsigned numbers wrap | free(example_no_overflow_check((size_t)1 << 61))
+wrong-type-s-size.c | wrong type's size | analyzer | [-Werror=analyzer-allocation-size]
+zero-bytes.c | zero bytes | nobody | gcc can't see it: the 0 comes from the caller | free(example_zero_bytes(0))
+pointer-kept-after-free.c | pointer kept after free | nobody | needs a person: only a reader knows that the struct lives on
+use-after-free.c | use after free | gcc | [-Werror=use-after-free]
+free-twice.c | free twice | analyzer | [-Werror=analyzer-double-free]
+leak-on-an-error-path.c | leak on an error path | sanitizers | detected memory leaks | example_leak_on_an_error_path(5)
+realloc-onto-itself.c | realloc onto itself | statements.sh | keep the old pointer until realloc() has worked: give the result another name.
+large-local.c | large local | gcc | [-Werror=stack-usage=]
+no-terminator.c | no terminator | analyzer | [-Werror=analyzer-out-of-bounds] | example_no_terminator(1)
+strcpy.c | strcpy | calls.sh | leave strcpy() out: it writes past the end of its block. Use memcpy() with the length.
+snprintf-cut.c | snprintf cut | nobody | waits for #28: clang-tidy, cert-err33-c
+literal-no-const.c | literal, no const | gcc | [-Wdiscarded-qualifiers]
+isspace-of-a-char.c | isspace of a char | nobody | gcc can't see it: a negative letter is a value like any other
+bare-strcmp.c | bare strcmp | nobody | waits for #28: clang-tidy, bugprone-suspicious-string-compare
+equal-on-text.c | == on text | gcc | [-Werror=address]
+format-not-a-literal.c | format not a literal | gcc | [-Werror=format-security]
+wrong-format-for-size-t.c | %d for size_t | gcc | [-Werror=format=]
+wrong-format-for-unsigned.c | %d for unsigned | gcc | [-Werror=format=]
+fgetc-in-a-char.c | fgetc in a char | gcc | [-Werror=conversion]
+eof-or-error.c | EOF or error | nobody | needs a person: nothing asks ferror() why the loop ended
+closed-twice.c | closed twice | analyzer | [-Werror=analyzer-double-fclose]
+never-closed.c | never closed | analyzer | [-Werror=analyzer-file-leak]
+fclose-of-a-written-file-unused.c | fclose of a written file unused | nobody | waits for #28: clang-tidy, cert-err33-c
+struct-written-whole.c | struct written whole | nobody | needs a person: only a reader knows that another machine reads the file
+printf-in-a-library.c | printf in a library | calls.sh | printf() has one place: return the error, or take liblogger.
+message-without-error.c | message without Error: | statements.sh | start the message with "Error: ".
+perror.c | perror | calls.sh | perror() has one place: return the error, or take liblogger.
+errno-not-reset.c | errno not reset | nobody | needs a person: an errno from before the call looks like its own
+strtol-not-checked.c | strtol not checked | nobody | needs a person: nothing looks at where the number ended
+assert-with-an-effect.c | assert with an effect | calls.sh | only main() may call assert(). Return an error.
+strcat.c | strcat | calls.sh | leave strcat() out: it writes past the end of its block. Use memcpy() with the length.
+sprintf.c | sprintf | calls.sh | leave sprintf() out: it writes past the end of its block. Use snprintf().
+strncpy.c | strncpy | calls.sh | leave strncpy() out: it can leave a text without its end. Use memcpy() with the length.
+strtok.c | strtok | calls.sh | leave strtok() out: it changes its text and keeps it between calls. Search with strchr().
+sscanf.c | sscanf | calls.sh | leave sscanf() out: it says nothing about a number that is too large. Take libstr.
+atoi.c | atoi | calls.sh | leave atoi() out: it gives 0 for a text that is no number. Take libstr.
+rand.c | rand | calls.sh | rand() has one place: take libprng.
+srand.c | srand | calls.sh | srand() has one place: take libprng.
+asctime.c | asctime | calls.sh | leave asctime() out: it gives the same block to every caller. Use strftime().
+system.c | system | calls.sh | leave system() out: it gives a text to a shell, which can run anything in it.
+getenv-not-checked.c | getenv not checked | nobody | gcc can't see it: its analyzer doesn't know that getenv() can give NULL
+letter-outside-ascii.c | letter that isn't ASCII | nobody | a script could see it: a byte above 127
+zero-width-space.c | zero-width space | nobody | a script could see it: a byte above 127
+capital-in-a-local-name.c | capital in a local name | names.sh | otherValue has capitals and small letters: write it in snake_case.
+short-name.c | short name | nobody | waits for #28: clang-tidy, readability-identifier-length
+abbreviation.c | abbreviation | nobody | needs a person: only a reader knows that cnt stands for count
+todo-without-an-issue.c | TODO without an issue | nobody | a script could see it: a TODO without a number
+no-comment-at-all.c | no comment at all | nobody | needs a person: only a reader knows whether the code explains itself
+statement-on-two-lines.c | statement on two lines | statements.sh | write the whole statement on one line.
+tab.c | tab | style.sh | indent with spaces, not with a tab.
+old-comment-form.c | old comment form | style.sh | write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+call-in-a-call.c | call in a call | statements.sh | call example_clean() on a line of its own, not inside example_clean().
+calloc.c | calloc | calls.sh | calloc() has one place: take liballocator.
+time.c | time | calls.sh | time() has one place: take libdatetime, or let the program give the time.
+static-state.c | static state | nobody | a script could see it: a static inside a function, without a const
+table-without-const.c | table without const | nobody | gcc can't see it: it doesn't say that nobody changes the table
+global-not-static.c | global not static | gcc | [-Werror=missing-variable-declarations]
+extern-in-a-c.c | extern in a .c | nobody | a script could see it: an extern in a source
+name-with-one-underscore.c | _name | names.sh | _helper starts with an underscore, which C keeps for itself: use static, or a prefix of the library.
+name-with-two-underscores.c | __name | nobody | a script could see it: names.sh leaves them out, because of __wrap_malloc() in the tests
+isready.c | isready | nobody | a script could see it: names.sh doesn't know the names that C keeps for itself: is and a small letter
+str-length.c | str_length | nobody | a script could see it: names.sh doesn't know the names that C keeps for itself: str and a small letter
+unused-static-function.c | unused static function | gcc | [-Werror=unused-function]
+unused-macro.c | unused macro | gcc | [-Werror=unused-macros]
+function-like-macro.c | function-like macro | statements.sh | write a static function, not a macro with parameters.
+join-operator.c | ## | statements.sh | write a static function, not a macro with parameters.
+undef.c | #undef | nobody | a script could see it: an #undef
+if-0-2.c | #if 0 | nobody | waits for #28: clang-tidy, readability-avoid-unconditional-preprocessor-if
+include-in-the-middle.c | include in the middle | nobody | a script could see it: an #include below the first line of code
+pointer-behind-a-type-name.c | pointer behind a type name | nobody | a script could see it: a typedef with a *
+type-name-in-capitals.c | type name in capitals | names.sh | ExamplePair is the name of a type, after "struct": write it in snake_case.
+static-function-without-a-comment.c | static function without a comment | style.sh | the function has no doc comment.
+param-missing.c | @param missing | style.sh | the doc comment has 0 @param, and the function 1 parameters.
+param-with-a-wrong-name.c | @param with a wrong name | style.sh | the doc comment says "@param int other": write "@param int value".
+macro-without-a-comment.c | macro without a comment | nobody | a script could see it: style.sh asks only functions and fields for a doc comment
+global-without-a-comment.c | global without a comment | nobody | a script could see it: style.sh asks only functions and fields for a doc comment
+unnamed-parameter.h | unnamed parameter | nobody | a script could see it: a parameter without a name in a header
+empty-parameter-list.h | () without void | gcc | [-Werror=strict-prototypes]
+declaration-without-a-comment.h | declaration without a comment | nobody | a script could see it: style.sh asks only the functions with a body for a doc comment
+struct-without-a-comment.h | struct without a comment | nobody | a script could see it: style.sh asks only functions and fields for a doc comment
+member-without-a-comment.h | member without a comment | style.sh | the field has no doc comment.
+enum-value-without-a-comment.h | enum value without a comment | nobody | a script could see it: style.sh asks only functions and fields for a doc comment
+two-values-alike.h | two values alike | nobody | needs a person: two names for one value can be meant
+function-in-a-header.h | function in a header | nobody | a script could see it: a body in a header
+variable-in-a-header.h | variable in a header | nobody | a script could see it: a variable in a header
+union.h | union | forms.sh | leave union out: reading another member than the one that was set gives a wrong value. Use a struct.
+bit-field.h | bit-field | nobody | a script could see it: a : behind the name of a field

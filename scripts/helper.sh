@@ -710,9 +710,9 @@ build_library() {
 }
 
 # Function to check that the library's C code is written one way: its names
-# (see names.sh), its layout and comments (see style.sh), and its statements
-# (see statements.sh). It reads every C file but those a build makes, and the
-# names in the README's C code.
+# (see names.sh), its layout and comments (see style.sh), its statements (see
+# statements.sh), and the forms inside them (see forms.sh). It reads every C file
+# but those a build makes, and the names in the README's C code.
 #
 # Usage:
 #   check_code_style;
@@ -738,6 +738,10 @@ check_code_style() {
   "$SCRIPTS_PATH/statements.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
+  fi;
+  "$SCRIPTS_PATH/forms.sh" "${code_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
 }
 
