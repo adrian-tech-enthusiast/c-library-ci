@@ -247,6 +247,36 @@ add_pin() {
   replace tests/greeting_main.c 'char *greeting = example_repeat("hello ", 2);' $'char *word = word_copy("hello ");\n  char *greeting = example_repeat(word, 2);\n  free(word);';
 }
 
+# Function to let libword bring a header for the analyzer, under a new tag.
+#
+# Arguments:
+#   $1 - The header's name.
+#
+# Usage:
+#   add_analyzer_header word_analyzer.h;
+add_analyzer_header() {
+  local header_name=$1;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  cp "$REPOSITORY_PATH/tests/data/word_analyzer.h" "$pin_path/include/$header_name";
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add a header for the analyzer';
+  git -C "$pin_path" tag v1.1.0;
+  sed -i 's/^libword v1.0.0/libword v1.1.0/' .github/deps.txt;
+}
+
+# Function to let the example lose a word of libword on a path that no test takes.
+#
+# Arguments:
+#   $1 - How the source gets word_copy(): an #include, or its declaration.
+#
+# Usage:
+#   lose_a_word '#include <word.h>';
+lose_a_word() {
+  local declaration=$1;
+  replace src/example.c '#include <string.h>' "#include <string.h>"$'\n'"$declaration";
+  replace src/example.c '  // Allocate the result' $'  char *word = word_copy("lost");\n  if (word == NULL || count == 123456) {\n    return NULL;\n  }\n  free(word);\n\n  // Allocate the result';
+}
+
 # The cases. Each starts in its own copy of the example.
 
 case_a_sound_library() {
@@ -989,6 +1019,78 @@ case_a_leak_through_a_pin() {
   replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy("lost");\n  word = word_copy("hello ");';
   expect fails sanitizers 'word_copy';
   expect fails valgrind 'word_copy';
+}
+
+# The same leak without the header and with it.
+case_a_leak_behind_a_pin() {
+  add_pin public;
+  lose_a_word '#include <word.h>';
+  expect passes analyzer;
+  expect_lines analyzer 'takes the place of' 0;
+  expect_file absent build/analyzer/include;
+  add_analyzer_header word_analyzer.h;
+  expect fails analyzer 'leak of';
+  expect_lines analyzer '==> word_analyzer.h takes the place of word.h' 1;
+}
+
+# No other job sees the header, and a sound library passes with it. Without a pin,
+# the job doesn't look for one.
+case_an_analyzer_header() {
+  expect passes analyzer;
+  expect_lines analyzer 'No such file' 0;
+  add_pin public;
+  add_analyzer_header word_analyzer.h;
+  expect_failures '';
+  expect_lines analyzer 'takes the place of' 1;
+  expect_lines sanitizers 'takes the place of' 0;
+  expect_file present build/analyzer/include/word.h;
+}
+
+# Two libraries, and a leak behind each. libline is libword under another name.
+case_two_analyzer_headers() {
+  local pin_path="$CASE_PATH/pins/libline.git";
+  add_pin public;
+  add_analyzer_header word_analyzer.h;
+  git clone --quiet "$CASE_PATH/pins/libword.git" "$pin_path" 2> /dev/null;
+  sed -i 's/word/line/g; s/WORD/LINE/g' "$pin_path"/include/*.h "$pin_path"/src/word.c;
+  mv "$pin_path/include/word.h" "$pin_path/include/line.h";
+  mv "$pin_path/include/word_analyzer.h" "$pin_path/include/line_analyzer.h";
+  mv "$pin_path/src/word.c" "$pin_path/src/line.c";
+  git -C "$pin_path" add --all;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
+  git -C "$pin_path" tag v2.0.0;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  sed -i 's/^LINK="-lword"/LINK="-lword -lline"/' .github/library.conf;
+  expect passes analyzer '==> line_analyzer.h takes the place of line.h';
+  lose_a_word $'#include <line.h>\n#include <word.h>';
+  expect fails analyzer 'leak of';
+  replace src/example.c 'word_copy("lost")' 'line_copy("lost")';
+  expect fails analyzer 'leak of';
+  expect_lines analyzer 'takes the place of' 2;
+}
+
+case_an_analyzer_header_without_its_partner() {
+  add_pin public;
+  add_analyzer_header words_analyzer.h;
+  expect fails analyzer 'brings words_analyzer.h, but no words.h';
+}
+
+# The header includes <stdlib.h>. It must not come before the source's own #define,
+# which decides whether <stdio.h> shows fdopen().
+case_an_analyzer_header_and_posix() {
+  add_pin public;
+  add_analyzer_header word_analyzer.h;
+  printf '%s\n' '#define _POSIX_C_SOURCE 200809L' '#include <stdio.h>' '#include <word.h>' 'FILE *open_number(int number);' 'FILE *open_number(int number) {' \
+    '  return fdopen(number, "r");' '}' > tests/open_number.c;
+  expect passes analyzer 'word_analyzer.h takes the place of word.h';
+}
+
+# The leak isn't seen in a file that doesn't include the header. README.md says so.
+case_a_leak_behind_a_declaration() {
+  add_pin public;
+  add_analyzer_header word_analyzer.h;
+  lose_a_word 'char *word_copy(const char *word);';
+  expect passes analyzer;
 }
 
 case_a_private_pin_without_a_token() {

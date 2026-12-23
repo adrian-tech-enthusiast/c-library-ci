@@ -78,6 +78,21 @@ Each job builds them from source with its own flags, so that the sanitizers and 
 see inside them too. Nothing is installed on the machine. To use libraries that are built
 already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
+**The analyzer** knows C's own functions, such as `malloc()` and `fopen()`, by their names. It
+sees no leak behind a function of another library. So a library can bring an analyzer header:
+`word_analyzer.h` has the functions of `word.h` again, as `static inline` ones that call C's own.
+In the `analyzer` job, and only there, `#include <word.h>` then gets that header, and the log
+names it. What to know:
+
+- `word_analyzer.h` includes `"word.h"` for everything else. So `word.h` has to leave the
+  declarations of those functions out then, with an `#ifndef` for a macro that `word_analyzer.h`
+  defines.
+- It needs `word.h` beside it. Without one, the job fails.
+- A file that declares a function itself, without `#include <word.h>`, is compiled as before, and
+  a leak in it isn't seen.
+- `DEV_PREFIX` must not be a folder of the system, such as `/usr/local`. gcc takes the headers there
+  for its own, and the analyzer says less about them.
+
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
 
