@@ -78,6 +78,7 @@ EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the RE
 # The settings of library.conf, with their defaults.
 NAME='';                   # The library's name, such as libjson.
 LINK='';                   # What the library and its tests link, such as -lstr -lm.
+TEST_LINK='';              # What only the tests link, such as -lprng.
 TEST_WRAPS='';             # The functions the tests replace, such as malloc.
 TEST_DEFINES='';           # The macros the tests are built with.
 TEST_LANGUAGES='';         # The languages the tests set, such as es_ES.
@@ -144,7 +145,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -289,7 +290,8 @@ clone_pin() {
   fail "cannot clone $pin_name at $pin_tag.";
 }
 
-# Function to build one cloned pin into the pins' folder.
+# Function to build one cloned pin into the pins' folder. A pin for the tests can
+# use the library's pins too, and the library's pins none of the tests.
 #
 # A pin was checked when it was released, so its warnings are left out here.
 # It is compiled as gnu17, which takes a release written before the C11 rule
@@ -298,7 +300,8 @@ clone_pin() {
 # Arguments:
 #   $1 - The library's name.
 #   $2 - The folder with its clone.
-#   $3 - The pins' folder, whose lib/ and include/ it goes into.
+#   $3 - The folder whose lib/ and include/ it goes into: PINS_PATH or
+#        TEST_PINS_PATH.
 #   $4... - The flags the job adds, such as the sanitizers.
 #
 # Usage:
@@ -311,7 +314,13 @@ build_pin() {
   local pin_objects=();
   local earlier_pin='';
   local earlier_pins=();
+  local usable_paths=("$PINS_PATH");
+  local usable_path='';
+  local include_flags=();
   shift 3;
+  if [ "$pins_path" != "$PINS_PATH" ]; then
+    usable_paths+=("$pins_path");
+  fi;
 
   # Copy its headers. A header-only pin has nothing else.
   cp "$clone_path"/include/*.h "$pins_path/include/";
@@ -324,18 +333,23 @@ build_pin() {
   fi;
 
   # Compile its sources.
+  for usable_path in "${usable_paths[@]}"; do
+    include_flags+=(-I"$usable_path/include");
+  done;
   mkdir -p "$clone_path/objects" && cd "$clone_path/objects" || exit 1;
-  "$COMPILER" "${BASE_FLAGS[@]}" -std=gnu17 -w "$@" -I"$pins_path/include" -c "${pin_sources[@]}";
+  "$COMPILER" "${BASE_FLAGS[@]}" -std=gnu17 -w "$@" "${include_flags[@]}" -c "${pin_sources[@]}";
   if [ $? -ne 0 ]; then
     fail "$pin_name did not compile.";
   fi;
 
   # Link them with the pins before it; --as-needed keeps the ones it uses.
   list_files pin_objects '*.o' "$clone_path/objects";
-  for earlier_pin in "$pins_path"/lib/lib*.so; do
-    if [ -f "$earlier_pin" ]; then
-      earlier_pins+=("$earlier_pin");
-    fi;
+  for usable_path in "${usable_paths[@]}"; do
+    for earlier_pin in "$usable_path"/lib/lib*.so; do
+      if [ -f "$earlier_pin" ]; then
+        earlier_pins+=("$earlier_pin");
+      fi;
+    done;
   done;
   "$COMPILER" -shared "$@" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
@@ -344,8 +358,10 @@ build_pin() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to make the pinned libraries ready, and to set PINS_PATH to the
-# folder with their lib/ and include/.
+# Function to make the pinned libraries ready. It sets PINS_PATH to the folder
+# with their lib/ and include/, and TEST_PINS_PATH to the one of the libraries
+# that only the tests use. Only the compiling of the tests gets the second one, so
+# the compiler finds none of its headers for the library.
 #
 # The pins are built once for each job, and again when a pin, the flags or
 # the compiler changes.
@@ -364,18 +380,23 @@ prepare_pins() {
   local pin_name='';
   local pin_tag='';
   local visibility='';
+  local user='';
   local rest='';
+  local pin_path='';
   PINS_PATH='';
+  TEST_PINS_PATH='';
   if [ ! -f "$pins_file" ]; then
     return 0;
   fi;
   if [ -n "${DEV_PREFIX:-}" ]; then
     PINS_PATH=$(readlink -f "$DEV_PREFIX");
+    TEST_PINS_PATH="$PINS_PATH/tests";
     return 0;
   fi;
 
   # Keep the ones an earlier run built, when nothing they depend on changed.
   PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
+  TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
   wanted_state="$compiler_version ${BASE_FLAGS[*]} $* $pins_text";
@@ -388,22 +409,27 @@ prepare_pins() {
 
   # Build each pin, in the file's order.
   clean_folder "$PINS_PATH";
-  mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src";
-  while read -r pin_name pin_tag visibility rest || [ -n "$pin_name" ]; do
+  mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src" "$TEST_PINS_PATH/lib" "$TEST_PINS_PATH/include";
+  while read -r pin_name pin_tag visibility user rest || [ -n "$pin_name" ]; do
     if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
       continue;
     fi;
-    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') ]]; then
-      fail "deps.txt: each line holds a library, its tag, and public or private: $pin_name $pin_tag $visibility $rest";
+    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') || ("$user" != '' && "$user" != 'tests') ]]; then
+      fail "deps.txt: each line holds a library, its tag, public or private, and \"tests\" when only the tests use it: $pin_name $pin_tag $visibility $user $rest";
+    fi;
+    pin_path=$PINS_PATH;
+    if [ "$user" = 'tests' ]; then
+      pin_path=$TEST_PINS_PATH;
     fi;
     echo "==> pin $pin_name $pin_tag";
     clone_pin "$pin_name" "$pin_tag" "$visibility" "$PINS_PATH/src/$pin_name" < /dev/null;
-    build_pin "$pin_name" "$PINS_PATH/src/$pin_name" "$PINS_PATH" "$@";
+    build_pin "$pin_name" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
   done < "$pins_file";
   printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";
 }
 
-# Function to set COMPILE_FLAGS and LINK_FLAGS for one job.
+# Function to set COMPILE_FLAGS and LINK_FLAGS for one job, and what the tests get
+# on top: TEST_COMPILE_FLAGS and TEST_LINK_FLAGS.
 #
 # Arguments:
 #   $1... - The flags the job adds to every compile.
@@ -426,11 +452,15 @@ prepare_flags() {
   fi;
   COMPILE_FLAGS+=("$@");
 
-  # LINK holds words that are meant to split.
+  # LINK and TEST_LINK hold words that are meant to split.
   LINK_FLAGS=($LINK);
+  TEST_COMPILE_FLAGS=();
+  TEST_LINK_FLAGS=($TEST_LINK);
   if [ -n "$PINS_PATH" ]; then
     COMPILE_FLAGS+=(-I"$PINS_PATH/include");
     LINK_FLAGS=(-L"$PINS_PATH/lib" -Wl,-rpath-link,"$PINS_PATH/lib" "${LINK_FLAGS[@]}");
+    TEST_COMPILE_FLAGS=(-I"$TEST_PINS_PATH/include");
+    TEST_LINK_FLAGS=(-L"$TEST_PINS_PATH/lib" -L"$PINS_PATH/lib" -Wl,-rpath-link,"$TEST_PINS_PATH/lib" "${TEST_LINK_FLAGS[@]}");
   fi;
 }
 
@@ -456,7 +486,63 @@ check_source_names() {
   done;
 }
 
-# Function to compile the library's test programs.
+# Function to compile sources into a folder, which gets the compiler's own files
+# too.
+#
+# Arguments:
+#   $1 - The folder.
+#   $2 - The name of the array with the sources.
+#   $3... - The flags on top of COMPILE_FLAGS.
+#
+# Usage:
+#   compile_sources "$build_path/library" library_sources || fail "...";
+compile_sources() {
+  local objects_path=$1;
+  local -n sources_to_compile=$2;
+  shift 2;
+  # A header-only library has none.
+  if [ "${#sources_to_compile[@]}" -eq 0 ]; then
+    return 0;
+  fi;
+  mkdir -p "$objects_path" && cd "$objects_path" || exit 1;
+  "$COMPILER" "${COMPILE_FLAGS[@]}" "$@" -c "${sources_to_compile[@]}";
+}
+
+# Function to compile and link one test program.
+#
+# The library's sources are compiled without TEST_COMPILE_FLAGS, so they can't
+# include a header of a library that only the tests use.
+#
+# Arguments:
+#   $1 - The program, without .app. Its folder gets the compiler's own files.
+#   $2 - The name of the array with the library's sources.
+#   $3 - The name of the array with the test's sources.
+#   $4... - The flags for all of them.
+#
+# Usage:
+#   build_test_program "$build_path/$NAME" library_sources test_sources -DSMALL;
+build_test_program() {
+  local program=$1;
+  local library_array=$2;
+  local test_array=$3;
+  local objects=();
+  shift 3;
+  compile_sources "$program" "$library_array" "$@";
+  if [ $? -ne 0 ]; then
+    fail "the library did not compile for its tests.";
+  fi;
+  compile_sources "$program" "$test_array" "$@" "${TEST_COMPILE_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "the tests did not compile.";
+  fi;
+  list_files objects '*.o' "$program";
+  "$COMPILER" "${COMPILE_FLAGS[@]}" "$@" -o "$program.app" "${objects[@]}" "${TEST_LINK_FLAGS[@]}" "${LINK_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "the tests did not link.";
+  fi;
+}
+
+# Function to build the library's test programs.
 #
 # <name>.app holds every test. Each program of OUTPUT_TESTS is one source,
 # tests/<program>_main.c, with a main() of its own.
@@ -473,6 +559,7 @@ build_tests() {
   local library_sources=();
   local found_sources=();
   local test_sources=();
+  local program_sources=();
   local source_file='';
   local program='';
   local test_flags=();
@@ -483,7 +570,7 @@ build_tests() {
     fail "there are no tests in tests/.";
   fi;
 
-  # The macros and the replaced functions, for the test programs only.
+  # The macros and the replaced functions, for the program with every test only.
   for word in $TEST_DEFINES; do
     test_flags+=(-D"$word");
   done;
@@ -502,21 +589,15 @@ build_tests() {
   done;
   check_source_names "${library_sources[@]}" "${test_sources[@]}";
 
-  cd "$build_path" || exit 1;
-  "$COMPILER" "${COMPILE_FLAGS[@]}" "${test_flags[@]}" -o "$NAME.app" "${library_sources[@]}" "${test_sources[@]}" "${LINK_FLAGS[@]}";
-  if [ $? -ne 0 ]; then
-    fail "the tests did not compile.";
-  fi;
+  build_test_program "$build_path/$NAME" library_sources test_sources "${test_flags[@]}";
   for program in $OUTPUT_TESTS; do
-    "$COMPILER" "${COMPILE_FLAGS[@]}" -o "$NAME.$program.app" "$PROJECT_PATH/tests/${program}_main.c" "${library_sources[@]}" "${LINK_FLAGS[@]}";
-    if [ $? -ne 0 ]; then
-      fail "the $program test did not compile.";
-    fi;
+    program_sources=("$PROJECT_PATH/tests/${program}_main.c");
+    build_test_program "$build_path/$NAME.$program" library_sources program_sources;
   done;
 
-  # The compiler leaves its own files beside a program; bin/ gets the programs.
+  # The compiler's own files stay beside a program; bin/ gets the programs.
   if [ "$programs_path" != "$build_path" ]; then
-    mv "$NAME"*.app "$programs_path/" || exit 1;
+    mv "$build_path/$NAME"*.app "$programs_path/" || exit 1;
   fi;
   cd "$PROJECT_PATH" || exit 1;
 }
@@ -565,7 +646,7 @@ run_tests() {
     set -- env LOCPATH="$output_path/languages" "$@";
   fi;
   if [ -n "$PINS_PATH" ]; then
-    export LD_LIBRARY_PATH="$PINS_PATH/lib";
+    export LD_LIBRARY_PATH="$PINS_PATH/lib:$TEST_PINS_PATH/lib";
   fi;
   "$@" "$programs_path/$NAME.app";
   if [ $? -ne 0 ]; then
@@ -585,7 +666,8 @@ run_tests() {
 }
 
 # Function to check that each header compiles on its own: a program may
-# include it first.
+# include it first. The ones of the tests are compiled in tests/, with the headers
+# of the libraries that only the tests use.
 #
 # Arguments:
 #   $1 - The folder for the compiler's own files.
@@ -597,19 +679,27 @@ check_headers() {
   local headers=();
   local header='';
   local header_number=0;
-  local header_sources=();
+  local header_source='';
+  local library_sources=();
+  local test_sources=();
   clean_folder "$build_path";
+  mkdir "$build_path/tests" || exit 1;
   list_files headers '*.h' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
   if [ ! -d "$PROJECT_PATH/include" ]; then
     fail "there is no include/ folder.";
   fi;
   for header in "${headers[@]}"; do
     header_number=$((header_number + 1));
-    printf '#include "%s"\n' "$header" > "$build_path/header_$header_number.c";
-    header_sources+=("$build_path/header_$header_number.c");
+    if [[ "$header" == "$PROJECT_PATH/tests/"* ]]; then
+      header_source="$build_path/tests/header_$header_number.c";
+      test_sources+=("$header_source");
+    else
+      header_source="$build_path/header_$header_number.c";
+      library_sources+=("$header_source");
+    fi;
+    printf '#include "%s"\n' "$header" > "$header_source";
   done;
-  cd "$build_path" || exit 1;
-  "$COMPILER" "${COMPILE_FLAGS[@]}" -c "${header_sources[@]}";
+  compile_sources "$build_path" library_sources && compile_sources "$build_path/tests" test_sources "${TEST_COMPILE_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "a header does not compile on its own.";
   fi;
@@ -660,7 +750,9 @@ check_calls() {
   for source_file in "${sources[@]}"; do
     extra_flags=();
     if [[ "$source_file" == "$PROJECT_PATH/tests/"* ]]; then
-      extra_flags=("${test_flags[@]}");
+      extra_flags=("${test_flags[@]}" "${TEST_COMPILE_FLAGS[@]}");
+    elif [[ "$source_file" == "$headers_path/tests/"* ]]; then
+      extra_flags=("${TEST_COMPILE_FLAGS[@]}");
     fi;
     object="$build_path/${source_file#"$PROJECT_PATH/"}";
     mkdir -p "${object%/*}";
@@ -989,20 +1081,24 @@ run_valgrind() {
 # includes <word.h>, after its own #define lines, which -include would precede.
 #
 # Arguments:
-#   $1 - The folder for the job's own headers.
+#   $1 - The folder of the pins: PINS_PATH or TEST_PINS_PATH.
+#   $2 - The folder for the job's own headers.
+#   $3 - The name of the array with the flags of the sources that include them.
 #
 # Usage:
-#   add_analyzer_headers "$build_path/include";
+#   add_analyzer_headers "$PINS_PATH" "$build_path/include" COMPILE_FLAGS;
 add_analyzer_headers() {
-  local headers_path=$1;
+  local pins_path=$1;
+  local headers_path=$2;
+  local -n flags_of_the_sources=$3;
   local analyzer_headers=();
   local analyzer_header='';
   local analyzer_name='';
   local header_name='';
-  if [ -z "$PINS_PATH" ]; then
+  if [ -z "$pins_path" ]; then
     return 0;
   fi;
-  list_files analyzer_headers '*_analyzer.h' "$PINS_PATH/include";
+  list_files analyzer_headers '*_analyzer.h' "$pins_path/include";
   if [ "${#analyzer_headers[@]}" -eq 0 ]; then
     return 0;
   fi;
@@ -1012,13 +1108,13 @@ add_analyzer_headers() {
     analyzer_name=${analyzer_header##*/};
     header_name="${analyzer_name%_analyzer.h}.h";
     # With a wrong name, no source would ever get it.
-    if [ ! -f "$PINS_PATH/include/$header_name" ]; then
+    if [ ! -f "$pins_path/include/$header_name" ]; then
       fail "a pinned library brings $analyzer_name, but no $header_name that it could stand for.";
     fi;
     printf '#include "%s"\n' "$analyzer_header" > "$headers_path/$header_name" || exit 1;
     echo "==> $analyzer_name takes the place of $header_name";
   done;
-  COMPILE_FLAGS=(-I"$headers_path" "${COMPILE_FLAGS[@]}");
+  flags_of_the_sources=(-I"$headers_path" "${flags_of_the_sources[@]}");
 }
 
 # Function to compile the library and its tests with gcc's static analyzer.
@@ -1030,7 +1126,8 @@ run_analyzer() {
   local level='';
   prepare_flags;
   clean_folder "$build_path";
-  add_analyzer_headers "$build_path/include";
+  add_analyzer_headers "$PINS_PATH" "$build_path/include" COMPILE_FLAGS;
+  add_analyzer_headers "$TEST_PINS_PATH" "$build_path/test-include" TEST_COMPILE_FLAGS;
   for level in $ANALYZER_LEVEL; do
     echo "==> the analyzer at $level";
     clean_folder "$build_path/$level";
@@ -1115,7 +1212,7 @@ run_coverage() {
   done;
   # A header that was compiled alone never ran, and may have no functions. gcov
   # says so for each one.
-  grep -v '/headers/header_[0-9]*\.\(gcda:cannot open data file\|gcno:no functions found\)' gcov-errors.txt >&2;
+  grep -v '/headers/\(tests/\)\?header_[0-9]*\.\(gcda:cannot open data file\|gcno:no functions found\)' gcov-errors.txt >&2;
   if [ "$gcov_status" -ne 0 ]; then
     fail "$gcov_command cannot read what the tests ran.";
   fi;
