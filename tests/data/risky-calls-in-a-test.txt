@@ -27,7 +27,11 @@ tests/risky_calls.c:81: leave strndup() out: C11 does not have it. Use an alloca
 tests/risky_calls.c:82: leave random() out: C11 does not have it. Take libprng.
 tests/risky_calls.c:83: leave srandom() out: C11 does not have it. Take libprng.
 tests/risky_calls.c:84: leave access() out: C11 does not have it. Open the file, and see whether that works.
-tests/risky_calls.c:85: only main() may call exit(). Return an error.
-tests/risky_calls.c:86: only main() may call abort(). Return an error.
-tests/risky_calls.c:87: only main() may call _Exit(). Return an error.
-tests/risky_calls.c:88: only main() may call quick_exit(). Return an error.
+tests/risky_calls.c:85: leave signal() out: it changes what a signal does in the whole program. That is the decision of the program.
+tests/risky_calls.c:86: leave raise() out: it sends a signal to the whole program. Return an error.
+tests/risky_calls.c:87: leave alloca() out: a size that is too large overwrites the stack, and the call cannot say so. Take liballocator.
+tests/risky_calls.c:88: only main() may call exit(). Return an error.
+tests/risky_calls.c:89: only main() may call abort(). Return an error.
+tests/risky_calls.c:90: only main() may call _Exit(). Return an error.
+tests/risky_calls.c:91: only main() may call quick_exit(). Return an error.
+tests/risky_calls.c:92: only main() may call assert(). Return an error.

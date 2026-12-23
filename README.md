@@ -147,6 +147,23 @@ code that is written another way:
 | An error message of the library | starts with `Error: ` |
 | Left out | `goto`, macros with parameters, and a pointer that walks (`*p++`) |
 
+Many things can be written in more than one way. The unit tests job refuses the form that hides what
+the code does:
+
+| Refused | Write this |
+|---|---|
+| `*(p + i)` | `p[i]` |
+| `ready && start();` and `ready ? start() : stop();` | an `if` |
+| `first(), second();`, and a comma in the head of a `for` | two statements |
+| `a = b = 0;`, `return a = 3;` and `first(a = 3);` | one variable in each statement |
+| `int a = 1, b = 2;` | one variable in each declaration |
+| `while (1)` | `for (;;)` |
+| `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
+| `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
+| `3ul` | `3UL` |
+| `volatile`, `restrict`, `register`, `union` | leave it out |
+| `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
+
 The log lists every place with its file and line, and what to write there.
 
 ### The risky functions
@@ -173,9 +190,9 @@ MEMORY_CALLS="It is the one place for memory."
 - **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
 - **A test** may call all of these.
 - **Left out everywhere, also in the tests:** `gets()`, `sprintf()`, `strcpy()`, `strcat()`, `strtok()`,
-  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, and what C11 doesn't
-  have, such as `strdup()`. The log says why, and what to do instead.
-- **`exit()` and `abort()`** belong to `main()`.
+  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, `signal()`, `raise()`,
+  and what C11 doesn't have, such as `strdup()` and `alloca()`. The log says why, and what to do instead.
+- **`exit()`, `abort()` and `assert()`** belong to `main()`.
 - **The check looks twice:** in the source, and in the compiled files. So it also finds a function behind
   a macro or a pointer.
 
@@ -262,10 +279,18 @@ Tests run from the library's folder; when they write files there, run one job at
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
+## What the checks find
+
+The self-test holds 188 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 112 of 188 planted mistakes. Found means that a message is about this
+mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
+each of the others the reason why no check sees it. So a library that passes still needs a reader.
+
 ## Change this repository
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
-and checks that the right jobs fail. To try a change on a library before it is released:
+and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
+about the 188 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

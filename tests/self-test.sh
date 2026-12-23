@@ -596,6 +596,55 @@ case_more_statements_written_another_way() {
   expect_report statements.sh "$REPOSITORY_PATH/tests/data/more-wrong-statements.txt" src/more_wrong_statements.c;
 }
 
+# Every form that has a plainer one, and beside them what looks like one and passes.
+case_forms_that_have_a_plainer_one() {
+  cp "$REPOSITORY_PATH/tests/data/wrong-forms.c" src/wrong_forms.c;
+  expect_report forms.sh "$REPOSITORY_PATH/tests/data/wrong-forms.txt" src/wrong_forms.c;
+}
+
+# A file with a bracket on its own gets that message alone, and the next file its
+# own ones. An enum without a name still holds a list.
+case_forms_that_brackets_break() {
+  printf 'int first(void) {\n  if (second) {\n    a = b = 3;\n' > src/open_brackets.c;
+  printf 'enum {\n  FIRST = 1,\n  SECOND = 2\n};\nint third, fourth;\n' > src/enum.c;
+  printf '%s\n' 'src/open_brackets.c:1: a bracket has no partner; each branch of an #if must have both.' \
+    'src/enum.c:5: declare one variable in each statement.' > "$CASE_PATH/expected.txt";
+  expect_report forms.sh "$CASE_PATH/expected.txt" src/open_brackets.c src/enum.c;
+}
+
+# The job runs that check too.
+case_a_loop_that_is_always_true() {
+  sed 's/for (;;)/while (1)/' "$REPOSITORY_PATH/tests/data/endless-loop.c" > src/endless_loop.c;
+  expect fails unit-tests 'the forms above have a plainer one';
+  sed 's/while (1)/for (;;)/' "$REPOSITORY_PATH/tests/data/endless-loop.c" > src/endless_loop.c;
+  expect passes unit-tests;
+}
+
+# The forms that gcc refuses by itself, so forms.sh has no rule for them. Each line
+# holds a part of gcc's message and the statement, which starts a function here.
+case_forms_that_gcc_refuses() {
+  local line='';
+  local content='';
+  local start='int example_add(int first, int second, int *sum) {';
+  content=$(cat src/example.c);
+  while IFS= read -r line; do
+    printf '%s\n' "${content/"$start"/"$start"$'\n'"  ${line#* | }"}" > src/example.c;
+    expect fails sanitizers "${line%% | *}";
+  done < "$REPOSITORY_PATH/tests/data/forms-that-gcc-refuses.txt";
+}
+
+# What the checks say about each planted mistake, and the number in the README.
+case_the_planted_mistakes() {
+  local result='';
+  if ! "$REPOSITORY_PATH/tests/mistakes.sh" > "$CASE_PATH/mistakes.log" 2>&1; then
+    report "mistakes.sh finds a difference: $(cat "$CASE_PATH/mistakes.log")";
+  fi;
+  result=$(tail -n 1 "$CASE_PATH/mistakes.log");
+  if [ -z "$result" ] || ! grep -qF -- "$result" "$REPOSITORY_PATH/README.md"; then
+    report "README.md doesn't say this: $result";
+  fi;
+}
+
 # Files that end their lines with CR LF or a CR alone, that never end a comment or
 # a text, and that hold nothing. The report has the order of the files.
 case_the_lines_of_odd_files() {
@@ -634,7 +683,7 @@ case_a_file_that_cannot_be_read() {
   local script='';
   local options=();
   local expected='';
-  for script in names.sh style.sh statements.sh; do
+  for script in names.sh style.sh statements.sh forms.sh; do
     options=();
     if [ "$script" = 'names.sh' ]; then
       options=('' '');

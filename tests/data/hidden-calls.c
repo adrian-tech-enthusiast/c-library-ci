@@ -1,4 +1,6 @@
+#include <assert.h>
 #include <locale.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -14,6 +16,8 @@
 #define SET_LANGUAGE setlocale
 #define READ_COUNT sscanf
 #define STOP exit
+#define EXPECT assert
+#define SEND raise
 
 /**
  * Functions that a table hides.
@@ -70,5 +74,10 @@ int hide_calls(FILE *file, char *text) {
   if (count == 8) {
     leave();
   }
+  EXPECT(count != 9);
+  count += SEND(3);
+  void (*(*listen)(int, void (*)(int)))(int) = signal;
+  listen(3, NULL);
+  _Static_assert(sizeof(int) == 4, "it passes");
   return count + (int)number;
 }

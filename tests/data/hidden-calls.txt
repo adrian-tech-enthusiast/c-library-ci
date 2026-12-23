@@ -1,26 +1,29 @@
 include/planted.h:20: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 include/planted.h, in planted_table: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
-src/planted.c:38: malloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
-src/planted.c:39: realloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
-src/planted.c:41: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
-src/planted.c:42: fopen() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
-src/planted.c:43: fclose() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
-src/planted.c:45: fgets() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
-src/planted.c:46: fputc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
-src/planted.c:48: puts() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
-src/planted.c:49: printf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
-src/planted.c:51: strtod() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
-src/planted.c:52: strtol() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
-src/planted.c:54: rand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
-src/planted.c:55: srand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
-src/planted.c:57: time() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
-src/planted.c:58: clock() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
-src/planted.c:60: setlocale() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
-src/planted.c:61: getenv() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
-src/planted.c:63: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
-src/planted.c:64: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
-src/planted.c:67: only main() may call exit(). Return an error.
-src/planted.c:69: only main() may call abort(). Return an error.
+src/planted.c:42: malloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/planted.c:43: realloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/planted.c:45: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/planted.c:46: fopen() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/planted.c:47: fclose() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/planted.c:49: fgets() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/planted.c:50: fputc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/planted.c:52: puts() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/planted.c:53: printf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/planted.c:55: strtod() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/planted.c:56: strtol() has one place: take libstr. If this library is that place, write the reason into NUMBER_CALLS, in library.conf.
+src/planted.c:58: rand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/planted.c:59: srand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/planted.c:61: time() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/planted.c:62: clock() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/planted.c:64: setlocale() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/planted.c:65: getenv() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/planted.c:67: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
+src/planted.c:68: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
+src/planted.c:71: only main() may call exit(). Return an error.
+src/planted.c:73: only main() may call abort(). Return an error.
+src/planted.c:77: only main() may call assert(). Return an error.
+src/planted.c:78: leave raise() out: it sends a signal to the whole program. Return an error.
+src/planted.c:79: leave signal() out: it changes what a signal does in the whole program. That is the decision of the program.
 src/planted.c, in planted_table: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 src/planted.c, in release: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 src/planted.c, in removers: remove() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.

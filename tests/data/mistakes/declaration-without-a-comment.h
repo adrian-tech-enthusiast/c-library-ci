@@ -1,0 +1,6 @@
+#ifndef DECLARATION_WITHOUT_A_COMMENT_H
+#define DECLARATION_WITHOUT_A_COMMENT_H
+
+int example_silent(int value);
+
+#endif // DECLARATION_WITHOUT_A_COMMENT_H

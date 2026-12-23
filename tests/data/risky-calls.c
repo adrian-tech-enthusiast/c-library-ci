@@ -82,10 +82,16 @@ void call_them(void) {
   random(0);
   srandom(0);
   access(0);
+  signal(0);
+  raise(0);
+  alloca(0);
   exit(0);
   abort(0);
   _Exit(0);
   quick_exit(0);
+  assert(0);
+  _Static_assert(1, "passes");
+  static_assert(1, "passes");
 }
 
 // Its name ends in _print, so it may write, and nothing else.
