@@ -404,6 +404,26 @@ read_list() {
   done;
 }
 
+# Function to say whether a line of the list names a line of code.
+#
+# Arguments:
+#   $1 - The index of the list's line.
+#   $2 - The index of the line of code.
+#
+# Usage:
+#   if names_line "$entry" "$index"; then
+names_line() {
+  local entry=$1;
+  local index=$2;
+  if [ "${ENTRY_FILES[entry]}" != "${CODE_FILES[index]}" ]; then
+    return 1;
+  fi;
+  if [ "${ENTRY_FUNCTIONS[entry]}" != "${CODE_FUNCTIONS[index]}" ]; then
+    return 1;
+  fi;
+  [ "${ENTRY_TEXTS[entry]}" = "${CODE_TEXTS[index]}" ];
+}
+
 # Function to give each place that did not run its line of the list. Of two
 # equal lines of code, each one takes a line of its own.
 #
@@ -417,8 +437,7 @@ match_places() {
       continue;
     fi;
     for entry in "${!ENTRY_NUMBERS[@]}"; do
-      if [ "${ENTRY_STATES[entry]}" = 'left' ] && [ "${ENTRY_FILES[entry]}" = "${CODE_FILES[index]}" ] \
-        && [ "${ENTRY_FUNCTIONS[entry]}" = "${CODE_FUNCTIONS[index]}" ] && [ "${ENTRY_TEXTS[entry]}" = "${CODE_TEXTS[index]}" ]; then
+      if [ "${ENTRY_STATES[entry]}" = 'left' ] && names_line "$entry" "$index"; then
         CODE_ENTRIES[index]=$entry;
         ENTRY_STATES[entry]='used';
         break;

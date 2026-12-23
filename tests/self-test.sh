@@ -867,7 +867,8 @@ case_the_limits_of_the_colours() {
 
 # The forms of gcov's text that the example never gives: a part of a line that
 # did not run, two functions on one line, three ways out of one, a line that
-# starts like another, and the same line in two files.
+# starts like the one before or after it, and the same line in two functions
+# and in two files.
 case_the_text_of_gcov() {
   local differences='';
   sed "s#LIBRARY#$PWD#" "$REPOSITORY_PATH/tests/data/gcov-text.txt" > "$CASE_PATH/counts.txt";

@@ -49,3 +49,12 @@ function three called 2 returned 100% blocks executed 60%
 branch  0 taken 2 (fallthrough)
 branch  1 never executed
     #####:    3:}
+function first called 2 returned 100% blocks executed 100%
+        2:    4:int first(void) {
+        2:    5:  return 1;
+        2:    6:}
+function second called 0 returned 0% blocks executed 0%
+    #####:    7:int second(void) {
+    #####:    8:  total = b
+    #####:    9:  total = b | c
+    #####:   10:  return 1;
