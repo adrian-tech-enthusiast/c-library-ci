@@ -1,5 +1,9 @@
 # libexample
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/c-library-ci/actions/workflows/self-test.yml) |
+
 The library that the self-test of [c-library-ci](../README.md) changes, one fault at a time.
 It repeats a text and adds two numbers.
 

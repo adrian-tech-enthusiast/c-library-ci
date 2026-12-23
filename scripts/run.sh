@@ -18,6 +18,9 @@
 #                   undefined-behaviour sanitizers
 #   valgrind        run the tests under Valgrind's Memcheck
 #   analyzer        compile the library and its tests with gcc's analyzer
+#   coverage        measure which lines and branches the tests run, and compare
+#                   the others with .github/coverage.txt, and the result with
+#                   the badges; "coverage write" writes the list and the badges
 #   install         copy the built library and its headers into $PREFIX
 #   attach <tag>    attach the built release files to a GitHub release
 #
@@ -25,7 +28,8 @@
 #   MARCH           the CPU to build for: by default this machine's own for the
 #                   unit tests, and x86-64-v2 for the other checks; CI sets
 #                   x86-64-v2 for all
-#   CC              the compiler; gcc by default
+#   CC              the compiler; gcc by default. The coverage check reads its
+#                   counts with the gcov of the same name, gcov-14 for gcc-14
 #   MEMORY_LIMIT    the memory the tests may take under Valgrind, in GB; 12 by
 #                   default
 #   EXAMPLE_SECONDS the time one example of the README may take; 60 by default
@@ -81,8 +85,9 @@ case "$JOB" in
   sanitizers) run_sanitizers ;;
   valgrind) run_valgrind ;;
   analyzer) run_analyzer ;;
+  coverage) run_coverage "$JOB_ARGUMENT" ;;
   install) install_library "${PREFIX:-/usr/local}" ;;
   attach) attach_release_files "$JOB_ARGUMENT" ;;
-  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, install or attach." ;;
+  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, coverage, install or attach." ;;
 esac;
 echo "$NAME: $JOB passed.";

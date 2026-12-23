@@ -1,0 +1,60 @@
+        -:    0:Source:LIBRARY/src/odd.c
+        -:    0:Graph:odd.gcno
+        -:    0:Data:odd.gcda
+        -:    0:Runs:1
+        -:    1:#include "../include/odd.h"
+       3*:    2:PAIR(one, two)
+------------------
+two:
+function two called 1 returned 100% blocks executed 75%
+       1*:    2:PAIR(one, two)
+branch  0 taken 0 (fallthrough)
+branch  1 taken 1
+------------------
+one:
+function one called 2 returned 100% blocks executed 100%
+        2:    2:PAIR(one, two)
+branch  0 taken 1 (fallthrough)
+branch  1 taken 1
+------------------
+function three called 2 returned 100% blocks executed 60%
+        2:    3:int three(int a) {
+        2:    4:  switch (a) {
+branch  0 taken 1
+branch  1 taken 1
+branch  2 taken 0
+    #####:    5:    total = a | b
+    =====:    6:    total = a
+call    0 never executed
+        -:    7:}
+        -:    0:Source:/usr/include/system.h
+        -:    0:Graph:odd.gcno
+        -:    0:Data:odd.gcda
+        -:    0:Runs:1
+function system_call called 0 returned 0% blocks executed 0%
+    #####:    1:static inline int system_call(void) {
+        -:    0:Source:LIBRARY/build/pins/include/pin.h
+        -:    0:Graph:odd.gcno
+        -:    0:Data:odd.gcda
+        -:    0:Runs:1
+function pin_call called 0 returned 0% blocks executed 0%
+    #####:    1:static inline int pin_call(void) {
+        -:    0:Source:LIBRARY/tests/../src/other.c
+        -:    0:Graph:other.gcno
+        -:    0:Data:other.gcda
+        -:    0:Runs:1
+function three called 2 returned 100% blocks executed 60%
+        2:    1:int three(int a) {
+       2*:    2:  switch (a) {
+branch  0 taken 2 (fallthrough)
+branch  1 never executed
+    #####:    3:}
+function first called 2 returned 100% blocks executed 100%
+        2:    4:int first(void) {
+        2:    5:  return 1;
+        2:    6:}
+function second called 0 returned 0% blocks executed 0%
+    #####:    7:int second(void) {
+    #####:    8:  total = b
+    #####:    9:  total = b | c
+    #####:   10:  return 1;

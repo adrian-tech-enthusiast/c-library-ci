@@ -10,7 +10,7 @@
 #
 # @usage
 #   .github/build.sh              # the library and its tests, into bin/
-#   .github/build.sh sanitizers   # or valgrind, or analyzer
+#   .github/build.sh sanitizers   # or valgrind, analyzer or coverage
 #
 # Environment:
 #   C_LIBRARY_CI_PATH  a local copy of c-library-ci to use instead

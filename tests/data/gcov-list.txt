@@ -1,0 +1,6 @@
+# Known places.
+   
+  src/odd.c | three | total = a | b | it needs | a rare sum
+src/other.c | three | switch (a) { | the other file
+src/other.c | first | return 1; | no test yet
+src/other.c | second | total = b | c | no test yet
