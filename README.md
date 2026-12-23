@@ -8,12 +8,13 @@ small files; everything they do is here, at a version the library chooses.
 | Job | What it does |
 |---|---|
 | `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
-| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
+| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
-| `analyzer` | compiles the library and its tests with gcc's static analyzer |
+| `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
-The first four compile with the same strict warnings, and a warning is an error. CI runs all
+The first three compile with the same strict warnings, and a warning is an error. In `src/`, that
+includes a function that takes more than 8,192 bytes of the stack. CI runs all
 five on every pull request. When a release is published, its workflow builds `lib<name>.so` and
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
 them. For a header-only library, one without `src/`, it attaches the headers.
@@ -62,7 +63,7 @@ the reason, or with the issue that removes it:
 |---|---|
 | `STRICT_WARNINGS="no"` | keeps only `-Wall` and `-pedantic-errors` |
 | `C_STANDARD="gnu17"` | compiles with another standard than C11 |
-| `ANALYZER_LEVEL="-O1"` | runs the analyzer at another optimization level than `-O3`; a level can hide a fault or report one that isn't there |
+| `ANALYZER_LEVEL="-O0"` | runs the analyzer at one optimization level, or at others than `"-O0 -O3"`: a level can hide a fault or report one that isn't there |
 | `SKIPPED_CHECKS="valgrind"` | leaves out the checks it names, and says so in the log |
 
 ### Libraries it needs: `.github/deps.txt`

@@ -370,7 +370,8 @@ case_a_signed_overflow() {
 case_a_conversion_that_loses_digits() {
   replace src/example.c '*sum = first + second;' $'double exact_sum = (double)first + second;\n  *sum = exact_sum;';
   # The coverage check leaves the warnings to the others.
-  expect_failures 'unit-tests sanitizers valgrind analyzer' 'may change value';
+  # So does the analyzer's: it prints what the analyzer finds.
+  expect_failures 'unit-tests sanitizers valgrind' 'may change value';
   # A library that isn't ready leaves the warnings on top out.
   echo 'STRICT_WARNINGS="no"' >> .github/library.conf;
   expect_failures '';
@@ -882,11 +883,81 @@ case_a_macro_for_the_tests() {
   expect_failures '';
 }
 
-case_the_analyzer_level() {
-  echo 'ANALYZER_LEVEL="-O1"' >> .github/library.conf;
+# A mistake that only this warning finds, one after the other.
+case_the_warnings() {
+  local warning='';
+  for warning in switch-enum switch-default format-signedness missing-variable-declarations strict-aliasing unused-macros trampolines; do
+    cp "$REPOSITORY_PATH/tests/data/warnings/$warning.c" src/planted.c;
+    if [ "$warning" = 'format-signedness' ]; then
+      expect fails sanitizers '[-Werror=format=]';
+    else
+      expect fails sanitizers "[-Werror=$warning";
+    fi;
+  done;
+}
+
+# gcc finds it without a flag, at least on Ubuntu: a comment that shows the code in
+# another order than the compiler reads it.
+case_a_letter_that_turns_the_order() {
+  printf 'int answer(void);\nint answer(void) {\n  /* \u202e no code \u202c */\n  return 1;\n}\n' > src/planted.c;
+  expect fails sanitizers '[-Werror=bidi-chars=';
+}
+
+# What the library takes from the stack counts, and not what a test takes.
+case_a_large_array_on_the_stack() {
+  cp "$REPOSITORY_PATH/tests/data/warnings/stack-usage.c" tests/planted.c;
+  expect_failures '';
+  mv tests/planted.c src/;
+  expect fails unit-tests '[-Werror=stack-usage=]';
+  echo 'STRICT_WARNINGS="no"' >> .github/library.conf;
+  expect passes unit-tests;
+}
+
+case_a_number_too_large_for_an_int() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  double large = strtod("1e10", NULL);\n  int number = (int)large;\n  printf("%d\\n", number);';
+  expect_failures 'sanitizers' 'outside the range of representable values';
+}
+
+# The value stands behind the first 4,096 bytes of its block.
+case_a_value_that_nobody_set() {
+  printf '%s\n' '#include <stddef.h>' '#include "read_byte.h"' '' '/** {@inheritdoc} */' 'int read_byte(unsigned char *block, size_t index) {' '  return block[index];' '}' > tests/read_byte.c;
+  printf '%s\n' '#ifndef READ_BYTE_H' '#define READ_BYTE_H' '' '#include <stddef.h>' '' '/**' ' * Read a byte.' ' */' 'int read_byte(unsigned char *block, size_t index);' '' '#endif // READ_BYTE_H' > tests/read_byte.h;
+  replace tests/main.c '#include "malloc_wrapper.h"' $'#include "malloc_wrapper.h"\n#include "read_byte.h"';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  unsigned char *block = malloc(10000);\n  int byte = read_byte(block, 9000);\n  failures += check("the byte is 0", byte == 0);\n  free(block);';
+  expect fails sanitizers 'FAIL: the byte is 0';
+}
+
+# At -O0 it finds all four leaks, and stops there. It names the open file twice: as
+# a file, and as a block.
+case_the_analyzer_at_its_first_level() {
+  cp "$REPOSITORY_PATH/tests/data/leaks.c" src/planted.c;
+  expect fails analyzer '==> the analyzer at -O0';
+  expect_lines analyzer 'error: leak of' 5;
+  expect_lines analyzer '==> the analyzer at -O3' 0;
+}
+
+case_the_analyzer_at_its_second_level() {
+  cp "$REPOSITORY_PATH/tests/data/null-behind-a-function.c" src/planted.c;
+  expect fails analyzer 'error: dereference of NULL';
+  expect_lines analyzer '==> the analyzer at -O3' 1;
+  echo 'ANALYZER_LEVEL="-O0"' >> .github/library.conf;
   expect passes analyzer;
-  replace .github/library.conf '"-O1"' '"fast"';
-  expect fails analyzer 'ANALYZER_LEVEL must be';
+  replace .github/library.conf '"-O0"' '"-O1 -O2"';
+  expect fails analyzer 'error: dereference of NULL';
+  replace .github/library.conf '"-O1 -O2"' '"-O0 fast"';
+  expect fails analyzer 'ANALYZER_LEVEL must hold';
+}
+
+# At -O0 gcc knows less about a number, and must not warn for that.
+case_a_text_that_fits() {
+  cp "$REPOSITORY_PATH/tests/data/text-that-fits.c" src/planted.c;
+  expect passes analyzer;
+  expect passes sanitizers;
+}
+
+case_code_the_analyzer_gives_up_on() {
+  cp "$REPOSITORY_PATH/tests/data/too-complex.c" src/planted.c;
+  expect passes analyzer '[-Wanalyzer-too-complex]';
 }
 
 case_a_skipped_check() {

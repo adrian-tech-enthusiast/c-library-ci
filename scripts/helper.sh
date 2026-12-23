@@ -24,9 +24,28 @@ FAMILY_WARNING_FLAGS=(
   -Walloca -Wredundant-decls -Wjump-misses-init -Wlogical-op
   -Wduplicated-cond -Wduplicated-branches -Winit-self -Warray-bounds=2
   -Wshift-overflow=2 -Wstringop-overflow=4 -Wbad-function-cast
-  -Wnested-externs
+  -Wnested-externs -Wswitch-enum -Wswitch-default -Wformat-signedness
+  -Wmissing-variable-declarations -Wstrict-aliasing=2 -Wunused-macros
+  -Wtrampolines
 );
-SANITIZER_FLAGS=(-fsanitize=address,undefined -fno-sanitize-recover=all);
+# How many bytes a function of src/ may put on the stack: it takes them from the
+# program that uses the library. A test may use more.
+STACK_FLAG='-Wstack-usage=8192';
+# "undefined" doesn't look at a double that is too large for an int.
+SANITIZER_FLAGS=(-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all);
+# Fill a new block to its end, and not only its first 4,096 bytes, with a byte that
+# isn't 0. Otherwise a value that nobody set often looks like a 0.
+SANITIZER_OPTIONS='max_malloc_fill_size=100000000';
+# gcc is silent about a line with a macro of a system header, and NULL is one: a
+# leak on a path that ends in "return NULL;" stays hidden without
+# -Wsystem-headers. Where the analyzer gives up on a function, the log says so,
+# and that is no error. The warnings above are left to the other checks: here
+# they would find some in the system's headers, and false ones at -O0. Ubuntu's
+# gcc turns -Wformat on by itself.
+ANALYZER_FLAGS=(
+  -fanalyzer -Werror -Wsystem-headers -Wno-format -Wanalyzer-too-complex
+  -Wno-error=analyzer-too-complex
+);
 # Without optimization each line keeps its own count. A function that no test
 # calls must count too, and gcc leaves out an inline one unless it is told to
 # keep it. The other checks look at the warnings: without optimization gcc gives
@@ -56,7 +75,7 @@ TEST_LANGUAGES='';         # The languages the tests set, such as es_ES.
 OUTPUT_TESTS='';           # The programs whose output is compared with a file.
 STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
-ANALYZER_LEVEL='-O3';      # The optimization the static analyzer runs at.
+ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
@@ -116,8 +135,8 @@ read_settings() {
   if [ "$STRICT_WARNINGS" != 'yes' ] && [ "$STRICT_WARNINGS" != 'no' ]; then
     fail "library.conf: STRICT_WARNINGS must be \"yes\" or \"no\".";
   fi;
-  if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]$ ]]; then
-    fail "library.conf: ANALYZER_LEVEL must be -O0, -O1, -O2 or -O3.";
+  if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]( -O[0-3])*$ ]]; then
+    fail "library.conf: ANALYZER_LEVEL must hold one or more of -O0, -O1, -O2 and -O3, such as \"-O0 -O1\".";
   fi;
   if [[ ! "$TEST_LANGUAGES" =~ ^([a-z]{2,3}_[A-Z]{2}( [a-z]{2,3}_[A-Z]{2})*)?$ ]]; then
     fail "library.conf: TEST_LANGUAGES must hold languages with their countries, such as \"es_ES de_DE\".";
@@ -365,8 +384,13 @@ prepare_flags() {
   # The tests must not see the token the pins needed.
   unset GH_TOKEN;
 
-  COMPILE_FLAGS=("${BASE_FLAGS[@]}" "${STRICT_FLAGS[@]}" -std="$C_STANDARD");
-  if [ "$STRICT_WARNINGS" = 'yes' ]; then
+  COMPILE_FLAGS=("${BASE_FLAGS[@]}" -std="$C_STANDARD");
+  if [ "$JOB" = 'analyzer' ]; then
+    COMPILE_FLAGS+=("${ANALYZER_FLAGS[@]}");
+  else
+    COMPILE_FLAGS+=("${STRICT_FLAGS[@]}");
+  fi;
+  if [ "$JOB" != 'analyzer' ] && [ "$STRICT_WARNINGS" = 'yes' ]; then
     COMPILE_FLAGS+=("${FAMILY_WARNING_FLAGS[@]}");
   fi;
   COMPILE_FLAGS+=("$@");
@@ -574,10 +598,14 @@ build_library() {
   local build_path=$2;
   local library_sources=();
   local library_objects=();
+  local stack_flags=();
+  if [ "$STRICT_WARNINGS" = 'yes' ]; then
+    stack_flags=("$STACK_FLAG");
+  fi;
   clean_folder "$build_path";
   list_files library_sources '*.c' "$PROJECT_PATH/src";
   cd "$build_path" || exit 1;
-  "$COMPILER" "${COMPILE_FLAGS[@]}" -c "${library_sources[@]}";
+  "$COMPILER" "${COMPILE_FLAGS[@]}" "${stack_flags[@]}" -c "${library_sources[@]}";
   if [ $? -ne 0 ]; then
     fail "the library did not compile.";
   fi;
@@ -813,6 +841,7 @@ run_sanitizers() {
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
+  export ASAN_OPTIONS="$SANITIZER_OPTIONS";
   run_tests "$build_path" "$build_path";
 }
 
@@ -902,12 +931,17 @@ add_analyzer_headers() {
 #   run_analyzer;
 run_analyzer() {
   local build_path="$PROJECT_PATH/build/analyzer";
+  local level='';
   prepare_flags;
-  # The last level on the command line counts.
-  COMPILE_FLAGS+=(-fanalyzer "$ANALYZER_LEVEL");
   clean_folder "$build_path";
   add_analyzer_headers "$build_path/include";
-  build_tests "$build_path" "$build_path";
+  for level in $ANALYZER_LEVEL; do
+    echo "==> the analyzer at $level";
+    clean_folder "$build_path/$level";
+    # The last level on the command line counts.
+    COMPILE_FLAGS+=("$level");
+    build_tests "$build_path/$level" "$build_path/$level";
+  done;
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:
