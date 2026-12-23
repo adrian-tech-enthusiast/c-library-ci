@@ -1,0 +1,202 @@
+#!/bin/bash
+#
+# @file tokens.sh
+# @brief Splits C files into tokens, for the checks of the code.
+#
+# read_tokens() fills three arrays. The same index means the same token:
+#   TOKEN_KINDS   word, number, string, character, mark, comment or directive,
+#                 which is a line that starts with #
+#   TOKEN_TEXTS   the token as it stands in the file, with its line ends
+#   TOKEN_LINES   the line where it starts, counted from 1
+#
+# Spaces are not kept. A comment or a text that never ends is no token: its
+# first mark is one, and what follows is code.
+#
+# A script that loads this file sets LC_ALL=C first. Then each byte is a
+# character, and a letter is one of A to Z and a to z.
+#
+# @usage
+#   source tokens.sh;
+
+# What the kinds with a pattern of their own look like. A \ takes the character
+# after it along, also when that is the end of the line.
+DIRECTIVE_PATTERN='^[[:blank:]]*#';
+NUMBER_PATTERN='^\.?[0-9]([eEpP][+-]|[A-Za-z0-9_.])*';
+STRING_PATTERN='^"([^"\'$'\n'']|\\.)*"';
+CHARACTER_PATTERN="^'([^'\\"$'\n'"]|\\\\.)*'";
+
+# Function to add a token to the arrays.
+#
+# Arguments:
+#   $1 - Its kind.
+#   $2 - Its text.
+#   $3 - The line where it starts.
+#
+# Usage:
+#   add_token word 'int' 12;
+add_token() {
+  TOKEN_KINDS+=("$1");
+  TOKEN_TEXTS+=("$2");
+  TOKEN_LINES+=("$3");
+}
+
+# Function to add a token that is on one line, and to go on after it.
+#
+# Arguments:
+#   $1 - Its kind.
+#   $2 - Its text, which LINE_REST starts with.
+#
+# Usage:
+#   take_token mark ';';
+take_token() {
+  local kind=$1;
+  local text=$2;
+  add_token "$kind" "$text" "$LINE_NUMBER";
+  LINE_REST=${LINE_REST:${#text}};
+}
+
+# Function to take a line that starts with #, with the lines it goes on over.
+#
+# Usage:
+#   take_directive;
+take_directive() {
+  local text=$LINE_REST;
+  local first_line=$LINE_NUMBER;
+  while [[ "$text" == *\\ && "$LINE_NUMBER" -lt "${#FILE_LINES[@]}" ]]; do
+    text+=$'\n'${FILE_LINES[LINE_NUMBER]};
+    LINE_NUMBER=$((LINE_NUMBER + 1));
+  done;
+  add_token directive "$text" "$first_line";
+  LINE_REST='';
+}
+
+# Function to take a comment that starts with /*, over all of its lines.
+#
+# Usage:
+#   take_comment;
+take_comment() {
+  local text=$LINE_REST;
+  local last_line=$LINE_NUMBER;
+  local last_text=${LINE_REST:2};
+  while [[ "$last_text" != *'*/'* && "$last_line" -lt "${#FILE_LINES[@]}" ]]; do
+    last_text=${FILE_LINES[last_line]};
+    text+=$'\n'$last_text;
+    last_line=$((last_line + 1));
+  done;
+  if [[ "$last_text" != *'*/'* ]]; then
+    take_token mark '/';
+    return;
+  fi;
+  LINE_REST=${last_text#*'*/'};
+  add_token comment "${text%"$LINE_REST"}" "$LINE_NUMBER";
+  LINE_NUMBER=$last_line;
+}
+
+# Function to take a text or a character with its quotes. A \ at the end of a
+# line carries it over to the next one.
+#
+# Arguments:
+#   $1 - "string" or "character".
+#   $2 - The pattern of the whole token.
+#
+# Usage:
+#   take_quoted string "$STRING_PATTERN";
+take_quoted() {
+  local kind=$1;
+  local pattern=$2;
+  local text=$LINE_REST;
+  local last_line=$LINE_NUMBER;
+  while [[ ! "$text" =~ $pattern && "$text" == *\\ && "$last_line" -lt "${#FILE_LINES[@]}" ]]; do
+    text+=$'\n'${FILE_LINES[last_line]};
+    last_line=$((last_line + 1));
+  done;
+  if [[ ! "$text" =~ $pattern ]]; then
+    take_token mark "${LINE_REST:0:1}";
+    return;
+  fi;
+  add_token "$kind" "${BASH_REMATCH[0]}" "$LINE_NUMBER";
+  LINE_REST=${text:${#BASH_REMATCH[0]}};
+  LINE_NUMBER=$last_line;
+}
+
+# Function to take the next token of the line, or the spaces before it.
+#
+# Usage:
+#   take_next_token;
+take_next_token() {
+  local spaces='';
+  case "$LINE_REST" in
+    [[:space:]]*)
+      spaces=${LINE_REST%%[![:space:]]*};
+      LINE_REST=${LINE_REST:${#spaces}};
+      ;;
+    [A-Za-z_]*) take_token word "${LINE_REST%%[!A-Za-z0-9_]*}" ;;
+    '//'*) take_token comment "$LINE_REST" ;;
+    '/*'*) take_comment ;;
+    '"'*) take_quoted string "$STRING_PATTERN" ;;
+    "'"*) take_quoted character "$CHARACTER_PATTERN" ;;
+    [0-9]* | .[0-9]*)
+      [[ "$LINE_REST" =~ $NUMBER_PATTERN ]];
+      take_token number "${BASH_REMATCH[0]}";
+      ;;
+    '...'* | '<<='* | '>>='*) take_token mark "${LINE_REST:0:3}" ;;
+    '->'* | '++'* | '--'* | '<<'* | '>>'* | '&&'* | '||'* | [-+*/%\&\|^\<\>=!]=*) take_token mark "${LINE_REST:0:2}" ;;
+    *) take_token mark "${LINE_REST:0:1}" ;;
+  esac;
+}
+
+# Function to read the lines of a file into FILE_LINES. CR LF, and a CR alone,
+# end a line too.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   read_file_lines src/csv.c || exit 1;
+read_file_lines() {
+  local file=$1;
+  local text='';
+  mapfile -t FILE_LINES < "$file";
+  if [ $? -ne 0 ]; then
+    return 1;
+  fi;
+  if [[ "${FILE_LINES[*]}" == *$'\r'* ]]; then
+    text=$(printf '%s\n' "${FILE_LINES[@]}");
+    text=${text//$'\r\n'/$'\n'};
+    text=${text//$'\r'/$'\n'};
+    mapfile -t FILE_LINES <<< "$text";
+  fi;
+}
+
+# Function to split a C file into the three arrays.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   read_tokens src/csv.c || exit 1;
+read_tokens() {
+  local file=$1;
+  TOKEN_KINDS=();
+  TOKEN_TEXTS=();
+  TOKEN_LINES=();
+  read_file_lines "$file";
+  if [ $? -ne 0 ]; then
+    echo "Error: cannot read $file." >&2;
+    return 1;
+  fi;
+
+  # LINE_REST is what is left of the line LINE_NUMBER. The first line has the
+  # index 0, so LINE_NUMBER is also the index of the line after it.
+  LINE_NUMBER=0;
+  while [ "$LINE_NUMBER" -lt "${#FILE_LINES[@]}" ]; do
+    LINE_REST=${FILE_LINES[LINE_NUMBER]};
+    LINE_NUMBER=$((LINE_NUMBER + 1));
+    if [[ "$LINE_REST" =~ $DIRECTIVE_PATTERN ]]; then
+      take_directive;
+    fi;
+    while [ -n "$LINE_REST" ]; do
+      take_next_token;
+    done;
+  done;
+}

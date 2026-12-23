@@ -1,0 +1,73 @@
+src/more_wrong_statements.c:1: write a static function, not a macro with parameters.
+src/more_wrong_statements.c:3: leave this macro out: the code is plain C11.
+src/more_wrong_statements.c:4: leave this macro out: the code is plain C11.
+src/more_wrong_statements.c:5: leave this macro out: the code is plain C11.
+src/more_wrong_statements.c:10: write the list on one line, or each value on a line of its own.
+src/more_wrong_statements.c:15: write the whole statement on one line.
+src/more_wrong_statements.c:19: write the list on one line, or each value on a line of its own.
+src/more_wrong_statements.c:24: write the whole statement on one line.
+src/more_wrong_statements.c:29: write the whole statement on one line.
+src/more_wrong_statements.c:32: write the whole statement on one line.
+src/more_wrong_statements.c:37: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:43: use fgets(), which knows how much fits.
+src/more_wrong_statements.c:44: strtok() changes its text and keeps it between calls: search with strchr().
+src/more_wrong_statements.c:45: use snprintf(), which knows how much fits.
+src/more_wrong_statements.c:46: C11 has no strndup(): use malloc() and memcpy().
+src/more_wrong_statements.c:47: C11 has no srandom(): use srand().
+src/more_wrong_statements.c:48: C11 has no random(): use rand().
+src/more_wrong_statements.c:49: C11 has no access(): open the file with fopen().
+src/more_wrong_statements.c:50: call more_second() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:50: call more_third() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:50: call more_third() on a line of its own, not inside more_second().
+src/more_wrong_statements.c:53: call more_second() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:54: call more_second() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:54: call next() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:55: call more_size() on a line of its own, not inside realloc().
+src/more_wrong_statements.c:55: keep the old pointer until realloc() has worked: give the result another name.
+src/more_wrong_statements.c:58: call realloc() on a line of its own, not inside more_first().
+src/more_wrong_statements.c:67: more_bodies() has 51 lines of code; split it, at most 50.
+src/more_wrong_statements.c:70: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:70: write the whole statement on one line.
+src/more_wrong_statements.c:76: write the whole statement on one line.
+src/more_wrong_statements.c:80: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:80: write the whole statement on one line.
+src/more_wrong_statements.c:88: write the whole statement on one line.
+src/more_wrong_statements.c:90: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:90: write the whole statement on one line.
+src/more_wrong_statements.c:92: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:92: write the whole statement on one line.
+src/more_wrong_statements.c:97: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:97: write the whole statement on one line.
+src/more_wrong_statements.c:100: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:100: write the whole statement on one line.
+src/more_wrong_statements.c:104: write one statement on each line.
+src/more_wrong_statements.c:111: write the whole statement on one line.
+src/more_wrong_statements.c:116: put the body between { and }, on lines of its own.
+src/more_wrong_statements.c:116: write one statement on each line.
+src/more_wrong_statements.c:117: write one statement on each line.
+src/more_wrong_statements.c:127: put the ++ on a line of its own.
+src/more_wrong_statements.c:128: put the ++ on a line of its own.
+src/more_wrong_statements.c:129: put the ++ on a line of its own.
+src/more_wrong_statements.c:130: read the array with [i]; don't walk a pointer.
+src/more_wrong_statements.c:131: read the array with [i]; don't walk a pointer.
+src/more_wrong_statements.c:134: put the ++ on a line of its own.
+src/more_wrong_statements.c:137: put the ++ on a line of its own.
+src/more_wrong_statements.c:140: put the ++ on a line of its own.
+src/more_wrong_statements.c:149: put the ++ on a line of its own.
+src/more_wrong_statements.c:154: set the variable on the line before the condition.
+src/more_wrong_statements.c:157: set the variable on the line before the condition.
+src/more_wrong_statements.c:160: compare with == NULL or == 0, not with a !.
+src/more_wrong_statements.c:163: compare with == NULL or == 0, not with a !.
+src/more_wrong_statements.c:169: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:172: one ?: stands inside another; give the inner choice a name, or use an if.
+src/more_wrong_statements.c:183: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:190: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:197: write the whole statement on one line.
+src/more_wrong_statements.c:204: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:210: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:218: write the whole statement on one line.
+src/more_wrong_statements.c:220: write the whole statement on one line.
+src/more_wrong_statements.c:229: write the whole statement on one line.
+src/more_wrong_statements.c:233: write the list on one line, or each value on a line of its own.
+src/more_wrong_statements.c:244: start the message with "Error: ".
+src/more_wrong_statements.c:245: start the message with "Error: ".
