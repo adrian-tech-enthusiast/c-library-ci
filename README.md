@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code and that each header compiles on its own, and compiles and runs the examples of the library's README |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README names its [sources](#the-standards-and-papers), and that each header compiles on its own, and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
@@ -231,6 +231,25 @@ MEMORY_CALLS="It is the one place for memory."
 - **`exit()`, `abort()` and `assert()`** belong to `main()`.
 - **The check looks twice:** in the source, and in the compiled files. So it also finds a function behind
   a macro or a pointer.
+
+### The standards and papers
+
+A reader should see at once whose rules a library follows. So the unit tests job looks for the sources
+that the code in `include/` and `src/` names, and each one has to stand in the library's README, in the
+section `## Standards and papers`, with a link beside it: in the same row, list item or paragraph.
+
+| Source | How the code writes it |
+|---|---|
+| a standard of the IETF, NIST or ISO | `RFC 5424`, `FIPS 180-4`, `ISO 8601` |
+| a paper | `https://arxiv.org/abs/1412.6980`, `https://doi.org/10.1000/182` |
+
+- **Other sources,** such as POSIX or a page without a DOI, belong into the section too, but nobody asks
+  for them.
+- **The code may say less:** `ISO 8601` is there when the README has `ISO 8601-1`, but not the other way
+  round.
+- **ISO/IEC 9899 is C itself,** so it needs no place. A source that only a test names needs none either.
+- **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open each
+  one yourself when you write it.
 
 ### The coverage: `.github/coverage.txt`
 

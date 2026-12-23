@@ -851,7 +851,9 @@ build_library() {
 # Function to check that the library's C code is written one way: its names
 # (see names.sh), its layout and comments (see style.sh), its statements (see
 # statements.sh), and the forms inside them (see forms.sh). It reads every C file
-# but those a build makes, and the names in the README's C code.
+# but those a build makes, and the names in the README's C code. Then it checks that
+# the README names each standard and paper of the library's own code (see
+# sources.sh).
 #
 # Usage:
 #   check_code_style;
@@ -859,8 +861,13 @@ check_code_style() {
   local code_files=();
   local code_file='';
   local named_files=();
+  local library_files=();
   while IFS= read -r -d '' code_file; do
-    code_files+=("${code_file#./}");
+    code_file=${code_file#./};
+    code_files+=("$code_file");
+    if [[ "$code_file" == include/* || "$code_file" == src/* ]]; then
+      library_files+=("$code_file");
+    fi;
   done < <(find . \( -path ./build -o -path ./bin -o -name '.?*' \) -prune -o -type f -name '*.[ch]' -print0 | sort -z);
   named_files=("${code_files[@]}");
   if [ -f README.md ]; then
@@ -881,6 +888,10 @@ check_code_style() {
   "$SCRIPTS_PATH/forms.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
+  fi;
+  "$SCRIPTS_PATH/sources.sh" README.md "${library_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
   fi;
 }
 
