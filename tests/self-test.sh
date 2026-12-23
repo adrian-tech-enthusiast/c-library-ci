@@ -27,7 +27,7 @@ trap 'rm -rf "$WORK_PATH"' EXIT;
 CHECKS='unit-tests sanitizers valgrind analyzer coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS;
+unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
 
 # The files that the repository has. A new kind is added here when it is no script.
 KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf)|^\.gitignore|^LICENSE)$';
@@ -824,6 +824,45 @@ case_the_memory_limit() {
   expect_failures 'valgrind' 'The tests had at most 1 GB of memory.';
   export MEMORY_LIMIT=1.5;
   expect fails valgrind 'MEMORY_LIMIT must be';
+}
+
+# The compiler writes down where it would look for a language: the machine's own
+# folder, also when the tests have another one.
+case_the_languages_of_the_tests() {
+  local check='';
+  local test_code='';
+  test_code=$(cat "$REPOSITORY_PATH/tests/data/languages.c");
+  replace tests/main.c '#include <limits.h>' $'#include <limits.h>\n#include <locale.h>';
+  replace tests/main.c $'/**\n * Run every check.' "$test_code"$'\n\n/**\n * Run every check.';
+  replace tests/main.c '  failures += test_example_add();' $'  failures += test_example_add();\n  failures += test_languages();';
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'echo "${LOCPATH:-the machine}" >> "$CASE_PATH/folders.txt";' 'exec gcc "$@"' > "$CASE_PATH/programs/compiler";
+  chmod +x "$CASE_PATH/programs/compiler";
+  export CC="$CASE_PATH/programs/compiler";
+  echo 'TEST_LANGUAGES="ps_AF es_ES"' >> .github/library.conf;
+  expect_failures '';
+  for check in unit-tests sanitizers valgrind coverage; do
+    expect_lines "$check" 'PASS: a comma in Spanish' 1;
+    expect_lines "$check" 'PASS: a decimal sign of two bytes in Pashto' 1;
+  done;
+  if [ "$(sort -u "$CASE_PATH/folders.txt")" != 'the machine' ]; then
+    report "the compiler has the languages of the tests.";
+  fi;
+}
+
+# Without the setting, the tests have the languages of the machine.
+case_the_languages_of_the_machine() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  bool is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
+  export LOCPATH=/some/folder;
+  expect passes unit-tests 'PASS: the folder of the machine';
+}
+
+case_a_language_that_does_not_exist() {
+  echo 'TEST_LANGUAGES="es_ES xx_XX"' >> .github/library.conf;
+  expect_failures 'unit-tests sanitizers valgrind coverage' 'cannot build the language xx_XX';
+  expect_lines valgrind 'set MEMORY_LIMIT to more' 0;
+  sed -i 's/xx_XX/de_DE.utf8/' .github/library.conf;
+  expect_failures "$CHECKS" 'TEST_LANGUAGES must hold';
 }
 
 case_a_macro_for_the_tests() {
