@@ -55,6 +55,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
+| `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Four more are for a library that isn't ready for the rules. Put a comment above each with
 the reason, or with the issue that removes it:
@@ -144,9 +145,39 @@ code that is written another way:
 | A function | at most 50 lines of code, and at most 3 blocks inside one another |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
-| Left out | `goto`, macros with parameters, a pointer that walks (`*p++`), `calloc()`, `gets()`, `strtok()`, and what C11 doesn't have, such as `strdup()` |
+| Left out | `goto`, macros with parameters, and a pointer that walks (`*p++`) |
 
 The log lists every place with its file and line, and what to write there.
+
+### The risky functions
+
+A function that allocates, opens a file, prints or reads a number is called in one place. There it
+is checked once, and can be replaced once. The unit tests job refuses these functions in `src/` and
+`include/`, unless `library.conf` names their job. The value of the setting is the reason:
+
+```
+MEMORY_CALLS="It is the one place for memory."
+```
+
+| Setting | The functions | What to do without them |
+|---|---|---|
+| `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
+| `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
+| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `rewind()`, `fgetpos()`, `fsetpos()` | the same |
+| `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
+| `NUMBER_CALLS` | `strtod()`, `strtol()` and their relatives | take [libstr](https://github.com/adrian-tech-enthusiast/libstr) |
+| `RANDOM_CALLS` | `rand()`, `srand()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
+| `CLOCK_CALLS` | `time()`, `clock()`, `localtime()`, `gmtime()`, `mktime()`, `timespec_get()` | take [libdatetime](https://github.com/adrian-tech-enthusiast/libdatetime), or let the program give the time |
+| `SURROUNDINGS_CALLS` | `getenv()`, `setlocale()` | let the program give the value |
+
+- **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
+- **A test** may call all of these.
+- **Left out everywhere, also in the tests:** `gets()`, `sprintf()`, `strcpy()`, `strcat()`, `strtok()`,
+  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, and what C11 doesn't
+  have, such as `strdup()`. The log says why, and what to do instead.
+- **`exit()` and `abort()`** belong to `main()`.
+- **The check looks twice:** in the source, and in the compiled files. So it also finds a function behind
+  a macro or a pointer.
 
 ### The coverage: `.github/coverage.txt`
 

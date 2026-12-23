@@ -1,0 +1,33 @@
+tests/risky_calls.c:56: leave gets() out: it writes past the end of its block. Read with fgets().
+tests/risky_calls.c:57: leave sprintf() out: it writes past the end of its block. Use snprintf().
+tests/risky_calls.c:58: leave vsprintf() out: it writes past the end of its block. Use vsnprintf().
+tests/risky_calls.c:59: leave gcvt() out: it writes past the end of its block. Use snprintf().
+tests/risky_calls.c:60: leave strcpy() out: it writes past the end of its block. Use memcpy() with the length.
+tests/risky_calls.c:61: leave strcat() out: it writes past the end of its block. Use memcpy() with the length.
+tests/risky_calls.c:62: leave strncpy() out: it can leave a text without its end. Use memcpy() with the length.
+tests/risky_calls.c:63: leave strncat() out: its number is not the size of the block. Use memcpy() with the length.
+tests/risky_calls.c:64: leave strtok() out: it changes its text and keeps it between calls. Search with strchr().
+tests/risky_calls.c:65: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
+tests/risky_calls.c:66: leave atol() out: it gives 0 for a text that is no number. Take libstr.
+tests/risky_calls.c:67: leave atoll() out: it gives 0 for a text that is no number. Take libstr.
+tests/risky_calls.c:68: leave atof() out: it gives 0 for a text that is no number. Take libstr.
+tests/risky_calls.c:69: leave scanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:70: leave fscanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:71: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:72: leave vscanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:73: leave vfscanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:74: leave vsscanf() out: it says nothing about a number that is too large. Take libstr.
+tests/risky_calls.c:75: leave asctime() out: it gives the same block to every caller. Use strftime().
+tests/risky_calls.c:76: leave ctime() out: it gives the same block to every caller. Use strftime().
+tests/risky_calls.c:77: leave system() out: it gives a text to a shell, which can run anything in it.
+tests/risky_calls.c:78: leave setjmp() out: it jumps over the code that frees. Return an error.
+tests/risky_calls.c:79: leave longjmp() out: it jumps over the code that frees. Return an error.
+tests/risky_calls.c:80: leave strdup() out: C11 does not have it. Use strlen(), an allocation and memcpy().
+tests/risky_calls.c:81: leave strndup() out: C11 does not have it. Use an allocation and memcpy().
+tests/risky_calls.c:82: leave random() out: C11 does not have it. Take libprng.
+tests/risky_calls.c:83: leave srandom() out: C11 does not have it. Take libprng.
+tests/risky_calls.c:84: leave access() out: C11 does not have it. Open the file, and see whether that works.
+tests/risky_calls.c:85: only main() may call exit(). Return an error.
+tests/risky_calls.c:86: only main() may call abort(). Return an error.
+tests/risky_calls.c:87: only main() may call _Exit(). Return an error.
+tests/risky_calls.c:88: only main() may call quick_exit(). Return an error.

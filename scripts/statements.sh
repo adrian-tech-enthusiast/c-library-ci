@@ -32,18 +32,6 @@ declare -A NOT_CALLS=(
   [volatile]=1 [restrict]=1 [static]=1 [extern]=1 [inline]=1 [struct]=1
   [union]=1 [enum]=1
 );
-# The functions that the rules leave out, and what to write instead.
-declare -A UNWANTED_CALLS=(
-  [calloc]='use malloc() and set each value in a loop, not calloc().'
-  [gets]='use fgets(), which knows how much fits.'
-  [strtok]='strtok() changes its text and keeps it between calls: search with strchr().'
-  [gcvt]='use snprintf(), which knows how much fits.'
-  [strdup]='C11 has no strdup(): use strlen(), malloc() and memcpy().'
-  [strndup]='C11 has no strndup(): use malloc() and memcpy().'
-  [random]='C11 has no random(): use rand().'
-  [srandom]='C11 has no srandom(): use srand().'
-  [access]='C11 has no access(): open the file with fopen().'
-);
 # UINT64_C(1) writes a number; it does nothing.
 NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
@@ -700,8 +688,8 @@ loses_old_block() {
   done;
 }
 
-# Function to find each call inside another call, and each call of a function
-# that the rules leave out.
+# Function to find each call inside another call, and each realloc() that loses its
+# block when it fails.
 #
 # Usage:
 #   find_calls;
@@ -716,9 +704,6 @@ find_calls() {
   for number in "${!calls[@]}"; do
     index=${calls[number]};
     name=${CALL_NAMES[index]};
-    if [ -n "${UNWANTED_CALLS[$name]:-}" ]; then
-      report "${CODE_LINES[index]}" "${UNWANTED_CALLS[$name]}";
-    fi;
     if [ "$name" = 'realloc' ] && loses_old_block "$index"; then
       report "${CODE_LINES[index]}" 'keep the old pointer until realloc() has worked: give the result another name.';
     fi;

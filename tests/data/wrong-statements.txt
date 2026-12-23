@@ -9,8 +9,6 @@ src/wrong_statements.c:29: set the variable on the line before the condition.
 src/wrong_statements.c:32: compare with == NULL or == 0, not with a !.
 src/wrong_statements.c:33: leave goto out: use a function and return.
 src/wrong_statements.c:35: keep the old pointer until realloc() has worked: give the result another name.
-src/wrong_statements.c:36: C11 has no strdup(): use strlen(), malloc() and memcpy().
-src/wrong_statements.c:37: use malloc() and set each value in a loop, not calloc().
 src/wrong_statements.c:38: write one statement on each line.
 src/wrong_statements.c:39: put the body between { and }, on lines of its own.
 src/wrong_statements.c:40: put the body between { and }, on lines of its own.

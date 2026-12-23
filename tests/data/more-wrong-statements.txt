@@ -9,13 +9,6 @@ src/more_wrong_statements.c:24: write the whole statement on one line.
 src/more_wrong_statements.c:29: write the whole statement on one line.
 src/more_wrong_statements.c:32: write the whole statement on one line.
 src/more_wrong_statements.c:37: put the body between { and }, on lines of its own.
-src/more_wrong_statements.c:43: use fgets(), which knows how much fits.
-src/more_wrong_statements.c:44: strtok() changes its text and keeps it between calls: search with strchr().
-src/more_wrong_statements.c:45: use snprintf(), which knows how much fits.
-src/more_wrong_statements.c:46: C11 has no strndup(): use malloc() and memcpy().
-src/more_wrong_statements.c:47: C11 has no srandom(): use srand().
-src/more_wrong_statements.c:48: C11 has no random(): use rand().
-src/more_wrong_statements.c:49: C11 has no access(): open the file with fopen().
 src/more_wrong_statements.c:50: call more_second() on a line of its own, not inside more_first().
 src/more_wrong_statements.c:50: call more_third() on a line of its own, not inside more_first().
 src/more_wrong_statements.c:50: call more_third() on a line of its own, not inside more_second().

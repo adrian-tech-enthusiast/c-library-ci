@@ -29,6 +29,9 @@ export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
 unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
 
+# The settings that allow the risky functions of a job.
+EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
+
 # The files that the repository has. A new kind is added here when it is no script.
 KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf)|^\.gitignore|^LICENSE)$';
 # A call of another language's program: at the start of a line, after a mark that
@@ -260,7 +263,9 @@ add_pin() {
   local visibility=$1;
   local pin_path="$CASE_PATH/pins/libword.git";
   mkdir -p "$pin_path/include" "$pin_path/src";
-  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' 'char *word_copy(const char *word);' '#endif /* WORD_H */' > "$pin_path/include/word.h";
+  # Its risky calls don't count either.
+  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' '#include <string.h>' 'char *word_copy(const char *word);' \
+    'static inline void word_write(char *place, const char *word) { strcpy(place, word); }' '#endif /* WORD_H */' > "$pin_path/include/word.h";
   # Its unused parameter would fail this library's flags; a pin's warnings don't count.
   printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word.h"' 'static int unused(int number) { return 0; }' \
     'char *word_copy(const char *word) {' '  char *copy = malloc(strlen(word) + 1);' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
@@ -767,6 +772,90 @@ case_the_types_of_functions() {
   if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' include/function_types.h > "$CASE_PATH/report.log" 2>&1; then
     report "names.sh asks for a prefix that the library doesn't have.";
   fi;
+}
+
+# Function to name every job in the library's settings.
+#
+# Usage:
+#   name_every_job;
+name_every_job() {
+  local job='';
+  sed -i '/_CALLS=/d' .github/library.conf;
+  for job in $EVERY_JOB; do
+    echo "$job=\"The self-test asks for it.\"" >> .github/library.conf;
+  done;
+}
+
+# Each function of the list: in a library without a job, in one with all of them,
+# in one with each job alone, and in a test.
+case_the_risky_functions() {
+  local job='';
+  cp "$REPOSITORY_PATH/tests/data/risky-calls.c" src/risky_calls.c;
+  cp "$REPOSITORY_PATH/tests/data/risky-calls.c" tests/risky_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/risky-calls.txt" source '' src/risky_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/risky-calls-with-jobs.txt" source "$EVERY_JOB" src/risky_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/risky-calls-in-a-test.txt" source '' tests/risky_calls.c;
+  for job in $EVERY_JOB; do
+    grep -v "into $job," "$REPOSITORY_PATH/tests/data/risky-calls.txt" > "$CASE_PATH/expected.txt";
+    expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/risky_calls.c;
+  done;
+}
+
+# Function to compare the calls that the unit tests job finds in the compiled
+# files with the ones it should find.
+#
+# Arguments:
+#   $1 - The file with those, in tests/data/.
+#
+# Usage:
+#   expect_hidden_calls hidden-calls.txt;
+expect_hidden_calls() {
+  local expected_file="$REPOSITORY_PATH/tests/data/$1";
+  local differences='';
+  expect fails unit-tests 'the source hides them behind a macro or a pointer';
+  differences=$(grep '^[^ ]*planted' "$CASE_PATH/unit-tests.log" | diff "$expected_file" -);
+  if [ -n "$differences" ]; then
+    report "the job finds other calls: $differences";
+  fi;
+}
+
+# For each job, one function behind a macro and one behind a pointer.
+case_the_calls_that_the_source_hides() {
+  sed -i '/_CALLS=/d' .github/library.conf;
+  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = NULL;';
+  cp "$REPOSITORY_PATH/tests/data/hidden-calls.h" include/planted.h;
+  cp "$REPOSITORY_PATH/tests/data/hidden-calls.c" src/planted.c;
+  expect_hidden_calls hidden-calls.txt;
+  name_every_job;
+  expect_hidden_calls hidden-calls-with-jobs.txt;
+}
+
+# A source and a test can have the same name.
+case_a_hidden_call_in_a_file_with_the_name_of_a_test() {
+  cp "$REPOSITORY_PATH/tests/data/hidden-copy.c" src/greeting_main.c;
+  expect fails unit-tests 'src/greeting_main.c:18: leave strcpy() out: it writes past the end of its block.';
+}
+
+# The compiled files have no trace of it.
+case_a_risky_call_behind_an_if() {
+  sed -i '/_CALLS=/d' .github/library.conf;
+  cp "$REPOSITORY_PATH/tests/data/a-call-behind-an-if.c" src/planted.c;
+  expect fails unit-tests 'src/planted.c:13: free() has one place: take liballocator.';
+}
+
+# gcc would write this message with fwrite(), which belongs to another job.
+case_a_message_without_a_number() {
+  echo 'MESSAGE_CALLS="The self-test asks for it."' >> .github/library.conf;
+  cp "$REPOSITORY_PATH/tests/data/a-text-without-a-number.c" src/planted.c;
+  expect passes unit-tests;
+}
+
+case_a_job_without_a_reason() {
+  expect passes unit-tests;
+  replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
+  expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
+  sed -i '/MEMORY_CALLS/d' .github/library.conf;
+  expect_failures 'unit-tests' 'src/example.c:21: malloc() has one place: take liballocator.';
 }
 
 case_a_readme_without_code() {
