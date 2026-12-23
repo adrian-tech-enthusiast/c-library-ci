@@ -121,6 +121,14 @@ Names are written one way, in every C file and in the README's C code:
 |---|---|
 | structs, unions, enums, functions, members, variables and files: `struct json_node` | macros and the values of an enum: `JSON_ARRAY` |
 
+C keeps some names for itself, and a later version of its library may have a function with one of them:
+
+- **`is`, `to`, `str`, `mem` or `wcs` and a small letter,** such as `isready()`: write `is_ready()`.
+- **An underscore at the start.** Only a function that the tests replace has two: `__wrap_malloc()` and
+  `__real_malloc()` are the linker's names.
+
+A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
+
 The log lists every wrong name with its file and line. One thing it can't tell: a name all in
 capitals after a type from a `typedef` may be a macro, so it isn't listed.
 
@@ -136,11 +144,14 @@ The unit tests job also refuses code that is written in more than one way:
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
 | Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
-| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it |
+| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one |
+| Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
+| Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
 | Lists | `{1, 2}`, without spaces inside |
-| Text of a comment | a space before it, and no path cut in two at the end of a line |
+| Text of a comment | a space before it, and no path cut in two at the end of a line. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
+| Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
 | Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
 
 ### The statements
@@ -159,6 +170,11 @@ code that is written another way:
 | A function | at most 50 lines of code, and at most 3 blocks inside one another |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
+| A parameter | keeps the value of the caller; a new value gets a name of its own |
+| The counter of a `for` | changes only in the head |
+| A variable inside a function of the library | isn't `static`, unless it is `const` |
+| A header | declares: no variable, and no body of a function that isn't `inline`. Each parameter has a name |
+| `#include` | above the code. What a header declares needs no `extern` in a source |
 | Left out | `goto`, macros with parameters, and a pointer that walks (`*p++`) |
 
 Many things can be written in more than one way. The unit tests job refuses the form that hides what
@@ -172,10 +188,16 @@ the code does:
 | `a = b = 0;`, `return a = 3;` and `first(a = 3);` | one variable in each statement |
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `while (1)` | `for (;;)` |
+| `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
 | `3ul` | `3UL` |
-| `volatile`, `restrict`, `register`, `union` | leave it out |
+| `volatile`, `restrict`, `register`, `union`, `#undef` | leave it out |
+| `char ***list` | at most two `*`: a struct gives the inner pointer a name |
+| `typedef char *text;` | leave out the `typedef`, so that everybody sees the pointer. The type of a pointer to a function may have a name |
+| `int values[];` as a field | a pointer to a block of its own |
+| `unsigned flag : 1;` | a whole field |
+| `int print(const char *format, ...)` | a function whose parameters gcc can check |
 | `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
 
 The log lists every place with its file and line, and what to write there.
@@ -301,7 +323,7 @@ workflows name another commit than it does.
 ## What the checks find
 
 The self-test holds 188 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 112 of 188 planted mistakes. Found means that a message is about this
+name in capitals. The checks find 140 of 188 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 

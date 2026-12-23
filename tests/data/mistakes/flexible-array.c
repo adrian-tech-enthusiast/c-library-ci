@@ -10,6 +10,22 @@
 #include "example.h"
 
 /**
+ * Open end.
+ */
+struct example_flexible {
+  /**
+   * @var int count.
+   *   How many.
+   */
+  int count;
+  /**
+   * @var int values[].
+   *   They.
+   */
+  int values[];
+};
+
+/**
  * Do what this case plants.
  *
  * @param const struct example_flexible *room

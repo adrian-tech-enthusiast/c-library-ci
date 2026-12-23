@@ -1,0 +1,11 @@
+src/rules_for_names.c:1: __RULES_LIMIT starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
+src/rules_for_names.c:6: isready starts with is and a small letter, which C keeps for its own library: start it with is_ or with another word.
+src/rules_for_names.c:7: tokens_left starts with to and a small letter, which C keeps for its own library: start it with to_ or with another word.
+src/rules_for_names.c:8: strings_join starts with str and a small letter, which C keeps for its own library: start it with str_ or with another word.
+src/rules_for_names.c:9: memory_left starts with mem and a small letter, which C keeps for its own library: start it with mem_ or with another word.
+src/rules_for_names.c:10: wcslonger starts with wcs and a small letter, which C keeps for its own library: start it with wcs_ or with another word.
+src/rules_for_names.c:17: __helper starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
+src/rules_for_names.c:18: __count starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
+src/rules_for_names.c:19: __text starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
+src/rules_for_names.c:20: __pair starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
+src/rules_for_names.c:28: __inside starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.

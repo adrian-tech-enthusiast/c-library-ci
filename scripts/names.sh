@@ -4,10 +4,11 @@
 # @brief Lists the names in C code that are not written the family's way.
 #
 # Structs, functions, members, variables and files are in snake_case. Macros
-# and the values of an enum are in capitals. No name starts with an underscore:
-# C keeps those for the compiler and its library. It reads C files, and the C
-# blocks of a README, and prints each wrong name once, where it stands first. It
-# ends with 1 when there is one.
+# and the values of an enum are in capitals. No name starts with an underscore, and
+# no function with is, to, str, mem or wcs and a small letter: C keeps those for the
+# compiler and its library. It reads C files, and the C blocks of a README, and
+# prints each wrong name once, where it stands first. It ends with 1 when there is
+# one.
 #
 # What it can't tell: whether a name all in capitals is a macro or a variable,
 # when the type before it comes from a typedef.
@@ -34,6 +35,10 @@ FENCE_PATTERN='^[[:blank:]]*```';
 CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 # The names of the formats in <inttypes.h>, such as PRIu64.
 FORMAT_PATTERN='^(PRI|SCN)[a-zA-Z]';
+# What the functions start with that C's library may get in a later version.
+LIBRARY_NAME_PATTERN='^(is|to|str|mem|wcs)[a-z]';
+# The linker makes these names for a function that the tests replace.
+LINKER_NAME_PATTERN='^__(wrap|real)_';
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
@@ -41,8 +46,24 @@ source "$scripts_path/side_by_side.sh" || exit 1;
 source "$scripts_path/tokens.sh" || exit 1;
 
 # Function to print a wrong name, for the script itself: the word "wrong", the name
-# and the message, with a tab between them. The names that begin with two
-# underscores, or with one and a capital, belong to the compiler.
+# and the message, with a tab between them.
+#
+# Arguments:
+#   $1 - The name.
+#   $2 - The problem.
+#
+# Usage:
+#   print_wrong_name "$name" 'is a macro: write it in capitals.';
+print_wrong_name() {
+  local name=$1;
+  local problem=$2;
+  if [ -z "${IS_ALLOWED[$name]:-}" ]; then
+    printf 'wrong\t%s\t%s\n' "$name" "$FILE:$NAME_LINE: $name $problem";
+  fi;
+}
+
+# Function to report a name, unless it belongs to the compiler: those begin with
+# two underscores, or with one and a capital.
 #
 # Arguments:
 #   $1 - The name.
@@ -53,10 +74,23 @@ source "$scripts_path/tokens.sh" || exit 1;
 report() {
   local name=$1;
   local problem=$2;
-  if [[ -n "${IS_ALLOWED[$name]:-}" || "$name" == _[A-Z_]* ]]; then
-    return;
+  if [[ "$name" != _[A-Z_]* ]]; then
+    print_wrong_name "$name" "$problem";
   fi;
-  printf 'wrong\t%s\t%s\n' "$name" "$FILE:$NAME_LINE: $name $problem";
+}
+
+# Function to report a name of the library that begins with two underscores.
+#
+# Arguments:
+#   $1 - The name, where it is declared.
+#
+# Usage:
+#   check_underscores __helper;
+check_underscores() {
+  local name=$1;
+  if [[ "$name" == __* && ! "$name" =~ $LINKER_NAME_PATTERN ]]; then
+    print_wrong_name "$name" 'starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.';
+  fi;
 }
 
 # Function to tell whether a token is a type: one of C's own, or "struct <tag>".
@@ -69,6 +103,15 @@ report() {
 is_type() {
   local token=$1;
   [[ -n "$token" && (-n "${IS_TYPE[$token]:-}" || "$token" == *' '*) ]];
+}
+
+# Function to tell whether the next name is declared here: a type stands before it,
+# or a type and a *.
+#
+# Usage:
+#   if is_declared; then
+is_declared() {
+  is_type "$PREVIOUS" || { [ "$PREVIOUS" = '*' ] && is_type "$BEFORE_PREVIOUS"; };
 }
 
 # Function to check a name where it stands: the two tokens before it say what it
@@ -96,6 +139,10 @@ check_name() {
     return;
   fi;
 
+  if is_declared || [[ "$PREVIOUS" == 'struct' || "$PREVIOUS" == 'union' || "$PREVIOUS" == 'enum' ]]; then
+    check_underscores "$name";
+  fi;
+
   # Every other rule is about a capital.
   if [[ "$name" != *[A-Z]* ]]; then
     return;
@@ -111,7 +158,7 @@ check_name() {
   if [[ "$name" != [A-Z]* ]]; then
     return;
   fi;
-  if is_type "$PREVIOUS" || { [ "$PREVIOUS" = '*' ] && is_type "$BEFORE_PREVIOUS"; }; then
+  if is_declared; then
     report "$name" 'is a function or a variable: write it in snake_case.';
   fi;
 }
@@ -148,6 +195,9 @@ check_parenthesis() {
   fi;
   if [ -z "$TYPEDEF_STEP" ]; then
     check_prefix "$PREVIOUS" 'function';
+    if [[ "$PREVIOUS" =~ $LIBRARY_NAME_PATTERN ]]; then
+      report "$PREVIOUS" "starts with ${BASH_REMATCH[1]} and a small letter, which C keeps for its own library: start it with ${BASH_REMATCH[1]}_ or with another word.";
+    fi;
   elif [ "$BEFORE_PREVIOUS" != 'typedef' ]; then
     # Right after "typedef" stands a type, as in "typedef _Atomic(int) name".
     FUNCTION_TYPE=$PREVIOUS;
@@ -257,6 +307,7 @@ check_directive_token() {
       if [ -n "${IS_ALLOWED[$token]:-}" ]; then
         printf 'used\t%s\n' "$token";
       fi;
+      check_underscores "$token";
       if [[ "$token" == *[a-z]* ]]; then
         report "$token" 'is a macro: write it in capitals.';
       fi;

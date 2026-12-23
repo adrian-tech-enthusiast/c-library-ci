@@ -8,6 +8,7 @@ src/more_wrong_statements.c:19: write the list on one line, or each value on a l
 src/more_wrong_statements.c:24: write the whole statement on one line.
 src/more_wrong_statements.c:29: write the whole statement on one line.
 src/more_wrong_statements.c:32: write the whole statement on one line.
+src/more_wrong_statements.c:36: include the header that declares it, without an extern here.
 src/more_wrong_statements.c:37: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:50: call more_second() on a line of its own, not inside more_first().
 src/more_wrong_statements.c:50: call more_third() on a line of its own, not inside more_first().
@@ -19,50 +20,91 @@ src/more_wrong_statements.c:55: call more_size() on a line of its own, not insid
 src/more_wrong_statements.c:55: keep the old pointer until realloc() has worked: give the result another name.
 src/more_wrong_statements.c:58: call realloc() on a line of its own, not inside more_first().
 src/more_wrong_statements.c:67: more_bodies() has 51 lines of code; split it, at most 50.
+src/more_wrong_statements.c:69: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:70: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:70: write the whole statement on one line.
+src/more_wrong_statements.c:73: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:75: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:76: write the whole statement on one line.
+src/more_wrong_statements.c:78: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:80: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:80: write the whole statement on one line.
+src/more_wrong_statements.c:84: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:87: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:88: write the whole statement on one line.
 src/more_wrong_statements.c:90: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:90: write the whole statement on one line.
+src/more_wrong_statements.c:91: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:92: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:92: write the whole statement on one line.
+src/more_wrong_statements.c:94: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:96: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:97: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:97: write the whole statement on one line.
+src/more_wrong_statements.c:98: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:99: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:100: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:100: write the whole statement on one line.
+src/more_wrong_statements.c:102: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:104: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:104: write one statement on each line.
+src/more_wrong_statements.c:105: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:106: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:110: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:111: write the whole statement on one line.
+src/more_wrong_statements.c:112: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:114: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:116: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:116: put the body between { and }, on lines of its own.
 src/more_wrong_statements.c:116: write one statement on each line.
+src/more_wrong_statements.c:117: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:117: write one statement on each line.
 src/more_wrong_statements.c:127: put the ++ on a line of its own.
 src/more_wrong_statements.c:128: put the ++ on a line of its own.
+src/more_wrong_statements.c:129: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:129: put the ++ on a line of its own.
+src/more_wrong_statements.c:130: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:130: read the array with [i]; don't walk a pointer.
+src/more_wrong_statements.c:131: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:131: read the array with [i]; don't walk a pointer.
 src/more_wrong_statements.c:134: put the ++ on a line of its own.
+src/more_wrong_statements.c:135: change the counter only in the head of the for, or write a while.
 src/more_wrong_statements.c:137: put the ++ on a line of its own.
+src/more_wrong_statements.c:138: change the counter only in the head of the for, or write a while.
 src/more_wrong_statements.c:140: put the ++ on a line of its own.
+src/more_wrong_statements.c:141: change the counter only in the head of the for, or write a while.
 src/more_wrong_statements.c:149: put the ++ on a line of its own.
+src/more_wrong_statements.c:154: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:154: set the variable on the line before the condition.
+src/more_wrong_statements.c:155: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:157: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:157: set the variable on the line before the condition.
+src/more_wrong_statements.c:158: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:160: compare with == NULL or == 0, not with a !.
+src/more_wrong_statements.c:161: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:163: compare with == NULL or == 0, not with a !.
+src/more_wrong_statements.c:164: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:167: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:169: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:170: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:172: one ?: stands inside another; give the inner choice a name, or use an if.
 src/more_wrong_statements.c:183: the statement joins 4 tests; move them into a function with a name, at most 3.
 src/more_wrong_statements.c:190: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/more_wrong_statements.c:197: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:197: write the whole statement on one line.
+src/more_wrong_statements.c:198: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:204: the statement joins 4 tests; move them into a function with a name, at most 3.
 src/more_wrong_statements.c:210: the statement joins 4 tests; move them into a function with a name, at most 3.
 src/more_wrong_statements.c:218: write the whole statement on one line.
 src/more_wrong_statements.c:220: write the whole statement on one line.
 src/more_wrong_statements.c:229: write the whole statement on one line.
+src/more_wrong_statements.c:231: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:233: write the list on one line, or each value on a line of its own.
 src/more_wrong_statements.c:244: start the message with "Error: ".
 src/more_wrong_statements.c:245: start the message with "Error: ".
+src/more_wrong_statements.c:368: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:368: set the variable on the line before the condition.
+src/more_wrong_statements.c:369: give the new value a name of its own: a parameter keeps the value of the caller.
+src/more_wrong_statements.c:371: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:371: set the variable on the line before the condition.
+src/more_wrong_statements.c:372: give the new value a name of its own: a parameter keeps the value of the caller.

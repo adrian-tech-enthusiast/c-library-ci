@@ -10,5 +10,8 @@
 #include "example.h"
 
 #if 0
+/**
+ * A variable that is never there.
+ */
 int never;
 #endif

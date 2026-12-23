@@ -19,6 +19,7 @@
 # is two marks and no part of a name, and a space from outside ASCII is no space.
 export LC_ALL=C;
 
+UNDEF_PATTERN='^[[:space:]]*#[[:space:]]*undef[^A-Za-z]';
 MACRO_LINE_PATTERN='^[[:space:]]*#[[:space:]]*(define|if|elif)[^A-Za-z]';
 OCTAL_PATTERN='^0[0-9]+[uUlL]*$';
 SMALL_SUFFIX_PATTERN='^(.*[0-9a-fA-F.])([uUlL]*[ul][uUlL]*)$';
@@ -89,8 +90,8 @@ check_number() {
   fi;
 }
 
-# Function to find the words and numbers of the #define and #if lines. The other
-# rules don't look there.
+# Function to find each #undef, and the words and numbers of the #define and #if
+# lines. The other rules don't look there.
 #
 # It splits these lines into tokens, so the tokens of the file are gone after it.
 #
@@ -102,6 +103,9 @@ find_in_macros() {
   local line=0;
   SPLITS_DIRECTIVES=1;
   for index in "${!DIRECTIVE_TEXTS[@]}"; do
+    if [[ "${DIRECTIVE_TEXTS[index]}" =~ $UNDEF_PATTERN ]]; then
+      report "${DIRECTIVE_LINES[index]}" 'leave #undef out: a macro has one meaning in the whole file.';
+    fi;
     if [[ ! "${DIRECTIVE_TEXTS[index]}" =~ $MACRO_LINE_PATTERN ]]; then
       continue;
     fi;
@@ -172,6 +176,20 @@ is_product() {
   [ "${CODE_TEXTS[before]}" = ']' ];
 }
 
+# Function to report the first of three * in a row.
+#
+# Arguments:
+#   $1 - The index of a *.
+#
+# Usage:
+#   check_levels 17;
+check_levels() {
+  local index=$1;
+  if [ "${CODE_TEXTS[*]:index:3}" = '* * *' ]; then
+    report "${CODE_LINES[index]}" 'use two levels of pointers at most: a struct gives the inner one a name.';
+  fi;
+}
+
 # Function to report *(p + i), also with a cast in it: *(const int *)(p + i).
 #
 # Arguments:
@@ -200,17 +218,78 @@ check_star() {
   done;
 }
 
-# Function to report a loop whose condition is always true.
+# Function to report a condition that is only a number.
 #
 # Arguments:
-#   $1 - The index of the while.
+#   $1 - The index of the if or while.
 #
 # Usage:
-#   check_while 17;
-check_while() {
+#   check_condition 17;
+check_condition() {
   local index=$1;
-  if [[ "${CODE_TEXTS[*]:index + 1:3}" == '( 1 )' || "${CODE_TEXTS[*]:index + 1:3}" == '( true )' ]]; then
+  local value=${CODE_TEXTS[index + 2]:-};
+  if [[ "${CODE_TEXTS[index + 1]:-}" != '(' || "${CODE_TEXTS[index + 3]:-}" != ')' ]]; then
+    return;
+  fi;
+  if [[ "${CODE_TEXTS[index]}" == 'while' && ("$value" == '1' || "$value" == 'true') ]]; then
     report "${CODE_LINES[index]}" 'write for (;;) for a loop that ends inside.';
+  elif [[ "${CODE_KINDS[index + 2]}" == 'number' || "$value" == 'true' || "$value" == 'false' ]]; then
+    report "${CODE_LINES[index]}" "leave the condition out: $value never changes.";
+  fi;
+}
+
+# Function to report a type name that hides a pointer. The type of a pointer to a
+# function has brackets, and may have a name.
+#
+# Arguments:
+#   $1 - The index of the typedef.
+#   $2 - The index of the mark that ends it.
+#
+# Usage:
+#   check_typedef 12 17;
+check_typedef() {
+  local start=$1;
+  local end=$2;
+  local text=" ${CODE_TEXTS[*]:start:end - start} ";
+  if [[ "$text" == *' * '* && "$text" != *' ( '* ]]; then
+    report "${CODE_LINES[start]}" 'leave the * out of the typedef, and write it where the type is used.';
+  fi;
+}
+
+# Function to report a field without a length, items[], at the end of a struct.
+#
+# Arguments:
+#   $1 - The index of the [.
+#   $2 - The index of the statement's first token.
+#
+# Usage:
+#   check_length 17 12;
+check_length() {
+  local index=$1;
+  local start=$2;
+  if [[ "${PLACES[-1]}" == 'statement' && "${CODE_TEXTS[*]:index:3}" == '[ ] ;' && "${CODE_TEXTS[start]}" != 'extern' ]]; then
+    report "${CODE_LINES[index]}" 'use a pointer to a block of its own: sizeof() leaves out a field without a length.';
+  fi;
+}
+
+# Function to report a field that has only some bits. The : of a ?: comes after a ?,
+# and the one of a label after a single word.
+#
+# Arguments:
+#   $1 - The index of the :.
+#   $2 - The index of the statement's first token.
+#
+# Usage:
+#   check_colon 17 12;
+check_colon() {
+  local index=$1;
+  local start=$2;
+  local text=" ${CODE_TEXTS[*]:start:index - start} ";
+  if [[ "${PLACES[-1]}" != 'statement' || "$text" == *' ? '* ]]; then
+    return;
+  fi;
+  if [[ "$((index - start))" -gt 1 || -n "${TYPE_WORDS[${CODE_TEXTS[start]}]:-}" ]]; then
+    report "${CODE_LINES[index]}" 'use a whole field: C leaves open where the bits of this one lie.';
   fi;
 }
 
@@ -384,14 +463,24 @@ check_statement() {
   for ((index = start; index < end; index++)); do
     text=${CODE_TEXTS[index]};
     case "$text" in
-      '(' | '[' | '{') add_place "$index" ;;
+      '[')
+        check_length "$index" "$start";
+        add_place "$index";
+        ;;
+      '(' | '{') add_place "$index" ;;
       ')' | ']' | '}') unset 'PLACES[-1]' ;;
       ',') check_comma "$index" "$start" ;;
       ';') ASSIGNMENT_COUNT=0 ;;
       '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=') count_assignment "$index" "$start" ;;
       '?' | '&&' | '||') check_choice "$index" "$start" ;;
-      '*') check_star "$index" ;;
-      'while') check_while "$index" ;;
+      '*')
+        check_levels "$index";
+        check_star "$index";
+        ;;
+      ':') check_colon "$index" "$start" ;;
+      '...') report "${CODE_LINES[index]}" 'leave the ... out: gcc does not check what a caller gives there.' ;;
+      'if' | 'while') check_condition "$index" ;;
+      'typedef') check_typedef "$index" "$end" ;;
       'else') check_else "$index" ;;
       [0-9]* | .[0-9]*)
         # The mode of a folder is the one number that people write in base 8.

@@ -1,5 +1,8 @@
 #include <string.h>
 
+/**
+ * What the check has to see through.
+ */
 #define COPY_TEXT strcpy
 
 void hide_copy(char *place, const char *text);

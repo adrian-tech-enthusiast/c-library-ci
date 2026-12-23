@@ -8,8 +8,10 @@
 # type and name of every parameter and field, and the type of the result. It
 # prints each place with its file and line, and ends with 1 when there is one.
 #
-# Outside a function every comment is a doc comment, /** ... */; inside one, a
-# // comment stands above each step. A note at the end of a line is a // too.
+# Outside a function every comment is a doc comment, /** ... */, and everything that
+# stands there has one. Macros and variables on lines without an empty one between
+# them share the one above the first. Inside a function, a // comment stands above
+# each step. A note at the end of a line is a // too.
 #
 # A function, its parameters and its opening brace stand on one line, so one
 # line holds all that a doc comment has to match.
@@ -31,6 +33,11 @@ FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
 NO_FUNCTION_PATTERN='^(return|else|typedef) ';
 FIELD_PATTERN='^ +[^{}]*;$';
 STRUCT_PATTERN='^(static |const )*(struct|union) [a-z_0-9]+ \{$';
+ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{';
+SHORT_ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{.+\}';
+TYPE_PATTERN='^(typedef |(struct|union|enum) [A-Za-z_0-9]+( \{|;))';
+VALUE_PATTERN='^ +[A-Za-z_]';
+NO_DECLARATION_PATTERN='^([^A-Za-z_]|_Static_assert|extern +" *\{)';
 
 # What a line of code must not hold.
 POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES\\*+ *[A-Za-z_]";
@@ -57,9 +64,15 @@ LONELY_DOC_START_PATTERN='^ */\*\*$';
 LONELY_COMMENT_END_PATTERN='^ *\*/$';
 COMMENT_START_PATTERN='^ */\*';
 INHERITED_PATTERN='^ */\*\* \{@inheritdoc\} \*/$';
+TODO_PATTERN='(^|[^A-Za-z_])TODO([^A-Za-z_]|$)';
+ISSUE_PATTERN='#[0-9]';
+# A note that is a statement: a call, a return, or a variable that is set.
+CODE_NOTE_PATTERN='^//+ *([a-z_][A-Za-z_0-9]*\([^;]*\)|return( [^;]*)?|((const|static|unsigned|struct) )*([A-Za-z_][A-Za-z_0-9]* )?\**[A-Za-z_][]A-Za-z_0-9.>[-]* *([-+*/%&|^]|<<|>>)?= [^;]*);$';
 COMMENT_MARK_PATTERN='^ *(/\*\*|\*/|\*)? ?';
 
 INCLUDE_PATTERN='^#include "([^"]+)"';
+DEFINE_PATTERN='^# *define ';
+GUARD_DEFINE_PATTERN='^#define [A-Z0-9_]+_H_*$';
 SECOND_GUARD_PATTERN='^#ifndef [A-Z0-9_]+_H_*$';
 
 script_path=$(readlink -f "$0");
@@ -130,9 +143,12 @@ place_token() {
   if [ "$kind" != 'comment' ]; then
     OPEN_CODE+='"';
     OPEN_PLAIN+='0';
-  elif [[ "$text" == '/*'* ]]; then
-    OPEN_PLAIN+=$first_text;
-    HAS_PLAIN_COMMENT[OPEN_LINE]=1;
+  else
+    COMMENT_TEXTS[OPEN_LINE]=$text;
+    if [[ "$text" == '/*'* ]]; then
+      OPEN_PLAIN+=$first_text;
+      HAS_PLAIN_COMMENT[OPEN_LINE]=1;
+    fi;
   fi;
   if [ "$text" = "$first_text" ]; then
     return;
@@ -168,6 +184,7 @@ read_texts() {
   local index=0;
   CODE_TEXTS=('' "${FILE_LINES[@]}");
   PLAIN_TEXTS=('' "${FILE_LINES[@]}");
+  COMMENT_TEXTS=();
   HAS_PLAIN_COMMENT=();
   STARTS_IN_COMMENT=();
   OPEN_LINE=0;
@@ -357,6 +374,60 @@ check_function() {
   fi;
 }
 
+# Function to check that a macro or a variable has a doc comment, or stands under
+# another one that has.
+#
+# Arguments:
+#   $1 - What it is.
+#
+# Usage:
+#   check_group macro;
+check_group() {
+  local subject=$1;
+  if [ "$IS_IN_GROUP" -eq 0 ]; then
+    check_doc_comment "$subject";
+  fi;
+  if [[ "$IS_IN_GROUP" -eq 1 || "$COMMENT_KIND" == 'doc' ]]; then
+    STARTS_GROUP=1;
+  fi;
+}
+
+# Function to check that something outside every function has a doc comment.
+#
+# Arguments:
+#   $1 - What it is.
+#
+# Usage:
+#   check_doc_comment macro;
+check_doc_comment() {
+  local subject=$1;
+  if [ "$COMMENT_KIND" != 'doc' ]; then
+    report "the $subject has no doc comment.";
+  fi;
+}
+
+# Function to check that a type, a variable, and a function of a header have a doc
+# comment. A static function has it above its body, which may stand further down.
+#
+# Arguments:
+#   $1 - 1 when the line declares a function or starts one; otherwise 0.
+#
+# Usage:
+#   check_declaration 0;
+check_declaration() {
+  local is_function=$1;
+  if [[ "$CODE" =~ $NO_DECLARATION_PATTERN || ("$is_function" -eq 1 && "$CODE" == *'{') ]]; then
+    return;
+  fi;
+  if [[ "$CODE" =~ $TYPE_PATTERN ]]; then
+    check_doc_comment type;
+  elif [ "$is_function" -eq 0 ]; then
+    check_group variable;
+  elif [ -n "$GUARD" ]; then
+    check_doc_comment function;
+  fi;
+}
+
 # Function to check the doc comment of a field: @var, its type and its name.
 #
 # Usage:
@@ -429,6 +500,9 @@ check_directive() {
   if [[ "$LINE" =~ $INCLUDE_PATTERN && ! -r "$folder${BASH_REMATCH[1]}" ]]; then
     report "write #include <${BASH_REMATCH[1]}>: quotes are for the library's own headers.";
   fi;
+  if [[ "$CODE" =~ $DEFINE_PATTERN && "$IS_IN_FUNCTION" -eq 0 && ! "$CODE" =~ $GUARD_DEFINE_PATTERN ]]; then
+    check_group macro;
+  fi;
   if [ -z "$GUARD" ]; then
     return;
   fi;
@@ -446,11 +520,35 @@ check_directive() {
   fi;
 }
 
+# Function to check the text of a comment: a TODO has an issue, and a // is no code.
+#
+# Arguments:
+#   $1 - The comment, which starts on the current line.
+#
+# Usage:
+#   check_comment_text '// Go on.';
+check_comment_text() {
+  local text=$1;
+  if [[ "$text" =~ $TODO_PATTERN && ! "$text" =~ $ISSUE_PATTERN ]]; then
+    report 'name the issue of the TODO, such as TODO #12.';
+  fi;
+  if [[ "$text" =~ $CODE_NOTE_PATTERN ]]; then
+    report 'remove the code in the comment: git has the old version.';
+  fi;
+}
+
 # Function to check what every line can have, code or comment.
 #
 # Usage:
 #   check_line_end;
 check_line_end() {
+  local rest='';
+  local byte='';
+  if [[ "$LINE" == *[![:ascii:]]* ]]; then
+    rest=${LINE#"${LINE%%[![:ascii:]]*}"};
+    printf -v byte '%02X' "'${rest:0:1}";
+    report "write only ASCII: the line holds the byte 0x${byte: -2}.";
+  fi;
   if [[ "$LINE" == *$'\t'* ]]; then
     report 'indent with spaces, not with a tab.';
   fi;
@@ -482,11 +580,22 @@ check_code_line() {
     check_function;
   elif [[ "$IS_IN_STRUCT" -eq 1 && "$CODE" =~ $FIELD_PATTERN ]]; then
     check_field;
+  elif [[ -n "$GUARD" && "$IS_IN_ENUM" -eq 1 && "$CODE" =~ $VALUE_PATTERN && "$LINE" != *'//'* ]]; then
+    # In a source, the name of a value may say enough.
+    check_doc_comment 'value of the enum';
+  elif [[ -n "$GUARD" && "$CODE" =~ $SHORT_ENUM_PATTERN ]]; then
+    report 'write each value of the enum on a line of its own, with a doc comment.';
+  fi;
+  if [ "$IS_IN_FUNCTION" -eq 0 ]; then
+    check_declaration "$is_function";
   fi;
   if [[ "$CODE" =~ $STRUCT_PATTERN ]]; then
     IS_IN_STRUCT=1;
+  elif [[ "$CODE" =~ $ENUM_PATTERN && "$CODE" != *'}'* ]]; then
+    IS_IN_ENUM=1;
   elif [[ "$CODE" == '}'* ]]; then
     IS_IN_STRUCT=0;
+    IS_IN_ENUM=0;
     IS_IN_FUNCTION=0;
   elif [[ "$CODE" == '{' || ("$is_function" -eq 1 && "$CODE" == *'{') ]]; then
     IS_IN_FUNCTION=1;
@@ -523,6 +632,8 @@ check_line() {
     check_code_line;
   fi;
   forget_comment;
+  IS_IN_GROUP=$STARTS_GROUP;
+  STARTS_GROUP=0;
 }
 
 # Function to check one file, and to print its problems.
@@ -547,7 +658,10 @@ check_file() {
   DIRECTIVE_COUNT=0;
   HAS_CODE=0;
   IS_IN_STRUCT=0;
+  IS_IN_ENUM=0;
   IS_IN_FUNCTION=0;
+  IS_IN_GROUP=0;
+  STARTS_GROUP=0;
   PREVIOUS_CODE='';
   forget_comment;
   for ((NUMBER = 1; NUMBER <= ${#FILE_LINES[@]}; NUMBER++)); do
@@ -557,6 +671,9 @@ check_file() {
     PLAIN_LINE=${PLAIN_TEXTS[NUMBER]};
     IS_IN_COMMENT=${STARTS_IN_COMMENT[NUMBER]:-0};
     GOES_ON=${STARTS_IN_COMMENT[NUMBER + 1]:-0};
+    if [ -n "${COMMENT_TEXTS[NUMBER]:-}" ]; then
+      check_comment_text "${COMMENT_TEXTS[NUMBER]}";
+    fi;
     check_line;
   done;
   if [[ -n "$GUARD" && "${#FILE_LINES[@]}" -gt 0 && "$LINE" != "#endif // $GUARD" ]]; then

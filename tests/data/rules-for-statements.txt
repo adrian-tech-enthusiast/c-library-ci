@@ -1,0 +1,39 @@
+src/rules_for_statements.c:3: include the header that declares it, without an extern here.
+src/rules_for_statements.c:4: include the header that declares it, without an extern here.
+src/rules_for_statements.c:7: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:8: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:9: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:10: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:11: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:12: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:13: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:14: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:15: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:16: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:17: give the new value a name of its own: a parameter keeps the value of the caller.
+src/rules_for_statements.c:43: change the counter only in the head of the for, or write a while.
+src/rules_for_statements.c:47: change the counter only in the head of the for, or write a while.
+src/rules_for_statements.c:60: put the body between { and }, on lines of its own.
+src/rules_for_statements.c:60: write the whole statement on one line.
+src/rules_for_statements.c:65: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:66: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:67: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:68: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:69: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:80: put the #include above the code.
+src/rules_for_statements.c:82: put the #include above the code.
+src/rules_for_statements.h:4: move the body into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:18: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:19: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:20: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:21: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:22: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:23: move the variable into a source: each file that includes the header gets one of its own.
+src/rules_for_statements.h:36: give each parameter a name.
+src/rules_for_statements.h:37: give each parameter a name.
+src/rules_for_statements.h:38: give each parameter a name.
+src/rules_for_statements.h:39: give each parameter a name.
+src/rules_for_statements.h:40: give each parameter a name.
+src/rules_for_statements.h:41: give each parameter a name.
+src/rules_for_statements.h:42: give each parameter a name.
+src/rules_for_statements.h:43: give each parameter a name.

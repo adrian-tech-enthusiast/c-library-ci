@@ -47,22 +47,6 @@ struct example_owner {
 };
 
 /**
- * Open end.
- */
-struct example_flexible {
-  /**
-   * @var int count.
-   *   How many.
-   */
-  int count;
-  /**
-   * @var int values[].
-   *   They.
-   */
-  int values[];
-};
-
-/**
  * Change it.
  *
  * @param int *value

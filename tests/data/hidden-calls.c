@@ -6,6 +6,9 @@
 #include <time.h>
 #include "../include/planted.h"
 
+/**
+ * What the check has to see through.
+ */
 #define GET_BLOCK malloc
 #define OPEN_FILE fopen
 #define READ_LINE fgets
@@ -50,8 +53,8 @@ int hide_calls(FILE *file, char *text) {
   int (*write_letter)(int, FILE *) = fputc;
   count += write_letter(65, file);
   SAY(text);
-  int (*write_text)(const char *, ...) = printf;
-  count += write_text(text);
+  void (*write_text)(const char *) = perror;
+  write_text(text);
   double number = READ_NUMBER(text, NULL);
   long (*read_long)(const char *, char **, int) = strtol;
   number += (double)read_long(text, NULL, 10);
@@ -63,8 +66,8 @@ int hide_calls(FILE *file, char *text) {
   number += (double)measure() + (double)now;
   SET_LANGUAGE(LC_ALL, "C");
   char *(*look_up)(const char *) = getenv;
-  text = look_up(text);
-  READ_COUNT(text, "%d", &count);
+  const char *value = look_up(text);
+  READ_COUNT(value, "%d", &count);
   int (*read_count)(const char *) = atoi;
   count += read_count(text);
   if (count == 7) {
