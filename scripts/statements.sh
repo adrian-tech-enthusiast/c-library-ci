@@ -4,7 +4,7 @@
 # @brief Lists the statements of C files that are not written the family's way.
 #
 # Each line does one thing, and each function can be read in one pass. The
-# script looks at what a statement does; style.awk looks at how a line is laid
+# script looks at what a statement does; style.sh looks at how a line is laid
 # out. It prints each place with its file and line and what to write there, and
 # ends with 1 when there is one.
 #
@@ -56,20 +56,8 @@ CODE_START=2;
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
+source "$scripts_path/side_by_side.sh" || exit 1;
 source "$scripts_path/tokens.sh" || exit 1;
-
-# Function to end the script with a message.
-#
-# Arguments:
-#   $1 - What failed.
-#
-# Usage:
-#   fail "cannot create a folder.";
-fail() {
-  local message=$1;
-  echo "Error: $message" >&2;
-  exit 1;
-}
 
 # Function to keep a problem of the file.
 #
@@ -966,40 +954,5 @@ check_file() {
   print_problems "$file";
 }
 
-# Make a folder for what is found in each file.
-work_path=$(mktemp -d);
-if [ $? -ne 0 ]; then
-  fail "cannot create a folder for the results.";
-fi;
-trap 'rm -rf "$work_path"' EXIT;
-
-# Check the files side by side, one on each core.
-files=("$@");
-failed_files=0;
-running_files=0;
-core_count=$(nproc);
-for number in "${!files[@]}"; do
-  if [ "$running_files" -ge "$core_count" ]; then
-    wait -n || failed_files=$((failed_files + 1));
-    running_files=$((running_files - 1));
-  fi;
-  check_file "${files[number]}" > "$work_path/$number.txt" &
-  running_files=$((running_files + 1));
-done;
-while [ "$running_files" -gt 0 ]; do
-  wait -n || failed_files=$((failed_files + 1));
-  running_files=$((running_files - 1));
-done;
-if [ "$failed_files" -gt 0 ]; then
-  fail "$failed_files file(s) could not be checked.";
-fi;
-
-# Print what was found in the order of the files.
-exit_code=0;
-for number in "${!files[@]}"; do
-  if [ -s "$work_path/$number.txt" ]; then
-    cat "$work_path/$number.txt";
-    exit_code=1;
-  fi;
-done;
-exit "$exit_code";
+check_side_by_side check_file "$@";
+print_results;

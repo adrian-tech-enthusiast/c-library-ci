@@ -1,0 +1,570 @@
+#!/bin/bash
+#
+# @file style.sh
+# @brief Lists the places in C files that are not written the family's way.
+#
+# It checks the layout of a line, the include guard of a header, the form of
+# each comment, and that each doc comment says what the code under it says: the
+# type and name of every parameter and field, and the type of the result. It
+# prints each place with its file and line, and ends with 1 when there is one.
+#
+# Outside a function every comment is a doc comment, /** ... */; inside one, a
+# // comment stands above each step. A note at the end of a line is a // too.
+#
+# A function, its parameters and its opening brace stand on one line, so one
+# line holds all that a doc comment has to match.
+#
+# The script reads each file line by line. For each line it has three texts:
+#   LINE        the line as it stands in the file
+#   CODE        without its comments, with a " for each text and character, and
+#               without the spaces at its end
+#   PLAIN_LINE  without a // comment, and with a 0 for each text and character
+#
+# @usage
+#   style.sh include/*.h src/*.c
+
+# Each byte is a character, and a letter is one of A to Z and a to z.
+export LC_ALL=C;
+
+TYPES='(const )?(unsigned |signed )?(void|char|short|int|long|long long|long int|long double|float|double|size_t|FILE|unsigned|u?int[0-9]+_t|(struct|enum|union) [a-z_0-9]+)';
+FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
+NO_FUNCTION_PATTERN='^(return|else|typedef) ';
+FIELD_PATTERN='^ +[^{}]*;$';
+STRUCT_PATTERN='^(static |const )*(struct|union) [a-z_0-9]+ \{$';
+
+# What a line of code must not hold.
+POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES\\*+ *[A-Za-z_]";
+SPACED_POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES \\*+ [A-Za-z_]";
+CAST_PATTERN="(^|[^A-Za-z_0-9) ]) ?\\($TYPES( ?\\*+)?\\) [A-Za-z_0-9(&*~-]";
+SIZEOF_PATTERN='sizeof ?\(';
+ALLOCATION_CAST_PATTERN='\*\) ?(malloc|calloc|realloc)\(';
+TIGHT_PATTERN='(^|[^A-Za-z_0-9])(if|for|while|switch)\(|\)\{|(^|[^A-Za-z_0-9])(else|do)\{|\}(else|while)';
+STRUCT_LITERAL_PATTERN='\(struct [a-z_0-9]+(\[\])?\)\{';
+LONELY_ELSE_PATTERN='^ *else([^A-Za-z_0-9]|$)';
+LONELY_BRACE_PATTERN='^ *\{$';
+OPEN_END_PATTERN='[)=A-Za-z_0-9]$';
+BESIDE_BODY_PATTERN='^ *(\} else )?(if|for|while) \(.*\).*;$';
+SPACED_LIST_PATTERN='\{ +[^ ]|[^ ] +\}';
+STATEMENT_IN_BRACES_PATTERN='\{[^}]*;';
+NAMELESS_TYPE_PATTERN='(^|[^A-Za-z_0-9])(struct|union|enum) *\{';
+
+# What a comment looks like.
+SPLIT_PATH_PATTERN='^ *(//|\*).*[A-Za-z0-9]/[^ ]*-$';
+TIGHT_STAR_PATTERN='^ *\*[^ /*]';
+TIGHT_SLASHES_PATTERN='^ *//[^ /]';
+DOC_START_PATTERN='^ */\*\*';
+LONELY_DOC_START_PATTERN='^ */\*\*$';
+LONELY_COMMENT_END_PATTERN='^ *\*/$';
+COMMENT_START_PATTERN='^ */\*';
+INHERITED_PATTERN='^ */\*\* \{@inheritdoc\} \*/$';
+COMMENT_MARK_PATTERN='^ *(/\*\*|\*/|\*)? ?';
+
+INCLUDE_PATTERN='^#include "([^"]+)"';
+SECOND_GUARD_PATTERN='^#ifndef [A-Z0-9_]+_H_*$';
+
+script_path=$(readlink -f "$0");
+scripts_path=$(dirname "$script_path");
+source "$scripts_path/side_by_side.sh" || exit 1;
+source "$scripts_path/tokens.sh" || exit 1;
+
+# Function to print a problem of the current line.
+#
+# Arguments:
+#   $1 - The problem.
+#
+# Usage:
+#   report 'indent with spaces, not with a tab.';
+report() {
+  local problem=$1;
+  echo "$FILE:$NUMBER: $problem";
+}
+
+# Function to remove the spaces at both ends of a text. It gives the result in
+# TRIMMED.
+#
+# Arguments:
+#   $1 - The text.
+#
+# Usage:
+#   trim ' int count ';
+trim() {
+  local text=$1;
+  text=${text#"${text%%[! ]*}"};
+  TRIMMED=${text%"${text##*[! ]}"};
+}
+
+# Function to write the line down that place_token() has read to its end.
+#
+# Usage:
+#   end_line;
+end_line() {
+  CODE_TEXTS[OPEN_LINE]="$OPEN_CODE$OPEN_REST";
+  PLAIN_TEXTS[OPEN_LINE]="$OPEN_PLAIN$OPEN_REST";
+}
+
+# Function to take a comment, a text or a character out of its lines.
+#
+# Arguments:
+#   $1 - The index of the token.
+#
+# Usage:
+#   place_token 12;
+place_token() {
+  local index=$1;
+  local kind=${TOKEN_KINDS[index]};
+  local text=${TOKEN_TEXTS[index]};
+  local first_text=${text%%$'\n'*};
+  local before='';
+  local last_line=0;
+  if [ "${TOKEN_LINES[index]}" -ne "$OPEN_LINE" ]; then
+    end_line;
+    OPEN_LINE=${TOKEN_LINES[index]};
+    OPEN_REST=${FILE_LINES[OPEN_LINE - 1]};
+    OPEN_CODE='';
+    OPEN_PLAIN='';
+  fi;
+  before=${OPEN_REST%%"$first_text"*};
+  OPEN_REST=${OPEN_REST:${#before}+${#first_text}};
+  OPEN_CODE+="$before ";
+  OPEN_PLAIN+=$before;
+  if [ "$kind" != 'comment' ]; then
+    OPEN_CODE+='"';
+    OPEN_PLAIN+='0';
+  elif [[ "$text" == '/*'* ]]; then
+    OPEN_PLAIN+=$first_text;
+    HAS_PLAIN_COMMENT[OPEN_LINE]=1;
+  fi;
+  if [ "$text" = "$first_text" ]; then
+    return;
+  fi;
+
+  # It goes on over more lines. Those between hold no code.
+  end_line;
+  last_line=$OPEN_LINE;
+  text=${text#*$'\n'};
+  while [[ "$text" == *$'\n'* ]]; do
+    last_line=$((last_line + 1));
+    CODE_TEXTS[last_line]='';
+    text=${text#*$'\n'};
+  done;
+  last_line=$((last_line + 1));
+  if [ "$kind" = 'comment' ]; then
+    for ((index = OPEN_LINE + 1; index <= last_line; index++)); do
+      STARTS_IN_COMMENT[index]=1;
+    done;
+  fi;
+  OPEN_LINE=$last_line;
+  OPEN_REST=${FILE_LINES[OPEN_LINE - 1]:${#text}};
+  OPEN_CODE='';
+  OPEN_PLAIN=$text;
+}
+
+# Function to give each line its three texts. Only the comments, the texts and the
+# characters differ from the line as it stands in the file.
+#
+# Usage:
+#   read_texts;
+read_texts() {
+  local index=0;
+  CODE_TEXTS=('' "${FILE_LINES[@]}");
+  PLAIN_TEXTS=('' "${FILE_LINES[@]}");
+  HAS_PLAIN_COMMENT=();
+  STARTS_IN_COMMENT=();
+  OPEN_LINE=0;
+  OPEN_CODE='';
+  OPEN_PLAIN='';
+  OPEN_REST='';
+  for index in "${!TOKEN_KINDS[@]}"; do
+    case "${TOKEN_KINDS[index]}" in
+      'comment' | 'string' | 'character') place_token "$index" ;;
+    esac;
+  done;
+  end_line;
+}
+
+# Function to forget the comment before this line.
+#
+# Usage:
+#   forget_comment;
+forget_comment() {
+  COMMENT_KIND='';
+  IS_INHERITED=0;
+  DOC_PARAMETERS=();
+  HAS_RETURN=0;
+  DOC_RETURN='';
+  DOC_FIELD='';
+}
+
+# Function to check the form of a comment: which marks it has, and where they
+# stand.
+#
+# Usage:
+#   check_comment_form;
+check_comment_form() {
+  local is_doc_start=0;
+  if [ "$IS_IN_COMMENT" -eq 0 ]; then
+    if [[ "$LINE" =~ ^\ *// && "$IS_IN_FUNCTION" -eq 0 ]]; then
+      report 'write a comment outside a function as a doc comment, /** ... */.';
+    fi;
+    if [[ "$LINE" =~ $DOC_START_PATTERN ]]; then
+      is_doc_start=1;
+    elif [ -n "${HAS_PLAIN_COMMENT[NUMBER]:-}" ]; then
+      report 'write // for a step or a note, and /** ... */ for the rest; never /* ... */.';
+    fi;
+  fi;
+  if [[ "$is_doc_start" -eq 1 && "$IS_IN_FUNCTION" -eq 1 ]]; then
+    report 'write the comment of a step with //.';
+  fi;
+  if [[ "$LINE" == *'{@inheritdoc}'* ]]; then
+    return;
+  fi;
+  if [[ "$is_doc_start" -eq 1 && ! "$LINE" =~ $LONELY_DOC_START_PATTERN ]]; then
+    report 'write /** on a line of its own, and the text under it.';
+  fi;
+  if [[ "$IS_IN_COMMENT" -eq 1 && "$GOES_ON" -eq 0 && ! "$LINE" =~ $LONELY_COMMENT_END_PATTERN ]]; then
+    report 'write */ on a line of its own.';
+  fi;
+}
+
+# Function to read one line of a doc comment.
+#
+# Usage:
+#   read_comment;
+read_comment() {
+  local text='';
+  if [[ "$LINE" =~ $DOC_START_PATTERN ]]; then
+    forget_comment;
+    COMMENT_KIND='doc';
+  fi;
+  if [[ "$LINE" == *'{@inheritdoc}'* ]]; then
+    IS_INHERITED=1;
+    if [[ ! "$LINE" =~ $INHERITED_PATTERN && "$IS_FILE_COMMENT" -eq 0 ]]; then
+      report 'write /** {@inheritdoc} */ on one line.';
+    fi;
+  fi;
+  if [[ "$LINE" != *'@'* ]]; then
+    return;
+  fi;
+  [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
+  text=${LINE:${#BASH_REMATCH[0]}};
+  case "$text" in
+    '@file '*) IS_FILE_COMMENT=1 ;;
+    '@param '*) DOC_PARAMETERS+=("${text#@param }") ;;
+    '@return'*)
+      HAS_RETURN=1;
+      text=${text#@return};
+      DOC_RETURN=${text# };
+      ;;
+    '@var'*)
+      text=${text#@var};
+      DOC_FIELD=${text# };
+      ;;
+  esac;
+}
+
+# Function to split the parameters of a function into PARAMETERS. A comma inside
+# parentheses belongs to a parameter.
+#
+# Arguments:
+#   $1 - What stands between the parentheses.
+#
+# Usage:
+#   split_parameters 'const char *text, int (*compare)(int, int)';
+split_parameters() {
+  local rest="$1,";
+  local current='';
+  local open_marks='';
+  local close_marks='';
+  PARAMETERS=();
+  while [ -n "$rest" ]; do
+    current+=${rest%%,*};
+    rest=${rest#*,};
+    open_marks=${current//[!\(\[]/};
+    close_marks=${current//[!\)\]]/};
+    if [ "${#open_marks}" -ne "${#close_marks}" ]; then
+      current+=',';
+      continue;
+    fi;
+    trim "$current";
+    current='';
+    if [[ -n "$TRIMMED" && "$TRIMMED" != 'void' ]]; then
+      PARAMETERS+=("$TRIMMED");
+    fi;
+  done;
+}
+
+# Function to read the type of a function's result into RESULT.
+#
+# Arguments:
+#   $1 - What stands before the parameters.
+#
+# Usage:
+#   read_result 'static const char *csv_name';
+read_result() {
+  local text=$1;
+  local word='';
+  text=" ${text%"${text##*[!A-Za-z_0-9]}"}";
+  for word in static inline extern; do
+    text=${text//" $word "/ };
+  done;
+  trim "$text";
+  RESULT=$TRIMMED;
+  if [[ "$RESULT" =~ \ +\* ]]; then
+    RESULT=${RESULT/"${BASH_REMATCH[0]}"/*};
+  fi;
+}
+
+# Function to check the parameters of a doc comment against those in PARAMETERS.
+#
+# Usage:
+#   check_parameters;
+check_parameters() {
+  local index=0;
+  if [ "${#PARAMETERS[@]}" -ne "${#DOC_PARAMETERS[@]}" ]; then
+    report "the doc comment has ${#DOC_PARAMETERS[@]} @param, and the function ${#PARAMETERS[@]} parameters.";
+    return;
+  fi;
+  for index in "${!PARAMETERS[@]}"; do
+    if [ "${PARAMETERS[index]}" != "${DOC_PARAMETERS[index]}" ]; then
+      report "the doc comment says \"@param ${DOC_PARAMETERS[index]}\": write \"@param ${PARAMETERS[index]}\".";
+    fi;
+  done;
+}
+
+# Function to check the doc comment above a function against the function's own
+# line.
+#
+# Usage:
+#   check_function;
+check_function() {
+  local parameters=${CODE#*'('};
+  if [[ -z "$COMMENT_KIND" && "$CODE" == *'{' ]]; then
+    report 'the function has no doc comment.';
+  fi;
+  if [[ "$COMMENT_KIND" != 'doc' || "$IS_INHERITED" -eq 1 ]]; then
+    return;
+  fi;
+  parameters=${parameters%[;\{]};
+  parameters=${parameters% };
+  split_parameters "${parameters%)}";
+  check_parameters;
+  read_result "${CODE%%(*}";
+  if [[ "$RESULT" == 'void' && "$HAS_RETURN" -eq 1 ]]; then
+    report 'the doc comment has a @return, and the function returns nothing.';
+  fi;
+  if [[ "$RESULT" != 'void' && "$DOC_RETURN" != "$RESULT" ]]; then
+    report "the doc comment says \"@return $DOC_RETURN\": write \"@return $RESULT\".";
+  fi;
+}
+
+# Function to check the doc comment of a field: @var, its type and its name.
+#
+# Usage:
+#   check_field;
+check_field() {
+  local field=${CODE%%;*};
+  field=${field#"${field%%[! ]*}"};
+  if [ "$COMMENT_KIND" != 'doc' ]; then
+    report 'the field has no doc comment.';
+    return;
+  fi;
+  if [[ "$DOC_FIELD" != "$field." && "$field" != *','* ]]; then
+    report "the doc comment of the field says \"@var $DOC_FIELD\": write \"@var $field.\".";
+  fi;
+}
+
+# Function to check the spaces of a line of code.
+#
+# Usage:
+#   check_spaces;
+check_spaces() {
+  local indent=${LINE%%[! ]*};
+  if [[ "$((${#indent} % 2))" -eq 1 && "$IS_IN_COMMENT" -eq 0 ]]; then
+    report 'indent with 2 spaces for each level.';
+  fi;
+  if [[ "$CODE" == *'*'* ]] && [[ "$CODE" =~ $POINTER_PATTERN || "$CODE" =~ $SPACED_POINTER_PATTERN ]]; then
+    report 'write the * next to the name: char *name.';
+  fi;
+  if [[ "$CODE" == *') '* && "$CODE" =~ $CAST_PATTERN && ! "$CODE" =~ $SIZEOF_PATTERN ]]; then
+    report 'write a cast without a space: (int)value.';
+  fi;
+  if [[ "$CODE" == *'*)'* && "$CODE" =~ $ALLOCATION_CAST_PATTERN ]]; then
+    report 'leave out the cast of malloc, calloc and realloc.';
+  fi;
+  if [[ "$CODE" =~ $TIGHT_PATTERN && ! "$CODE" =~ $STRUCT_LITERAL_PATTERN ]]; then
+    report 'put a space before the ( and the {.';
+  fi;
+}
+
+# Function to check where a line of code has its braces.
+#
+# Usage:
+#   check_braces;
+check_braces() {
+  if [[ "$CODE" =~ $LONELY_ELSE_PATTERN ]]; then
+    report 'put else on the line of the } before it.';
+  fi;
+
+  # A block of OpenMP starts on its own line, under the #pragma.
+  if [[ "$CODE" =~ $LONELY_BRACE_PATTERN && ! "$PREVIOUS_CODE" =~ ^\ *# && "$PREVIOUS_CODE" =~ $OPEN_END_PATTERN ]]; then
+    report 'put the { at the end of the line before it.';
+  fi;
+  if [[ "$CODE" == *';' && "$CODE" =~ $BESIDE_BODY_PATTERN ]]; then
+    report 'put the body between { and }, on lines of its own.';
+  fi;
+  if [[ "$PLAIN_LINE" == *[\{\}]* && "$PLAIN_LINE" =~ $SPACED_LIST_PATTERN && ! "$CODE" =~ $STATEMENT_IN_BRACES_PATTERN ]]; then
+    report 'write a list without spaces inside: {1, 2}.';
+  fi;
+  if [[ "$CODE" == *'{'* && "$CODE" =~ $NAMELESS_TYPE_PATTERN ]]; then
+    report 'give the struct, union or enum a name.';
+  fi;
+}
+
+# Function to check the include guard and the includes.
+#
+# Usage:
+#   check_directive;
+check_directive() {
+  local folder=${FILE%"${FILE##*/}"};
+  if [[ "$LINE" =~ $INCLUDE_PATTERN && ! -r "$folder${BASH_REMATCH[1]}" ]]; then
+    report "write #include <${BASH_REMATCH[1]}>: quotes are for the library's own headers.";
+  fi;
+  if [ -z "$GUARD" ]; then
+    return;
+  fi;
+  DIRECTIVE_COUNT=$((DIRECTIVE_COUNT + 1));
+  if [[ "$DIRECTIVE_COUNT" -eq 1 && "$CODE" != "#ifndef $GUARD" ]]; then
+    report "start the header with #ifndef $GUARD.";
+  elif [[ "$DIRECTIVE_COUNT" -eq 1 && "$HAS_CODE" -eq 1 ]]; then
+    report 'put the include guard above all the code.';
+  fi;
+  if [[ "$DIRECTIVE_COUNT" -eq 2 && "$CODE" != "#define $GUARD" ]]; then
+    report "write #define $GUARD under the #ifndef.";
+  fi;
+  if [[ "$DIRECTIVE_COUNT" -gt 2 && "$CODE" =~ $SECOND_GUARD_PATTERN ]]; then
+    report 'one header has one include guard.';
+  fi;
+}
+
+# Function to check what every line can have, code or comment.
+#
+# Usage:
+#   check_line_end;
+check_line_end() {
+  if [[ "$LINE" == *$'\t'* ]]; then
+    report 'indent with spaces, not with a tab.';
+  fi;
+  if [[ "$LINE" == *[$' \r'] ]]; then
+    report 'remove the spaces at the end of the line.';
+  fi;
+  if [[ "$LINE" == *- && "$LINE" =~ $SPLIT_PATH_PATTERN ]]; then
+    report 'write the path whole, on the next line.';
+  fi;
+  if [[ "$IS_IN_COMMENT" -eq 1 && "$LINE" =~ $TIGHT_STAR_PATTERN || "$LINE" =~ $TIGHT_SLASHES_PATTERN ]]; then
+    report 'put a space before the text of the comment.';
+  fi;
+}
+
+# Function to check a line of code, and to follow where structs and functions
+# start and end.
+#
+# Usage:
+#   check_code_line;
+check_code_line() {
+  local is_function=0;
+  HAS_CODE=1;
+  check_spaces;
+  check_braces;
+  if [[ "$CODE" =~ $FUNCTION_PATTERN ]]; then
+    is_function=1;
+  fi;
+  if [[ "$is_function" -eq 1 && ! "$CODE" =~ $NO_FUNCTION_PATTERN ]]; then
+    check_function;
+  elif [[ "$IS_IN_STRUCT" -eq 1 && "$CODE" =~ $FIELD_PATTERN ]]; then
+    check_field;
+  fi;
+  if [[ "$CODE" =~ $STRUCT_PATTERN ]]; then
+    IS_IN_STRUCT=1;
+  elif [[ "$CODE" == '}'* ]]; then
+    IS_IN_STRUCT=0;
+    IS_IN_FUNCTION=0;
+  elif [[ "$CODE" == '{' || ("$is_function" -eq 1 && "$CODE" == *'{') ]]; then
+    IS_IN_FUNCTION=1;
+  fi;
+  PREVIOUS_CODE=$CODE;
+}
+
+# Function to check one line. A comment is kept for the code under it.
+#
+# Usage:
+#   check_line;
+check_line() {
+  check_line_end;
+  check_comment_form;
+  if [[ "$IS_IN_COMMENT" -eq 1 || "$LINE" =~ $COMMENT_START_PATTERN ]]; then
+    read_comment;
+    if [ -z "$CODE" ]; then
+      if [[ "$GOES_ON" -eq 0 && "$IS_FILE_COMMENT" -eq 1 ]]; then
+        IS_FILE_COMMENT=0;
+        forget_comment;
+      fi;
+      return;
+    fi;
+  fi;
+  if [[ "$LINE" == '//'* ]]; then
+    COMMENT_KIND='line';
+    return;
+  fi;
+
+  # An empty line parts a comment from the code under it.
+  if [[ "$CODE" == '#'* ]]; then
+    check_directive;
+  elif [ -n "$CODE" ]; then
+    check_code_line;
+  fi;
+  forget_comment;
+}
+
+# Function to check one file, and to print its problems.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   check_file src/csv.c;
+check_file() {
+  FILE=$1;
+  read_plain_lines "$FILE" || return 1;
+  split_lines;
+  read_texts;
+  GUARD='';
+  if [[ "$FILE" == *.h ]]; then
+    GUARD=${FILE##*/};
+    GUARD=${GUARD//[!A-Za-z0-9]/_};
+    GUARD=${GUARD^^};
+  fi;
+  IS_FILE_COMMENT=0;
+  DIRECTIVE_COUNT=0;
+  HAS_CODE=0;
+  IS_IN_STRUCT=0;
+  IS_IN_FUNCTION=0;
+  PREVIOUS_CODE='';
+  forget_comment;
+  for ((NUMBER = 1; NUMBER <= ${#FILE_LINES[@]}; NUMBER++)); do
+    LINE=${FILE_LINES[NUMBER - 1]};
+    CODE=${CODE_TEXTS[NUMBER]};
+    CODE=${CODE%"${CODE##*[! ]}"};
+    PLAIN_LINE=${PLAIN_TEXTS[NUMBER]};
+    IS_IN_COMMENT=${STARTS_IN_COMMENT[NUMBER]:-0};
+    GOES_ON=${STARTS_IN_COMMENT[NUMBER + 1]:-0};
+    check_line;
+  done;
+  if [[ -n "$GUARD" && "${#FILE_LINES[@]}" -gt 0 && "$LINE" != "#endif // $GUARD" ]]; then
+    echo "$FILE: end the header with #endif // $GUARD.";
+  fi;
+}
+
+# The texts and comments of a directive are needed too.
+SPLITS_DIRECTIVES=1;
+check_side_by_side check_file "$@";
+print_results;

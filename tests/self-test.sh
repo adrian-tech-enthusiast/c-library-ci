@@ -29,6 +29,12 @@ export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
 unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS;
 
+# The files that the repository has. A new kind is added here when it is no script.
+KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf)|^\.gitignore|^LICENSE)$';
+# A call of another language's program: at the start of a line, after a mark that
+# ends a command, or after a word that a command can follow.
+OTHER_LANGUAGE_PATTERN='(^|[;|&(`!]|(^|[[:space:]])(run:|if|while|until|then|do|else|exec|env|xargs)[[:space:]])[[:space:]]*(g?awk|mawk|python[0-9.]*|perl|ruby|node|lua|php|tclsh)([[:space:]]|$)';
+
 # Function to report that a case didn't end as it should.
 #
 # Arguments:
@@ -190,25 +196,27 @@ expect_picture() {
   fi;
 }
 
-# Function to compare what statements.sh reports on some files with what it
-# should report.
+# Function to compare what a script reports on some files with what it should
+# report.
 #
 # Arguments:
-#   $1 - The file with the expected report.
-#   $2... - The files to check, from the library's folder.
+#   $1 - The script.
+#   $2 - The file with the expected report.
+#   $3... - What the script gets: the files to check, from the library's folder.
 #
 # Usage:
-#   expect_statements "$CASE_PATH/expected.txt" src/one.c src/two.c;
-expect_statements() {
-  local expected_file=$1;
+#   expect_report style.sh "$CASE_PATH/expected.txt" src/one.c src/two.c;
+expect_report() {
+  local script=$1;
+  local expected_file=$2;
   local differences='';
-  shift 1;
-  if "$REPOSITORY_PATH/scripts/statements.sh" "$@" > "$CASE_PATH/statements.log" 2>&1; then
-    report "statements.sh passes; expected: fails.";
+  shift 2;
+  if "$REPOSITORY_PATH/scripts/$script" "$@" > "$CASE_PATH/report.log" 2>&1; then
+    report "$script passes; expected: fails.";
   fi;
-  differences=$(diff "$expected_file" "$CASE_PATH/statements.log");
+  differences=$(diff "$expected_file" "$CASE_PATH/report.log");
   if [ -n "$differences" ]; then
-    report "statements.sh reports something else: $differences";
+    report "$script reports something else: $differences";
   fi;
 }
 
@@ -522,8 +530,48 @@ case_code_written_another_way() {
   expect_lines unit-tests 'wrong_style' 38;
 }
 
-# The whole report is compared, so a line too many counts as well. The file's last
-# function is right.
+# The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
+# types of other names, public functions, and the C blocks of a README. The whole
+# report is compared, so a line too many counts as well.
+case_more_names_written_another_way() {
+  cp "$REPOSITORY_PATH/tests/data/more-wrong-names.h" include/more_wrong_names.h;
+  cp "$REPOSITORY_PATH/tests/data/wrong-names.md" README.md;
+  expect_report names.sh "$REPOSITORY_PATH/tests/data/more-wrong-names.txt" 'allowedName ALLOWED_VALUE allowed_macro nowhere' 'more most' include/more_wrong_names.h README.md;
+}
+
+# The same for the layout: what is right although it looks wrong, a text or a
+# comment that looks like code, and a header with another guard.
+case_more_code_written_another_way() {
+  cp "$REPOSITORY_PATH/tests/data/more-wrong-style.c" src/more_wrong_style.c;
+  cp "$REPOSITORY_PATH/tests/data/more-wrong-style.h" src/more_wrong_style.h;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/more-wrong-style.txt" src/more_wrong_style.c src/more_wrong_style.h;
+}
+
+# Small headers: one without a doc comment behind its @file, one that is empty, one
+# in a folder of its own, which includes the one beside it, and one that starts
+# with two guards.
+case_the_layout_of_small_headers() {
+  mkdir src/more;
+  printf '%s\n' '/**' ' * @file one.h' ' */' 'static int one(void) {' '}' '#ifndef ONE_H' '#define ONE_H' '#endif // ONE_H' > src/one.h;
+  printf '' > src/empty.h;
+  printf '%s\n' '#ifndef BESIDE_H' '#define BESIDE_H' '#include "nested.h"' '#endif // BESIDE_H' > src/more/beside.h;
+  printf '%s\n' '#ifndef NESTED_H' '#ifndef OTHER_H' '#include "one.h"' '#endif // NESTED_H' > src/more/nested.h;
+  printf '%s\n' 'src/one.h:4: the function has no doc comment.' 'src/one.h:6: put the include guard above all the code.' \
+    'src/more/nested.h:2: write #define NESTED_H under the #ifndef.' \
+    "src/more/nested.h:3: write #include <one.h>: quotes are for the library's own headers." > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/one.h src/empty.h src/more/beside.h src/more/nested.h;
+}
+
+# A CR at the end of a line is a space too many, and no part of a name.
+case_the_line_ends_of_windows() {
+  printf 'int first;\r\nint secondName;\r\n' > src/returns.c;
+  printf '%s\n' 'src/returns.c:1: remove the spaces at the end of the line.' 'src/returns.c:2: remove the spaces at the end of the line.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/returns.c;
+  echo 'src/returns.c:2: secondName has capitals and small letters: write it in snake_case.' > "$CASE_PATH/expected.txt";
+  expect_report names.sh "$CASE_PATH/expected.txt" '' '' src/returns.c;
+}
+
+# The whole report is compared here too. The file's last function is right.
 case_statements_written_another_way() {
   local differences='';
   cp "$REPOSITORY_PATH/tests/data/wrong-statements.c" src/wrong_statements.c;
@@ -539,7 +587,7 @@ case_statements_written_another_way() {
 # end of its line, and what is allowed although it looks alike.
 case_more_statements_written_another_way() {
   cp "$REPOSITORY_PATH/tests/data/more-wrong-statements.c" src/more_wrong_statements.c;
-  expect_statements "$REPOSITORY_PATH/tests/data/more-wrong-statements.txt" src/more_wrong_statements.c;
+  expect_report statements.sh "$REPOSITORY_PATH/tests/data/more-wrong-statements.txt" src/more_wrong_statements.c;
 }
 
 # Files that end their lines with CR LF or a CR alone, that never end a comment or
@@ -553,7 +601,7 @@ case_the_lines_of_odd_files() {
   printf '%s\n' 'src/returns.c:2: write one statement on each line.' 'src/returns.c:3: write one statement on each line.' \
     'src/open_text.c:2: write one statement on each line.' 'src/open_comment.c:3: write one statement on each line.' \
     'src/open_brackets.c:1: a bracket has no partner; each branch of an #if must have both.' > "$CASE_PATH/expected.txt";
-  expect_statements "$CASE_PATH/expected.txt" src/returns.c src/open_text.c src/empty.c src/open_comment.c src/open_brackets.c;
+  expect_report statements.sh "$CASE_PATH/expected.txt" src/returns.c src/open_text.c src/empty.c src/open_comment.c src/open_brackets.c;
 }
 
 # Every kind of token, each with its line, as the rules get them.
@@ -577,14 +625,43 @@ case_the_tokens_of_a_file() {
 # On one core and on all: the missing file is noticed while others wait, or at the
 # end.
 case_a_file_that_cannot_be_read() {
-  if OMP_NUM_THREADS=1 "$REPOSITORY_PATH/scripts/statements.sh" src/missing.c src/example.c > "$CASE_PATH/statements.log" 2>&1; then
-    report "statements.sh passes on one core without one of its files.";
+  local script='';
+  local options=();
+  local expected='';
+  for script in names.sh style.sh statements.sh; do
+    options=();
+    if [ "$script" = 'names.sh' ]; then
+      options=('' '');
+    fi;
+    if OMP_NUM_THREADS=1 "$REPOSITORY_PATH/scripts/$script" "${options[@]}" src/missing.c src/example.c > "$CASE_PATH/one-core.log" 2>&1; then
+      report "$script passes on one core without one of its files.";
+    fi;
+    if "$REPOSITORY_PATH/scripts/$script" "${options[@]}" src/example.c src/missing.c > "$CASE_PATH/all-cores.log" 2>&1; then
+      report "$script passes without one of its files.";
+    fi;
+    for expected in 'Error: cannot read src/missing.c.' 'Error: 1 file(s) could not be checked.'; do
+      if ! grep -qF "$expected" "$CASE_PATH/one-core.log" || ! grep -qF "$expected" "$CASE_PATH/all-cores.log"; then
+        report "$script doesn't say \"$expected\"";
+      fi;
+    done;
+  done;
+}
+
+# A check keeps its results in a folder of its own. It ends when it cannot make
+# one, and leaves nothing behind.
+case_the_folder_of_the_results() {
+  if TMPDIR="$CASE_PATH/missing" "$REPOSITORY_PATH/scripts/style.sh" src/example.c > "$CASE_PATH/report.log" 2>&1; then
+    report "style.sh passes without a folder for its results.";
   fi;
-  if "$REPOSITORY_PATH/scripts/statements.sh" src/example.c src/missing.c > "$CASE_PATH/statements.log" 2>&1; then
-    report "statements.sh passes without one of its files.";
+  if ! grep -qF 'Error: cannot create a folder for the results.' "$CASE_PATH/report.log"; then
+    report "style.sh doesn't say that it has no folder for its results.";
   fi;
-  if ! grep -qF 'Error: cannot read src/missing.c.' "$CASE_PATH/statements.log"; then
-    report "statements.sh doesn't name the file that it cannot read.";
+  mkdir "$CASE_PATH/results";
+  if ! TMPDIR="$CASE_PATH/results" "$REPOSITORY_PATH/scripts/style.sh" src/example.c > "$CASE_PATH/report.log" 2>&1; then
+    report "style.sh fails on a file without a mistake.";
+  fi;
+  if [ -n "$(ls "$CASE_PATH/results")" ]; then
+    report "style.sh leaves its results behind.";
   fi;
 }
 
@@ -646,6 +723,13 @@ case_words_that_are_not_names() {
 case_a_file_with_a_capital() {
   printf '%s\n' '#include "../include/example.h"' > src/moreText.c;
   expect_failures 'unit-tests' 'src/moreText.c:1: moreText.c is a file: write its name in snake_case.';
+
+  # Another folder is right, and an empty file has no code.
+  mkdir src/more;
+  echo 'int first;' | tee src/more/plain.c > src/more/plain.c.h;
+  printf '' > src/emptyFile.c;
+  echo 'src/more/plain.c.h:1: plain.c.h is a file: write its name in snake_case.' > "$CASE_PATH/expected.txt";
+  expect_report names.sh "$CASE_PATH/expected.txt" '' '' src/more/plain.c src/more/plain.c.h src/emptyFile.c;
 }
 
 case_a_name_that_must_be_different() {
@@ -1250,6 +1334,58 @@ case_the_scripts_from_their_repository() {
   # They are fetched once.
   rm -rf "$shared_path";
   expect passes unit-tests;
+}
+
+# Function to print each place in a folder where a script is written in another
+# language than bash: a file of a kind that the repository doesn't have, another
+# first line, and a call of another language's program.
+#
+# Arguments:
+#   $1 - The folder.
+#
+# Usage:
+#   find_other_languages "$REPOSITORY_PATH";
+find_other_languages() {
+  local folder=$1;
+  local file='';
+  local name='';
+  local first_line='';
+  while IFS= read -r file; do
+    name=${file##*/};
+    if [[ ! "$name" =~ $KNOWN_FILE_PATTERN ]]; then
+      echo "$file is of a kind that isn't known here.";
+    fi;
+    IFS= read -r first_line < "$folder/$file";
+    if [[ "$first_line" == '#!'* && "$first_line" != '#!/bin/bash' ]]; then
+      echo "$file starts with $first_line.";
+    fi;
+    if [[ "$name" == *.sh || "$name" == *.yml ]]; then
+      grep -HnE "$OTHER_LANGUAGE_PATTERN" "$folder/$file";
+    fi;
+  done < <(cd "$folder" && find . \( -name .git -o -path ./build -o -path ./bin -o -path ./example/build -o -path ./example/bin \) -prune -o -type f -print | sort);
+}
+
+# Every script of this repository is bash. First, that each other one is found.
+case_a_script_in_another_language() {
+  local found_lines='';
+  local program='';
+  mkdir "$CASE_PATH/scripts";
+  cd "$CASE_PATH/scripts" || exit 1;
+  echo 'print("count")' > count.py;
+  printf '%s\n' '#!/usr/bin/env perl' 'print "count";' > count.sh;
+  printf '%s\n' '#!/bin/bash' 'echo "a python"; # No call, and neither is awkward or my_awk.' > right.sh;
+  program='awk';
+  printf '%s\n' '#!/bin/bash' "ls | $program '{ print }';" > pipe.sh;
+  program='python3';
+  printf '%s\n' 'run: |' "  if ! $program -c 'print(1)'; then" > step.yml;
+  found_lines=$(find_other_languages "$PWD");
+  if [ "$(grep -c '' <<< "$found_lines")" -ne 4 ]; then
+    report "4 of the 5 files are in another language. These were found: $found_lines";
+  fi;
+  found_lines=$(find_other_languages "$REPOSITORY_PATH");
+  if [ -n "$found_lines" ]; then
+    report "write each script in bash: $found_lines";
+  fi;
 }
 
 # Function to run one case in its own folder, and to print how it ended.
