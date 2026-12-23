@@ -48,6 +48,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 |---|---|
 | `NAME` | the library's name, such as `libjson` |
 | `LINK` | what the library and its tests link, such as `-lstr -lm` |
+| `TEST_LINK` | what only the tests link, such as `-lprng` |
 | `TEST_WRAPS` | the functions the tests replace, such as `malloc`: a call to `malloc()` then reaches the tests' `__wrap_malloc()` |
 | `TEST_DEFINES` | the macros the tests are built with |
 | `TEST_LANGUAGES` | the languages the tests set: `"es_ES de_DE"` for `setlocale(LC_ALL, "es_ES.utf8")` and the German one. Each job that runs the tests builds them first, so no machine needs to have them. The tests then find these and `C`, and none of the machine's own. It takes `localedef` and the files of the package `locales` |
@@ -80,6 +81,19 @@ libfile v1.1.0 public
 Each job builds them from source with its own flags, so that the sanitizers and Valgrind
 see inside them too. Nothing is installed on the machine. To use libraries that are built
 already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
+
+**A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
+`TEST_LINK`:
+
+```
+libprng v2.0.0 public tests
+```
+
+Only the test programs are compiled and linked with it. An `#include` of its header in `src/` or
+`include/` fails the job, and a program that uses the library never needs it. It can use the
+libraries without the word `tests`, but they can't use it. With `DEV_PREFIX`, it belongs in the
+folder `tests/` there, in `lib/` and `include/`; beside the others, the job doesn't notice that
+`src/` includes it.
 
 **The analyzer** knows C's own functions, such as `malloc()` and `fopen()`, by their names. It
 sees no leak behind a function of another library. So a library can bring an analyzer header:

@@ -1416,10 +1416,22 @@ case_a_pin() {
   expect fails unit-tests 'cannot clone libword at v1.0.0';
 }
 
-# The library links libline only, and libline needs libword.
-case_a_pin_that_needs_another() {
+# Function to let only the tests use libword, after add_pin().
+#
+# Usage:
+#   keep_pin_for_the_tests;
+keep_pin_for_the_tests() {
+  sed -i 's/^libword v[0-9.]* public$/& tests/' .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'TEST_LINK="-lword"';
+}
+
+# Function to make a second repository, after add_pin(): libline v2.0.0, whose
+# line_copy() calls word_copy(). The greeting test then calls line_copy().
+#
+# Usage:
+#   add_pin_that_needs_libword;
+add_pin_that_needs_libword() {
   local pin_path="$CASE_PATH/pins/libline.git";
-  add_pin public;
   git clone --quiet "$CASE_PATH/pins/libword.git" "$pin_path" 2> /dev/null;
   rm "$pin_path"/include/word.h "$pin_path"/src/word.c;
   printf '%s\n' '#ifndef LINE_H' '#define LINE_H' 'char *line_copy(const char *line);' '#endif /* LINE_H */' > "$pin_path/include/line.h";
@@ -1427,11 +1439,87 @@ case_a_pin_that_needs_another() {
   git -C "$pin_path" add --all;
   git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
   git -C "$pin_path" tag v2.0.0;
-  echo 'libline v2.0.0 public' >> .github/deps.txt;
-  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
   replace tests/greeting_main.c '#include <word.h>' '#include <line.h>';
   replace tests/greeting_main.c 'word_copy(' 'line_copy(';
+}
+
+# The library links libline only, and libline needs libword.
+case_a_pin_that_needs_another() {
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
   expect_failures '';
+}
+
+# A source and a header of the tests include it. The library is built without it, and
+# a program that uses the installed library links nothing else.
+case_a_library_for_the_tests() {
+  add_pin public;
+  keep_pin_for_the_tests;
+  printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' > tests/words.h;
+  printf '%s\n' '#include <word.h>' '#include "words.h"' '' 'const char *const longest_word = "hello";' > tests/words.c;
+  expect_failures '';
+  expect_lines coverage 'cannot open data file' 0;
+  if readelf -d bin/libexample.so | grep 'libword' || nm bin/libexample.a | grep 'word_'; then
+    report "the library's own files name libword.";
+  fi;
+  export PREFIX="$CASE_PATH/prefix";
+  expect passes install;
+  printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(1, 2, &sum);' '}' > "$CASE_PATH/program.c";
+  gcc -I"$PREFIX/include" -L"$PREFIX/lib" -o "$CASE_PATH/program" "$CASE_PATH/program.c" -lexample > "$CASE_PATH/program.log" 2>&1;
+  if [ $? -ne 0 ] || ! LD_LIBRARY_PATH="$PREFIX/lib" "$CASE_PATH/program" >> "$CASE_PATH/program.log" 2>&1; then
+    report "a program can't use the library without libword: $(cat "$CASE_PATH/program.log")";
+  fi;
+
+  # What each step says when it fails.
+  replace tests/words.h '#include <word.h>' '#include <words_of_nobody.h>';
+  expect fails unit-tests 'a header does not compile on its own';
+  expect fails sanitizers 'the tests did not compile';
+  replace tests/words.h '#include <words_of_nobody.h>' '#include <word.h>';
+  sed -i '/^TEST_LINK=/d' .github/library.conf;
+  expect fails sanitizers 'the tests did not link';
+}
+
+# The library must not include it, neither in a source nor in a header.
+case_a_library_for_the_tests_in_a_source() {
+  add_pin public;
+  keep_pin_for_the_tests;
+  sed -i '1i #include <word.h>' src/example.c;
+  expect_failures "$CHECKS" 'word.h: No such file or directory';
+  expect fails sanitizers 'the library did not compile for its tests';
+}
+
+case_a_library_for_the_tests_in_a_header() {
+  add_pin public;
+  keep_pin_for_the_tests;
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <word.h>';
+  expect_failures "$CHECKS" 'word.h: No such file or directory';
+  expect fails unit-tests 'a header does not compile on its own';
+}
+
+# A library for the tests can need another one of either kind. The library's own ones
+# can't need one of the tests.
+case_libraries_for_the_tests_that_need_another() {
+  add_pin public;
+  add_pin_that_needs_libword;
+  replace .github/library.conf 'LINK="-lword"' 'TEST_LINK="-lline"';
+  echo 'libline v2.0.0 public tests' >> .github/deps.txt;
+  expect_failures '';
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword v1.0.0 public tests';
+  expect passes unit-tests;
+  replace .github/deps.txt 'libline v2.0.0 public tests' 'libline v2.0.0 public';
+  expect fails unit-tests 'libline did not compile';
+}
+
+# Its header for the analyzer counts for the tests too.
+case_a_leak_behind_a_library_for_the_tests() {
+  add_pin public;
+  add_analyzer_header word_analyzer.h;
+  keep_pin_for_the_tests;
+  expect passes analyzer '==> word_analyzer.h takes the place of word.h';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy("lost");\n  word = word_copy("hello ");';
+  expect fails analyzer 'leak of';
 }
 
 case_a_leak_through_a_pin() {
@@ -1531,7 +1619,11 @@ case_a_token_the_tests_must_not_see() {
 case_a_wrong_line_in_the_pins() {
   add_pin public;
   echo 'libword v1.0.0' >> .github/deps.txt;
-  expect fails unit-tests 'each line holds a library, its tag, and public or private';
+  expect fails unit-tests 'each line holds a library, its tag, public or private, and "tests"';
+  sed -i 's/^libword v1.0.0$/libword v1.0.0 public test/' .github/deps.txt;
+  expect fails unit-tests 'only the tests use it: libword v1.0.0 public test';
+  sed -i 's/ public test$/ public tests too/' .github/deps.txt;
+  expect fails unit-tests 'only the tests use it: libword v1.0.0 public tests too';
 }
 
 case_the_pins_from_a_folder() {
@@ -1543,6 +1635,20 @@ case_the_pins_from_a_folder() {
   export DEV_PREFIX="$CASE_PATH/prefix";
   expect_failures '';
   expect_file absent build/deps;
+}
+
+# There the libraries for the tests have a folder of their own.
+case_the_pins_for_the_tests_from_a_folder() {
+  add_pin public;
+  keep_pin_for_the_tests;
+  expect passes unit-tests;
+  mkdir -p "$CASE_PATH/prefix/tests";
+  cp -r build/deps/unit-tests/tests/lib build/deps/unit-tests/tests/include "$CASE_PATH/prefix/tests/";
+  rm -rf build "$CASE_PATH/pins";
+  export DEV_PREFIX="$CASE_PATH/prefix";
+  expect_failures '';
+  sed -i '1i #include <word.h>' src/example.c;
+  expect fails unit-tests 'word.h: No such file or directory';
 }
 
 case_the_environment_does_not_count() {
