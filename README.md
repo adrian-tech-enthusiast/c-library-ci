@@ -51,7 +51,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `TEST_DEFINES` | the macros the tests are built with |
 | `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
-| `FUNCTION_PREFIXES` | what every public function starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
+| `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 
 Four more are for a library that isn't ready for the rules. Put a comment above each with

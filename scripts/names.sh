@@ -17,8 +17,8 @@
 #
 # Arguments:
 #   $1    - The names to leave out, separated by spaces.
-#   $2    - What a function in include/ starts with, separated by spaces; empty
-#           leaves this check out.
+#   $2    - What a function in include/, and the type of one, starts with,
+#           separated by spaces; empty leaves this check out.
 #   $3... - The files.
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
@@ -116,21 +116,73 @@ check_name() {
   fi;
 }
 
-# Function to check that a public function starts with one of the library's
-# prefixes. It is a name before a parenthesis, after its type, outside every other
-# one.
+# Function to check that a public name starts with one of the library's prefixes.
+#
+# Arguments:
+#   $1 - The name.
+#   $2 - What it names: "function" or "type".
 #
 # Usage:
-#   check_prefix;
+#   check_prefix "$PREVIOUS" 'function';
 check_prefix() {
-  if [[ -z "$PREFIX_PATTERN" || "$FILE" != include/* || "$BRACES" -gt 0 || "$PARENTHESES" -gt 0 ]]; then
+  local name=$1;
+  local kind=$2;
+  if [[ -z "$PREFIX_PATTERN" || "$FILE" != include/* || "$name" =~ $PREFIX_PATTERN ]]; then
     return;
   fi;
-  if [[ "$PREVIOUS" != [A-Za-z_]* || "$PREVIOUS" =~ $PREFIX_PATTERN ]]; then
+  report "$name" "is a public $kind: start it with a prefix of the library, $FUNCTION_PREFIXES.";
+}
+
+# Function to find the function that a parenthesis belongs to. It is a name after
+# its type, outside every other parenthesis. After "typedef" it can be the name of
+# a type, and the token after the parenthesis tells: see follow_typedef().
+#
+# Usage:
+#   check_parenthesis;
+check_parenthesis() {
+  if [[ "$BRACES" -gt 0 || "$PARENTHESES" -gt 0 || "$PREVIOUS" != [A-Za-z_]* ]]; then
     return;
   fi;
-  if [[ "$BEFORE_PREVIOUS" == [A-Za-z_]* || "$BEFORE_PREVIOUS" == '*' ]]; then
-    report "$PREVIOUS" "is a public function: start it with a prefix of the library, $FUNCTION_PREFIXES.";
+  if [[ "$BEFORE_PREVIOUS" != [A-Za-z_]* && "$BEFORE_PREVIOUS" != '*' ]]; then
+    return;
+  fi;
+  if [ -z "$TYPEDEF_STEP" ]; then
+    check_prefix "$PREVIOUS" 'function';
+  elif [ "$BEFORE_PREVIOUS" != 'typedef' ]; then
+    # Right after "typedef" stands a type, as in "typedef _Atomic(int) name".
+    FUNCTION_TYPE=$PREVIOUS;
+    FUNCTION_TYPE_LINE=$NAME_LINE;
+  fi;
+}
+
+# Function to find the name of a function's type. It stands in the first
+# parenthesis after a *, as in "typedef int (*name)(int)", or before that
+# parenthesis, as in "typedef int name(int)". What stands in braces is a field.
+#
+# Arguments:
+#   $1 - The token.
+#
+# Usage:
+#   follow_typedef '(';
+follow_typedef() {
+  local token=$1;
+  if [ "$BRACES" -gt 0 ]; then
+    return;
+  fi;
+  if [ "$token" = 'typedef' ]; then
+    TYPEDEF_STEP='start';
+    FUNCTION_TYPE='';
+  elif [ "$token" = ';' ]; then
+    TYPEDEF_STEP='';
+  elif [[ "$TYPEDEF_STEP" == 'start' && "$PREVIOUS" == '(' && "$token" == '*' ]]; then
+    TYPEDEF_STEP='pointer';
+  elif [[ "$TYPEDEF_STEP" == 'start' && "$PREVIOUS" == '(' && -n "$FUNCTION_TYPE" ]]; then
+    TYPEDEF_STEP='end';
+    NAME_LINE=$FUNCTION_TYPE_LINE;
+    check_prefix "$FUNCTION_TYPE" 'type';
+  elif [[ "$TYPEDEF_STEP" == 'pointer' && "$token" == [A-Za-z_]* && "$token" != 'const' ]]; then
+    TYPEDEF_STEP='end';
+    check_prefix "$token" 'type';
   fi;
 }
 
@@ -233,6 +285,7 @@ check_code() {
   PREVIOUS='';
   BEFORE_PREVIOUS='';
   ENUM_STEP='';
+  TYPEDEF_STEP='';
   BRACES=0;
   PARENTHESES=0;
   split_lines;
@@ -254,10 +307,11 @@ check_code() {
       continue;
     fi;
     if [ "$token" = '(' ]; then
-      check_prefix;
+      check_parenthesis;
     elif [[ "$token" == [A-Za-z_]* ]]; then
       check_name "$token";
     fi;
+    follow_typedef "$token";
     follow "$token";
     remember "$token";
   done;
