@@ -16,8 +16,13 @@
 static inline char *word_copy(const char *word) {
   size_t size = strlen(word) + 1;
   char *copy = malloc(size);
-  if (copy != NULL) {
-    memcpy(copy, word, size);
+  if (copy == NULL) {
+    return NULL;
+  }
+
+  // With memcpy() here, gcc 15 doesn't see the leak at -O3.
+  for (size_t i = 0; i < size; i++) {
+    copy[i] = word[i];
   }
   return copy;
 }
