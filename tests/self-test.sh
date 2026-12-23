@@ -665,6 +665,52 @@ case_a_loop_that_is_always_true() {
   expect passes unit-tests;
 }
 
+# Each way to write a source, in the code and in the README, and what looks like one.
+# The report is the same for lines that end with CR LF, and when the last one has no end.
+case_the_sources_of_a_file() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local content='';
+  cp "$data_path/sources.c" src/sources.c;
+  cp "$data_path/sources.md" README.md;
+  expect_report sources.sh "$data_path/sources.txt" README.md src/sources.c;
+  sed 's/$/\r/' "$data_path/sources.c" > src/sources.c;
+  sed 's/$/\r/' "$data_path/sources.md" > README.md;
+  expect_report sources.sh "$data_path/sources.txt" README.md src/sources.c;
+  content=$(cat "$data_path/sources.md");
+  printf '%s' "$content" > README.md;
+  expect_report sources.sh "$data_path/sources.txt" README.md src/sources.c;
+}
+
+# A standard in a header, first without the section, then without its name, without
+# its link, and right. A test may name one, and nobody asks for it.
+case_a_standard_that_the_readme_leaves_out() {
+  local place='';
+  replace tests/main.c " * Print one check's result." " * Print one check's result, as RFC 5424 says.";
+  expect passes unit-tests;
+  replace include/example.h ' * Repeat a text.' ' * Repeat a text for each level of RFC 5424.';
+  place=$(grep -n 'RFC 5424' include/example.h);
+  place="include/example.h:${place%%:*}: RFC 5424";
+  expect fails unit-tests "$place stands here, and README.md has no section";
+  replace README.md '## Example' '## Standards and papers'$'\n\n''The levels.'$'\n\n''## Example';
+  expect fails unit-tests "$place stands here, and not in the section";
+  replace README.md 'The levels.' 'The levels of RFC 5424.';
+  expect fails unit-tests "$place has no link in the section";
+  replace README.md 'RFC 5424.' '[RFC 5424](https://www.rfc-editor.org/rfc/rfc5424).';
+  expect passes unit-tests;
+  rm README.md;
+  expect fails unit-tests "$place stands here, and README.md has no section";
+}
+
+# A file that can't be read isn't one without a source.
+case_a_file_that_the_sources_cannot_be_read_from() {
+  if "$REPOSITORY_PATH/scripts/sources.sh" README.md src/example.c src/missing.c > "$CASE_PATH/report.log" 2>&1; then
+    report "sources.sh passes without one of its files.";
+  fi;
+  if ! grep -qF 'Error: cannot read src/missing.c.' "$CASE_PATH/report.log"; then
+    report "sources.sh doesn't say which file it can't read.";
+  fi;
+}
+
 # The forms that gcc refuses by itself, so forms.sh has no rule for them. Each line
 # holds a part of gcc's message and the statement, which starts a function here.
 case_forms_that_gcc_refuses() {
