@@ -52,6 +52,7 @@ NAME='';                   # The library's name, such as libjson.
 LINK='';                   # What the library and its tests link, such as -lstr -lm.
 TEST_WRAPS='';             # The functions the tests replace, such as malloc.
 TEST_DEFINES='';           # The macros the tests are built with.
+TEST_LANGUAGES='';         # The languages the tests set, such as es_ES.
 OUTPUT_TESTS='';           # The programs whose output is compared with a file.
 STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
@@ -101,7 +102,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_WRAPS | TEST_DEFINES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
+      NAME | LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *) fail "library.conf: unknown setting ${BASH_REMATCH[1]}." ;;
@@ -117,6 +118,9 @@ read_settings() {
   fi;
   if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]$ ]]; then
     fail "library.conf: ANALYZER_LEVEL must be -O0, -O1, -O2 or -O3.";
+  fi;
+  if [[ ! "$TEST_LANGUAGES" =~ ^([a-z]{2,3}_[A-Z]{2}( [a-z]{2,3}_[A-Z]{2})*)?$ ]]; then
+    fail "library.conf: TEST_LANGUAGES must hold languages with their countries, such as \"es_ES de_DE\".";
   fi;
   if [[ ! "$FAILING_EXAMPLES" =~ ^([1-9][0-9]*( [1-9][0-9]*)*)?$ ]]; then
     fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
@@ -462,11 +466,35 @@ build_tests() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
+# Function to build the languages of TEST_LANGUAGES for the tests. Few machines
+# have them, and a test that has to be left out shows no mistake.
+#
+# Arguments:
+#   $1 - The folder of the job.
+#
+# Usage:
+#   build_languages "$build_path";
+build_languages() {
+  local build_path=$1;
+  local language='';
+  if [ -z "$TEST_LANGUAGES" ]; then
+    return 0;
+  fi;
+  clean_folder "$build_path/languages";
+  for language in $TEST_LANGUAGES; do
+    localedef -c -i "$language" -f UTF-8 "$build_path/languages/$language.utf8";
+    if [ $? -ne 0 ]; then
+      fail "cannot build the language $language, which library.conf names in TEST_LANGUAGES. This needs the program localedef, and the files of the package locales.";
+    fi;
+  done;
+}
+
 # Function to run the test programs from the library's folder.
 #
 # Arguments:
 #   $1 - The folder with the programs.
-#   $2 - The folder for the output that is compared.
+#   $2 - The folder of the job, which has the languages, and gets the output that
+#        is compared.
 #   $3... - The command that runs them, such as valgrind and its options;
 #           nothing to run them directly.
 #
@@ -477,6 +505,10 @@ run_tests() {
   local output_path=$2;
   local program='';
   shift 2;
+  # The languages are for the tests only, and not for the tools of the job.
+  if [ -n "$TEST_LANGUAGES" ]; then
+    set -- env LOCPATH="$output_path/languages" "$@";
+  fi;
   if [ -n "$PINS_PATH" ]; then
     export LD_LIBRARY_PATH="$PINS_PATH/lib";
   fi;
@@ -765,6 +797,7 @@ run_unit_tests() {
   if [ -d "$PROJECT_PATH/src" ]; then
     build_library "$PROJECT_PATH/bin" "$build_path/library";
   fi;
+  build_languages "$build_path";
   run_tests "$PROJECT_PATH/bin" "$build_path";
   check_readme "$build_path/readme";
 }
@@ -779,6 +812,7 @@ run_sanitizers() {
   prepare_flags "${SANITIZER_FLAGS[@]}";
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
+  build_languages "$build_path";
   run_tests "$build_path" "$build_path";
 }
 
@@ -805,6 +839,7 @@ run_valgrind() {
   prepare_flags;
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
+  build_languages "$build_path";
   export UNDER_VALGRIND=1;
   (
     # ulimit counts in KB. It can't raise a limit that is there already, and
@@ -926,6 +961,7 @@ run_coverage() {
   COMPILE_FLAGS+=("${COVERAGE_FLAGS[@]}");
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
+  build_languages "$build_path";
   run_tests "$build_path" "$build_path";
 
   # gcov only knows what was compiled. Compiled alone, a header that no source
