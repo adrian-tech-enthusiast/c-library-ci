@@ -1,0 +1,4 @@
+# Known places.
+   
+  src/odd.c | three | total = a | b | it needs | a rare sum
+src/other.c | three | switch (a) { | the other file

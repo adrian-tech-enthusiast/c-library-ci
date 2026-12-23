@@ -170,21 +170,23 @@ expect_content() {
   fi;
 }
 
-# Function to check what a badge says, and its colour.
+# Function to check what a badge says, its colour and its width.
 #
 # Arguments:
 #   $1 - The picture, from the library's folder.
 #   $2 - Its title.
 #   $3 - The colour behind the value.
+#   $4 - Its width in pixels.
 #
 # Usage:
-#   expect_picture .github/coverage.svg 'coverage: 100%' '#4c1';
+#   expect_picture .github/coverage.svg 'coverage: 100%' '#4c1' 104;
 expect_picture() {
   local file=$1;
   local title=$2;
   local color=$3;
-  if ! grep -qF "<title>$title</title>" "$file" || ! grep -qF "fill=\"$color\"" "$file"; then
-    report "$file is not \"$title\" on $color.";
+  local width=$4;
+  if ! grep -qF "<title>$title</title>" "$file" || ! grep -qF "fill=\"$color\"" "$file" || ! grep -qF "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$width\"" "$file"; then
+    report "$file is not \"$title\" on $color, $width pixels wide.";
   fi;
 }
 
@@ -684,6 +686,7 @@ case_a_function_no_test_calls() {
   expect fails coverage 'include/example.h: lines 0.0% of 2, no branches';
   expect fails coverage 'libexample: lines 80.0% of 30, branches 88.8% of 18';
   expect_lines coverage 'never run' 6;
+  expect_lines coverage 'Places that no test runs' 1;
   # A static function that nothing calls counts too.
   replace src/example.c 'int example_one(int number) {' $'static int example_three(void) {\n  return 3;\n}\n\nint example_one(int number) {';
   expect fails coverage ': never run: return 3;';
@@ -745,6 +748,9 @@ case_the_list_written_by_the_check() {
     'src/example.c | example_one | int example_one(int number) { | no test yet' 'src/example.c | example_one | if (number > 1) { | no test yet' \
     'src/example.c | example_one | return number; | no test yet' 'src/example.c | example_one | return number; | no test yet';
   expect_failures '';
+  if ! grep -qF '# <file> | <function> |' .github/coverage.txt; then
+    report "the list doesn't say what its lines hold.";
+  fi;
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
@@ -818,15 +824,15 @@ case_a_badge_that_is_out_of_date() {
   expect fails coverage ".github/coverage.svg: $message 100%.";
   expect fails coverage ".github/language.svg: $message C11.";
   expect passes 'coverage write' '.github/coverage.svg shows 100% now.';
-  expect_picture .github/coverage.svg 'coverage: 100%' '#4c1';
-  expect_picture .github/language.svg 'C11' '#007ec6';
+  expect_picture .github/coverage.svg 'coverage: 100%' '#4c1' 104;
+  expect_picture .github/language.svg 'C11' '#007ec6' 33;
   expect passes coverage;
 
   # The language is the standard of library.conf.
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
   expect fails coverage ".github/language.svg: $message GNU17.";
   expect passes 'coverage write' 'README.md: show the badge in the table below the title: ![GNU17](.github/language.svg)';
-  expect_picture .github/language.svg 'GNU17' '#007ec6';
+  expect_picture .github/language.svg 'GNU17' '#007ec6' 51;
   replace README.md '![C11]' '![GNU17]';
   expect_failures '';
 }
@@ -837,22 +843,40 @@ case_the_limits_of_the_colours() {
   local expected='';
   local ran_count='';
   local color='';
+  local width='';
   local number=0;
-  local lines='';
+  local count='';
   seq 100 > src/hundred.c;
-  for expected in '100 #4c1' '99 #dfb317' '90 #dfb317' '89 #fe7d37'; do
-    read -r ran_count color <<< "$expected";
-    lines='';
+  for expected in '100 #4c1 104' '99 #dfb317 97' '90 #dfb317 97' '89 #fe7d37 97' '7 #fe7d37 90'; do
+    read -r ran_count color width <<< "$expected";
+    printf '        -:    0:Source:%s\n' "$PWD/src/hundred.c" > "$CASE_PATH/counts.txt";
     for ((number = 1; number <= 100; number++)); do
-      lines+="{\"line_number\": $number, \"count\": $((number <= ran_count)), \"branches\": []},";
+      count='1';
+      if [ "$number" -gt "$ran_count" ]; then
+        count='#####';
+      fi;
+      printf '%9s:%5d:%d\n' "$count" "$number" "$number" >> "$CASE_PATH/counts.txt";
     done;
-    printf '{"current_working_directory": "%s", "files": [{"file": "src/hundred.c", "functions": [], "lines": [%s]}]}\n' "$PWD" "${lines%,}" > "$CASE_PATH/counts.json";
-    python3 -I "$REPOSITORY_PATH/scripts/coverage.py" "$PWD" libexample c11 "$CASE_PATH/counts.json" write > "$CASE_PATH/coverage.log" 2>&1;
+    "$REPOSITORY_PATH/scripts/coverage.sh" "$PWD" libexample c11 "$CASE_PATH/counts.txt" write > "$CASE_PATH/coverage.log" 2>&1;
     if [ $? -ne 0 ]; then
-      report "coverage.py fails for $ran_count of 100 lines.";
+      report "coverage.sh fails for $ran_count of 100 lines.";
     fi;
-    expect_picture .github/coverage.svg "coverage: $ran_count%" "$color";
+    expect_picture .github/coverage.svg "coverage: $ran_count%" "$color" "$width";
   done;
+}
+
+# The forms of gcov's text that the example never gives: a part of a line that
+# did not run, two functions on one line, three ways out of one, a line that
+# starts like another, and the same line in two files.
+case_the_text_of_gcov() {
+  local differences='';
+  sed "s#LIBRARY#$PWD#" "$REPOSITORY_PATH/tests/data/gcov-text.txt" > "$CASE_PATH/counts.txt";
+  cp "$REPOSITORY_PATH/tests/data/gcov-list.txt" .github/coverage.txt;
+  "$REPOSITORY_PATH/scripts/coverage.sh" "$PWD" libexample c11 "$CASE_PATH/counts.txt" > "$CASE_PATH/coverage.log" 2>&1;
+  differences=$(diff "$REPOSITORY_PATH/tests/data/gcov-report.txt" "$CASE_PATH/coverage.log");
+  if [ -n "$differences" ]; then
+    report "coverage.sh reads gcov's text another way: $differences";
+  fi;
 }
 
 case_a_readme_without_the_badges() {
@@ -871,13 +895,13 @@ case_the_number_of_the_badge() {
   expect_failures 'coverage' ".github/coverage.svg: this isn't the badge for 93%.";
   expect_lines coverage "doesn't name" 0;
   expect passes 'coverage write' '.github/coverage.svg shows 93% now.';
-  expect_picture .github/coverage.svg 'coverage: 93%' '#dfb317';
+  expect_picture .github/coverage.svg 'coverage: 93%' '#dfb317' 97;
   expect_failures '';
   # Here the lines have the lower one.
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
   expect passes 'coverage write' '.github/coverage.svg shows 80% now.';
-  expect_picture .github/coverage.svg 'coverage: 80%' '#fe7d37';
+  expect_picture .github/coverage.svg 'coverage: 80%' '#fe7d37' 97;
 }
 
 case_the_gcov_of_the_compiler() {
@@ -894,6 +918,9 @@ case_the_gcov_of_the_compiler() {
   printf '%s\n' '#!/bin/bash' 'echo "a torn record" >&2;' 'exit 1' > "$CASE_PATH/programs/gcov-0";
   expect fails coverage 'gcov-0 cannot read what the tests ran';
   expect_lines coverage 'a torn record' 1;
+  # Another gcov may write another text. Nothing counted is not the same as no code.
+  printf '%s\n' '#!/bin/bash' 'echo "example.c | 16 | 1"' > "$CASE_PATH/programs/gcov-0";
+  expect fails coverage 'gcov-0 shows no line of code. Its text may have another form';
   # A compiler with another name has the usual gcov.
   mv "$CASE_PATH/programs/gcc-0" "$CASE_PATH/programs/compiler";
   export CC="$CASE_PATH/programs/compiler";

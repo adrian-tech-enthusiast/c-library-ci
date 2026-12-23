@@ -835,7 +835,7 @@ get_gcov_command() {
 
 # Function to measure which lines and branches of src/ and include/ the tests
 # run, and to compare the ones that don't run with .github/coverage.txt, and
-# the result with the library's badges (see coverage.py).
+# the result with the library's badges (see coverage.sh).
 #
 # Arguments:
 #   $1 - "write" to write the list and the badges instead; empty to compare.
@@ -848,7 +848,10 @@ run_coverage() {
   local gcov_command='';
   local headers=();
   local record_files=();
+  local record_file='';
   local gcov_status=0;
+  # A line that gcov counted: the count, and the line's number.
+  local counted_pattern='^ *([0-9]+\*?|#####|=====): *[0-9]+:';
   if [ -n "$action" ] && [ "$action" != 'write' ]; then
     fail "coverage has one argument, write, and not \"$action\".";
   fi;
@@ -870,19 +873,30 @@ run_coverage() {
     check_headers "$build_path/headers";
   fi;
 
-  # Read the counts of each source of each test program.
+  # Read the counts of each source of each test program, with a call for each.
+  # In one call for all, gcov lists the ways out of a header's line once for
+  # each source that includes it, as if the line had that many.
   list_files record_files '*.gcno' "$build_path";
   cd "$build_path" || exit 1;
-  LC_ALL=C "$gcov_command" --json-format --stdout --branch-probabilities --branch-counts "${record_files[@]}" > counts.json 2> gcov-errors.txt;
-  gcov_status=$?;
+  for record_file in "${record_files[@]}"; do
+    LC_ALL=C "$gcov_command" --stdout --branch-probabilities --branch-counts "$record_file" >> counts.txt 2>> gcov-errors.txt;
+    gcov_status=$?;
+    if [ "$gcov_status" -ne 0 ]; then
+      break;
+    fi;
+  done;
   # A header that was compiled alone never ran, and may have no functions. gcov
   # says so for each one.
   grep -v '/headers/header_[0-9]*\.\(gcda:cannot open data file\|gcno:no functions found\)' gcov-errors.txt >&2;
   if [ "$gcov_status" -ne 0 ]; then
     fail "$gcov_command cannot read what the tests ran.";
   fi;
+  # The tests themselves always have code, so their lines must be there.
+  if ! grep -qE "$counted_pattern" counts.txt; then
+    fail "$gcov_command shows no line of code. Its text may have another form than coverage.sh reads.";
+  fi;
   cd "$PROJECT_PATH" || exit 1;
-  python3 -I "$SCRIPTS_PATH/coverage.py" "$PROJECT_PATH" "$NAME" "$C_STANDARD" "$build_path/counts.json" "$action";
+  "$SCRIPTS_PATH/coverage.sh" "$PROJECT_PATH" "$NAME" "$C_STANDARD" "$build_path/counts.txt" "$action";
   if [ $? -ne 0 ]; then
     fail "the tests leave out the places above, or the list or a badge is out of date. README.md of c-library-ci says what to do.";
   fi;

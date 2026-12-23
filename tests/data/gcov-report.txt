@@ -1,0 +1,11 @@
+src/odd.c: lines 60.0% of 5, branches 80.0% of 5
+src/other.c: lines 66.6% of 3, branches 50.0% of 2
+libexample: lines 62.5% of 8, branches 71.4% of 7
+Known places, from .github/coverage.txt:
+  src/odd.c:5: never run: total = a | b   (it needs | a rare sum)
+  src/other.c:2: one way never taken: switch (a) {   (the other file)
+Places that no test runs, and that .github/coverage.txt doesn't name:
+  src/odd.c:4: one way never taken: switch (a) {
+  src/odd.c:6: never run: total = a
+  src/other.c:3: never run: }
+.github/coverage.svg: this isn't the badge for 62%. Draw it with .github/build.sh coverage write
