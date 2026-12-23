@@ -758,6 +758,16 @@ case_a_function_without_the_prefix() {
   expect_failures "$CHECKS" 'FUNCTION_PREFIXES must hold words in snake_case';
 }
 
+# A type of a function is no function. Its name stands in "(*name)" or before the
+# parenthesis, and the declaration can go on over several lines.
+case_the_types_of_functions() {
+  cp "$REPOSITORY_PATH/tests/data/function-types.h" include/function_types.h;
+  expect_report names.sh "$REPOSITORY_PATH/tests/data/function-types.txt" '' 'more' include/function_types.h;
+  if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' include/function_types.h > "$CASE_PATH/report.log" 2>&1; then
+    report "names.sh asks for a prefix that the library doesn't have.";
+  fi;
+}
+
 case_a_readme_without_code() {
   echo '# libexample' > README.md;
   expect passes unit-tests 'README.md: 0 example(s) compiled and run, 0 fragment(s) left out.';

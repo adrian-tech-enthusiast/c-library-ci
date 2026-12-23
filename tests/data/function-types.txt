@@ -1,0 +1,11 @@
+include/function_types.h:14: run_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:15: call_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:16: pointer_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:17: pair_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:18: other_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:19: const_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:20: chain_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:22: split_function is a public type: start it with a prefix of the library, more.
+include/function_types.h:27: split_call is a public type: start it with a prefix of the library, more.
+include/function_types.h:30: plain_function is a public function: start it with a prefix of the library, more.
+include/function_types.h:32: second_function is a public function: start it with a prefix of the library, more.
