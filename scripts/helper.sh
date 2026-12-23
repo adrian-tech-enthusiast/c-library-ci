@@ -61,7 +61,7 @@ CALL_FLAGS=(
 );
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
-MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgrind, in GB.
+MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory a program of the tests may take, in GB.
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
@@ -625,6 +625,45 @@ build_languages() {
   done;
 }
 
+# Function to check that MEMORY_LIMIT is a number that ulimit takes.
+#
+# Usage:
+#   check_memory_limit;
+check_memory_limit() {
+  if [[ ! "$MEMORY_LIMIT" =~ ^[1-9][0-9]{0,4}$ ]]; then
+    fail "MEMORY_LIMIT must be a whole number of GB, such as 12: \"$MEMORY_LIMIT\".";
+  fi;
+}
+
+# Function to call a function that runs programs, each with a limit on its memory.
+# One that never stops asking for more would otherwise take the whole machine's, and
+# the system would stop other programs before it.
+#
+# Arguments:
+#   $1... - The function and its arguments.
+#
+# Usage:
+#   with_memory_limit run_tests "$build_path" "$build_path";
+with_memory_limit() {
+  (
+    if [ "$JOB" = 'sanitizers' ]; then
+      # They reserve far more than they use, so they count what is used themselves.
+      # The options of the caller come last, so they win.
+      export ASAN_OPTIONS="$SANITIZER_OPTIONS:hard_rss_limit_mb=$((MEMORY_LIMIT * 1024))${ASAN_OPTIONS:+:$ASAN_OPTIONS}";
+    else
+      # ulimit counts in KB. It can't raise a limit that is there already, and
+      # then the lower one stays.
+      ulimit -v $((MEMORY_LIMIT * 1024 * 1024)) 2> /dev/null;
+    fi;
+    "$@";
+  );
+  if [ $? -ne 0 ]; then
+    # Without memory, a program can fail in any way: name the limit each time.
+    echo "It had at most $MEMORY_LIMIT GB of memory. If it ran out of it, set MEMORY_LIMIT to more." >&2;
+    exit 1;
+  fi;
+}
+
 # Function to run the test programs from the library's folder.
 #
 # Arguments:
@@ -635,7 +674,7 @@ build_languages() {
 #           nothing to run them directly.
 #
 # Usage:
-#   run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
+#   with_memory_limit run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
 run_tests() {
   local programs_path=$1;
   local output_path=$2;
@@ -905,35 +944,21 @@ check_readme_includes() {
   done;
 }
 
-# Function to compile one example as a user would, against the built library,
-# and to run it in an empty folder.
+# Function to run one example in an empty folder, and to check how it ends.
 #
 # Arguments:
-#   $1 - The file with the example.
+#   $1 - Its name, for the messages.
 #   $2 - The example's number in the README, from 1.
-#   $3 - An empty folder for it.
+#   $3 - The folder. The program stands beside it, with .app at the end.
 #
 # Usage:
-#   run_readme_example "$build_path/block_00082.c" 1 "$build_path/example_1";
-run_readme_example() {
-  local source_file=$1;
+#   with_memory_limit run_example_program 'example 1' 1 "$build_path/example_1";
+run_example_program() {
+  local name=$1;
   local example_number=$2;
   local run_path=$3;
-  local library_flags=();
   local expected='success';
   local exit_code=0;
-  local line='';
-  local name='';
-  line=${source_file##*_};
-  line=${line%.c};
-  name="README.md: example $example_number, on line $((10#$line)),";
-  if [ -d "$PROJECT_PATH/src" ]; then
-    library_flags=(-L"$PROJECT_PATH/bin" -l"${NAME#lib}");
-  fi;
-  "$COMPILER" -std="$C_STANDARD" "${EXAMPLE_FLAGS[@]}" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" -o "$run_path.app" "$source_file" "${library_flags[@]}" "${LINK_FLAGS[@]}";
-  if [ $? -ne 0 ]; then
-    fail "$name does not compile.";
-  fi;
 
   # An example that waits for ever, or for an answer, must not hold the job.
   clean_folder "$run_path";
@@ -958,6 +983,36 @@ run_readme_example() {
   if [ "$expected" = 'an error' ] && [ "$exit_code" -eq 0 ]; then
     fail "$name ended without an error, but library.conf names it in FAILING_EXAMPLES.";
   fi;
+}
+
+# Function to compile one example as a user would, against the built library,
+# and to run it.
+#
+# Arguments:
+#   $1 - The file with the example.
+#   $2 - The example's number in the README, from 1.
+#   $3 - An empty folder for it.
+#
+# Usage:
+#   run_readme_example "$build_path/block_00082.c" 1 "$build_path/example_1";
+run_readme_example() {
+  local source_file=$1;
+  local example_number=$2;
+  local run_path=$3;
+  local library_flags=();
+  local line='';
+  local name='';
+  line=${source_file##*_};
+  line=${line%.c};
+  name="README.md: example $example_number, on line $((10#$line)),";
+  if [ -d "$PROJECT_PATH/src" ]; then
+    library_flags=(-L"$PROJECT_PATH/bin" -l"${NAME#lib}");
+  fi;
+  "$COMPILER" -std="$C_STANDARD" "${EXAMPLE_FLAGS[@]}" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" -o "$run_path.app" "$source_file" "${library_flags[@]}" "${LINK_FLAGS[@]}";
+  if [ $? -ne 0 ]; then
+    fail "$name does not compile.";
+  fi;
+  with_memory_limit run_example_program "$name" "$example_number" "$run_path";
 }
 
 # Function to compile and run the examples of README.md: its C blocks with a
@@ -1013,7 +1068,7 @@ run_unit_tests() {
     build_library "$PROJECT_PATH/bin" "$build_path/library";
   fi;
   build_languages "$build_path";
-  run_tests "$PROJECT_PATH/bin" "$build_path";
+  with_memory_limit run_tests "$PROJECT_PATH/bin" "$build_path";
   check_readme "$build_path/readme";
 }
 
@@ -1028,20 +1083,15 @@ run_sanitizers() {
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
-  # The options of the caller come last, so they win.
-  export ASAN_OPTIONS="$SANITIZER_OPTIONS${ASAN_OPTIONS:+:$ASAN_OPTIONS}";
-  run_tests "$build_path" "$build_path";
+  with_memory_limit run_tests "$build_path" "$build_path";
 }
 
 # Function to run the tests under Valgrind's Memcheck, which fails on any
 # error and on any lost block.
 #
 # The tests see UNDER_VALGRIND=1, so that one can leave out what Valgrind
-# can't judge: it computes a long double with a double's precision.
-#
-# They run with a limit on their memory. A test that never frees takes several
-# times more under Valgrind, enough for the system to stop other programs. The
-# sanitizers can't have this limit: they reserve far more than they use.
+# can't judge: it computes a long double with a double's precision. They take
+# several times more memory here than in the other jobs.
 #
 # Usage:
 #   run_valgrind;
@@ -1050,25 +1100,12 @@ run_valgrind() {
   if ! command -v valgrind > /dev/null; then
     fail "Valgrind is not installed.";
   fi;
-  if [[ ! "$MEMORY_LIMIT" =~ ^[1-9][0-9]{0,4}$ ]]; then
-    fail "MEMORY_LIMIT must be a whole number of GB, such as 12: \"$MEMORY_LIMIT\".";
-  fi;
   prepare_flags;
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
   export UNDER_VALGRIND=1;
-  (
-    # ulimit counts in KB. It can't raise a limit that is there already, and
-    # then the lower one stays.
-    ulimit -v $((MEMORY_LIMIT * 1024 * 1024)) 2> /dev/null;
-    run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
-  );
-  if [ $? -ne 0 ]; then
-    # Without memory, a test can fail in any way: name the limit each time.
-    echo "The tests had at most $MEMORY_LIMIT GB of memory. If they ran out of it, set MEMORY_LIMIT to more." >&2;
-    exit 1;
-  fi;
+  with_memory_limit run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
 }
 
 # Function to put the analyzer headers of the pinned libraries in the place of
@@ -1189,7 +1226,7 @@ run_coverage() {
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
-  run_tests "$build_path" "$build_path";
+  with_memory_limit run_tests "$build_path" "$build_path";
 
   # gcov only knows what was compiled. Compiled alone, a header that no source
   # includes counts as well.

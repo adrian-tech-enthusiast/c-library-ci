@@ -963,16 +963,58 @@ case_the_valgrind_switch() {
   expect_failures 'valgrind' 'FAIL: not under Valgrind';
 }
 
+# A block that is only asked for counts, but the sanitizers count what is used.
 case_the_memory_limit() {
   # The compiler would remove a block that nothing uses, so print where it is.
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(2000000000);\n  printf("%p\\n", (void *)block);\n  failures += check("2 GB of memory", block != NULL);\n  free(block);';
   expect_failures '';
 
-  # Only the Valgrind job has the limit.
   export MEMORY_LIMIT=1;
-  expect_failures 'valgrind' 'The tests had at most 1 GB of memory.';
+  expect_failures 'unit-tests valgrind coverage' 'It had at most 1 GB of memory.';
   export MEMORY_LIMIT=1.5;
-  expect fails valgrind 'MEMORY_LIMIT must be';
+  expect_failures "$CHECKS" 'MEMORY_LIMIT must be';
+}
+
+# A test that never stops asking for memory, first in the program of the tests, then
+# in one whose output is compared.
+case_a_test_that_takes_all_the_memory() {
+  local file='';
+  local job='';
+  export MEMORY_LIMIT=1;
+  for file in tests/main.c tests/greeting_main.c; do
+    cp "$file" "$CASE_PATH/right.c";
+    replace "$file" 'int main(void) {' $'int main(void) {\n  for (unsigned i = 0;; i++) {\n    char *block = malloc(50000000);\n    memset(block, 1, 50000000);\n    printf("%d\\n", block[i]);\n  }';
+    replace "$file" '#include <stdio.h>' $'#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>';
+    for job in unit-tests sanitizers valgrind coverage; do
+      expect fails "$job" 'It had at most 1 GB of memory. If it ran out of it, set MEMORY_LIMIT to more.';
+      expect_lines "$job" 'MEMORY_LIMIT' 1;
+    done;
+    expect fails sanitizers 'hard rss limit exhausted (1024Mb';
+    cp "$CASE_PATH/right.c" "$file";
+  done;
+}
+
+case_an_example_that_takes_all_the_memory() {
+  export MEMORY_LIMIT=1;
+  printf '%s\n' '```c' '#include <stdio.h>' '#include <stdlib.h>' '#include <string.h>' 'int main(void) {' '  for (unsigned i = 0;; i++) {' \
+    '    char *block = malloc(50000000);' '    memset(block, 1, 50000000);' '    printf("%d\n", block[i]);' '  }' '}' '```' >> README.md;
+  expect_failures 'unit-tests' 'It had at most 1 GB of memory.';
+  expect fails unit-tests 'crashed: exit code';
+}
+
+# The limit of the caller for the sanitizers, 500 MB, stays, and so does a lower one
+# for the other jobs. The sanitizers look every 0.1 seconds, so the block is filled
+# more than once.
+case_a_lower_memory_limit_of_the_caller() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(800000000);\n  for (int i = 0; i < 20 && block != NULL; i++) {\n    memset(block, i, 800000000);\n    printf("%d\\n", block[i]);\n  }\n  failures += check("800 MB of memory", block != NULL);\n  free(block);';
+  expect_failures '';
+  export ASAN_OPTIONS='hard_rss_limit_mb=500';
+  expect_failures 'sanitizers' 'hard rss limit exhausted (500Mb';
+  unset ASAN_OPTIONS;
+  (
+    ulimit -v 700000;
+    expect fails coverage 'FAIL: 800 MB of memory';
+  );
 }
 
 # The compiler writes down where it would look for a language: the machine's own
