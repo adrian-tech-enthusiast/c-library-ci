@@ -190,6 +190,28 @@ expect_picture() {
   fi;
 }
 
+# Function to compare what statements.sh reports on some files with what it
+# should report.
+#
+# Arguments:
+#   $1 - The file with the expected report.
+#   $2... - The files to check, from the library's folder.
+#
+# Usage:
+#   expect_statements "$CASE_PATH/expected.txt" src/one.c src/two.c;
+expect_statements() {
+  local expected_file=$1;
+  local differences='';
+  shift 1;
+  if "$REPOSITORY_PATH/scripts/statements.sh" "$@" > "$CASE_PATH/statements.log" 2>&1; then
+    report "statements.sh passes; expected: fails.";
+  fi;
+  differences=$(diff "$expected_file" "$CASE_PATH/statements.log");
+  if [ -n "$differences" ]; then
+    report "statements.sh reports something else: $differences";
+  fi;
+}
+
 # Function to take the example code out of the README, and leave its badges.
 #
 # Usage:
@@ -470,34 +492,70 @@ case_code_written_another_way() {
   expect_lines unit-tests 'wrong_style' 38;
 }
 
-# Each statement is listed with its line. The file's last function is right.
+# The whole report is compared, so a line too many counts as well. The file's last
+# function is right.
 case_statements_written_another_way() {
-  expect_failures '';
+  local differences='';
   cp "$REPOSITORY_PATH/tests/data/wrong-statements.c" src/wrong_statements.c;
-  expect fails unit-tests 'src/wrong_statements.c:1: leave this macro out: the code is plain C11.';
-  expect fails unit-tests 'src/wrong_statements.c:7: write a static function, not a macro with parameters.';
-  expect fails unit-tests 'src/wrong_statements.c:23: call example_count() on a line of its own, not inside example_sum().';
-  expect fails unit-tests 'src/wrong_statements.c:24: write the whole statement on one line.';
-  expect fails unit-tests 'src/wrong_statements.c:26: put the ++ on a line of its own.';
-  expect fails unit-tests 'src/wrong_statements.c:27: put the -- on a line of its own.';
-  expect fails unit-tests 'src/wrong_statements.c:28: read the array with [i]; don'\''t walk a pointer.';
-  expect fails unit-tests 'src/wrong_statements.c:29: set the variable on the line before the condition.';
-  expect fails unit-tests 'src/wrong_statements.c:32: compare with == NULL or == 0, not with a !.';
-  expect fails unit-tests 'src/wrong_statements.c:33: leave goto out: use a function and return.';
-  expect fails unit-tests 'src/wrong_statements.c:35: keep the old pointer until realloc() has worked: give the result another name.';
-  expect fails unit-tests 'src/wrong_statements.c:36: C11 has no strdup(): use strlen(), malloc() and memcpy().';
-  expect fails unit-tests 'src/wrong_statements.c:37: use malloc() and set each value in a loop, not calloc().';
-  expect fails unit-tests 'src/wrong_statements.c:38: write one statement on each line.';
-  expect fails unit-tests 'src/wrong_statements.c:39: put the body between { and }, on lines of its own.';
-  expect fails unit-tests 'src/wrong_statements.c:40: put the body between { and }, on lines of its own.';
-  expect fails unit-tests 'src/wrong_statements.c:40: write the whole statement on one line.';
-  expect fails unit-tests 'src/wrong_statements.c:42: one ?: stands inside another; give the inner choice a name, or use an if.';
-  expect fails unit-tests 'src/wrong_statements.c:43: the statement joins 4 tests; move them into a function with a name, at most 3.';
-  expect fails unit-tests 'src/wrong_statements.c:44: start the message with "Error: ".';
-  expect fails unit-tests 'src/wrong_statements.c:46: write the list on one line, or each value on a line of its own.';
-  expect fails unit-tests 'src/wrong_statements.c:51: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.';
-  expect fails unit-tests 'src/wrong_statements.c:63: example_do_too_much() has 51 lines of code; split it, at most 50.';
-  expect_lines unit-tests 'wrong_statements' 23;
+  expect fails unit-tests 'the statements above do too much';
+  differences=$(grep '^src/' "$CASE_PATH/unit-tests.log" | diff "$REPOSITORY_PATH/tests/data/wrong-statements.txt" -);
+  if [ -n "$differences" ]; then
+    report "the report on wrong-statements.c is another one: $differences";
+  fi;
+}
+
+# The same for the forms that the first file doesn't have: each function and macro
+# that the rules leave out, bodies without braces, a text that goes on over the
+# end of its line, and what is allowed although it looks alike.
+case_more_statements_written_another_way() {
+  cp "$REPOSITORY_PATH/tests/data/more-wrong-statements.c" src/more_wrong_statements.c;
+  expect_statements "$REPOSITORY_PATH/tests/data/more-wrong-statements.txt" src/more_wrong_statements.c;
+}
+
+# Files that end their lines with CR LF or a CR alone, that never end a comment or
+# a text, and that hold nothing. The report has the order of the files.
+case_the_lines_of_odd_files() {
+  printf 'int first;\rint second; int third;\r\nint fourth; int fifth;\r\n' > src/returns.c;
+  printf 'int first;\n/* never ends;\nint second; int third;' > src/open_comment.c;
+  printf 'char *first = "never ends;\nint second; int third;\n' > src/open_text.c;
+  printf '' > src/empty.c;
+  printf 'int first(void) {\n  if (second) {\n' > src/open_brackets.c;
+  printf '%s\n' 'src/returns.c:2: write one statement on each line.' 'src/returns.c:3: write one statement on each line.' \
+    'src/open_text.c:2: write one statement on each line.' 'src/open_comment.c:3: write one statement on each line.' \
+    'src/open_brackets.c:1: a bracket has no partner; each branch of an #if must have both.' > "$CASE_PATH/expected.txt";
+  expect_statements "$CASE_PATH/expected.txt" src/returns.c src/open_text.c src/empty.c src/open_comment.c src/open_brackets.c;
+}
+
+# Every kind of token, each with its line, as the rules get them.
+case_the_tokens_of_a_file() {
+  local index=0;
+  local differences='';
+  (
+    export LC_ALL=C;
+    source "$REPOSITORY_PATH/scripts/tokens.sh";
+    read_tokens "$REPOSITORY_PATH/tests/data/tokens.c";
+    for index in "${!TOKEN_KINDS[@]}"; do
+      echo "${TOKEN_LINES[index]} ${TOKEN_KINDS[index]} ${TOKEN_TEXTS[index]}";
+    done;
+  ) > "$CASE_PATH/tokens.log" 2>&1;
+  differences=$(diff "$REPOSITORY_PATH/tests/data/tokens.txt" "$CASE_PATH/tokens.log");
+  if [ -n "$differences" ]; then
+    report "tokens.sh splits tokens.c another way: $differences";
+  fi;
+}
+
+# On one core and on all: the missing file is noticed while others wait, or at the
+# end.
+case_a_file_that_cannot_be_read() {
+  if OMP_NUM_THREADS=1 "$REPOSITORY_PATH/scripts/statements.sh" src/missing.c src/example.c > "$CASE_PATH/statements.log" 2>&1; then
+    report "statements.sh passes on one core without one of its files.";
+  fi;
+  if "$REPOSITORY_PATH/scripts/statements.sh" src/example.c src/missing.c > "$CASE_PATH/statements.log" 2>&1; then
+    report "statements.sh passes without one of its files.";
+  fi;
+  if ! grep -qF 'Error: cannot read src/missing.c.' "$CASE_PATH/statements.log"; then
+    report "statements.sh doesn't name the file that it cannot read.";
+  fi;
 }
 
 # Each branch of the #if starts a block, and one } ends both.

@@ -560,7 +560,7 @@ build_library() {
 
 # Function to check that the library's C code is written one way: its names
 # (see names.awk), its layout and comments (see style.awk), and its statements
-# (see statements.py). It reads every C file but those a build makes, and the
+# (see statements.sh). It reads every C file but those a build makes, and the
 # names in the README's C code.
 #
 # Usage:
@@ -584,7 +584,7 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
-  python3 -I "$SCRIPTS_PATH/statements.py" "${code_files[@]}" >&2;
+  "$SCRIPTS_PATH/statements.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
