@@ -800,6 +800,48 @@ run_valgrind() {
   fi;
 }
 
+# Function to put the analyzer headers of the pinned libraries in the place of
+# their own headers.
+#
+# gcc's analyzer knows C's functions by their names, and sees nothing behind
+# other ones. A library can bring word_analyzer.h, which shows it what the
+# functions of word.h do. This job then has a word.h of its own, which includes
+# that header, in a folder that is searched first. So a source gets it where it
+# includes <word.h>, after its own #define lines, which -include would precede.
+#
+# Arguments:
+#   $1 - The folder for the job's own headers.
+#
+# Usage:
+#   add_analyzer_headers "$build_path/include";
+add_analyzer_headers() {
+  local headers_path=$1;
+  local analyzer_headers=();
+  local analyzer_header='';
+  local analyzer_name='';
+  local header_name='';
+  if [ -z "$PINS_PATH" ]; then
+    return 0;
+  fi;
+  list_files analyzer_headers '*_analyzer.h' "$PINS_PATH/include";
+  if [ "${#analyzer_headers[@]}" -eq 0 ]; then
+    return 0;
+  fi;
+
+  mkdir -p "$headers_path" || exit 1;
+  for analyzer_header in "${analyzer_headers[@]}"; do
+    analyzer_name=${analyzer_header##*/};
+    header_name="${analyzer_name%_analyzer.h}.h";
+    # With a wrong name, no source would ever get it.
+    if [ ! -f "$PINS_PATH/include/$header_name" ]; then
+      fail "a pinned library brings $analyzer_name, but no $header_name that it could stand for.";
+    fi;
+    printf '#include "%s"\n' "$analyzer_header" > "$headers_path/$header_name" || exit 1;
+    echo "==> $analyzer_name takes the place of $header_name";
+  done;
+  COMPILE_FLAGS=(-I"$headers_path" "${COMPILE_FLAGS[@]}");
+}
+
 # Function to compile the library and its tests with gcc's static analyzer.
 #
 # Usage:
@@ -810,6 +852,7 @@ run_analyzer() {
   # The last level on the command line counts.
   COMPILE_FLAGS+=(-fanalyzer "$ANALYZER_LEVEL");
   clean_folder "$build_path";
+  add_analyzer_headers "$build_path/include";
   build_tests "$build_path" "$build_path";
 }
 
