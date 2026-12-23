@@ -1,6 +1,6 @@
 # c-library-ci
 
-The build, the checks and the release that the C libraries share. A library keeps five
+The build, the checks and the release that the C libraries share. A library keeps a few
 small files; everything they do is here, at a version the library chooses.
 
 ## What every library gets
@@ -34,6 +34,7 @@ where `main.c` returns 0 when every test passes. [example/](example/) is a compl
 
 3. Write the library's settings in `library.conf`, and the libraries it needs in `deps.txt`.
 4. Run `.github/build.sh`.
+5. Run `.github/build.sh coverage write`, and show the [badges](#the-badges) in `README.md`.
 
 A rule that protects `main` can wait for the check `Run Unit Testing`, which passes only
 when all five jobs do.
@@ -156,11 +157,30 @@ function need two lines in the list. A line that starts with `#` is a comment.
 
 The job fails for a place that isn't in the list, for a line of the list whose place runs now or
 is gone, and for one without a reason. So the list only gets shorter. Without the file, every place
-that didn't run is an error.
+that didn't run is an error. A header that no test includes counts as not run. Code that an `#if`
+leaves out is not compiled, so the check can't see it.
 
 A library that starts to use the check writes its list with `.github/build.sh coverage write`. Each
 place gets the reason `no test yet`, and the library is done when no line has that reason any more.
 Written again, the list keeps its comments and the reasons that are there.
+
+### The badges
+
+A library shows two badges in a table below the title of its README, the C standard of `library.conf`
+and the coverage:
+
+```
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/<owner>/<repository>/actions/workflows/unit-tests.yml) |
+```
+
+The coverage is one number, the lower one of lines and branches, whole and rounded down: 99.9% is
+shown as 99%, and 100% means all. A place in `.github/coverage.txt` still counts as not run, so its
+reason never raises the number. The badge is green for 100%, yellow from 90% and orange below.
+
+`.github/build.sh coverage write` draws both pictures. The job fails when one of them isn't the badge
+for what it has just measured, or when the README doesn't show it.
 
 ### The README's examples
 
@@ -177,7 +197,7 @@ In both, the installed headers are included with angle brackets: `#include <json
 ```bash
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
 .github/build.sh sanitizers      # or valgrind, analyzer or coverage
-.github/build.sh coverage write  # writes the list of the places that no test runs
+.github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
 .github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
 ```

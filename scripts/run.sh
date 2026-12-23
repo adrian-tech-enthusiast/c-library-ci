@@ -19,8 +19,8 @@
 #   valgrind        run the tests under Valgrind's Memcheck
 #   analyzer        compile the library and its tests with gcc's analyzer
 #   coverage        measure which lines and branches the tests run, and compare
-#                   the others with .github/coverage.txt; "coverage write"
-#                   writes that file
+#                   the others with .github/coverage.txt, and the result with
+#                   the badges; "coverage write" writes the list and the badges
 #   install         copy the built library and its headers into $PREFIX
 #   attach <tag>    attach the built release files to a GitHub release
 #

@@ -27,10 +27,11 @@ FAMILY_WARNING_FLAGS=(
   -Wnested-externs
 );
 SANITIZER_FLAGS=(-fsanitize=address,undefined -fno-sanitize-recover=all);
-# Without optimization each line keeps its own count. Every function is kept, so
-# one that no test calls is counted too. The other checks look at the warnings:
-# without optimization gcc gives false ones.
-COVERAGE_FLAGS=(-O0 --coverage -fkeep-inline-functions -fkeep-static-functions -fprofile-update=atomic -w);
+# Without optimization each line keeps its own count. A function that no test
+# calls must count too, and gcc leaves out an inline one unless it is told to
+# keep it. The other checks look at the warnings: without optimization gcc gives
+# false ones.
+COVERAGE_FLAGS=(-O0 --coverage -fkeep-inline-functions -fprofile-update=atomic -w);
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
 MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgrind, in GB.
@@ -833,11 +834,11 @@ get_gcov_command() {
 }
 
 # Function to measure which lines and branches of src/ and include/ the tests
-# run, and to compare the ones that don't run with .github/coverage.txt (see
-# coverage.py).
+# run, and to compare the ones that don't run with .github/coverage.txt, and
+# the result with the library's badges (see coverage.py).
 #
 # Arguments:
-#   $1 - "write" to write .github/coverage.txt instead; empty to compare.
+#   $1 - "write" to write the list and the badges instead; empty to compare.
 #
 # Usage:
 #   run_coverage write;
@@ -845,7 +846,9 @@ run_coverage() {
   local action=$1;
   local build_path="$PROJECT_PATH/build/coverage";
   local gcov_command='';
+  local headers=();
   local record_files=();
+  local gcov_status=0;
   if [ -n "$action" ] && [ "$action" != 'write' ]; then
     fail "coverage has one argument, write, and not \"$action\".";
   fi;
@@ -860,17 +863,28 @@ run_coverage() {
   build_tests "$build_path" "$build_path";
   run_tests "$build_path" "$build_path";
 
+  # gcov only knows what was compiled. Compiled alone, a header that no source
+  # includes counts as well.
+  list_files headers '*.h' "$PROJECT_PATH/include" "$PROJECT_PATH/src";
+  if [ "${#headers[@]}" -gt 0 ]; then
+    check_headers "$build_path/headers";
+  fi;
+
   # Read the counts of each source of each test program.
   list_files record_files '*.gcno' "$build_path";
   cd "$build_path" || exit 1;
-  "$gcov_command" --json-format --stdout --branch-probabilities --branch-counts "${record_files[@]}" > counts.json;
-  if [ $? -ne 0 ]; then
+  LC_ALL=C "$gcov_command" --json-format --stdout --branch-probabilities --branch-counts "${record_files[@]}" > counts.json 2> gcov-errors.txt;
+  gcov_status=$?;
+  # A header that was compiled alone never ran, and may have no functions. gcov
+  # says so for each one.
+  grep -v '/headers/header_[0-9]*\.\(gcda:cannot open data file\|gcno:no functions found\)' gcov-errors.txt >&2;
+  if [ "$gcov_status" -ne 0 ]; then
     fail "$gcov_command cannot read what the tests ran.";
   fi;
   cd "$PROJECT_PATH" || exit 1;
-  python3 -I "$SCRIPTS_PATH/coverage.py" "$PROJECT_PATH" "$NAME" "$build_path/counts.json" "$action";
+  python3 -I "$SCRIPTS_PATH/coverage.py" "$PROJECT_PATH" "$NAME" "$C_STANDARD" "$build_path/counts.json" "$action";
   if [ $? -ne 0 ]; then
-    fail "the tests leave out the places above, or .github/coverage.txt is out of date. README.md of c-library-ci says what to do.";
+    fail "the tests leave out the places above, or the list or a badge is out of date. README.md of c-library-ci says what to do.";
   fi;
 }
 

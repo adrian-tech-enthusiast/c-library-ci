@@ -154,7 +154,7 @@ expect_lines() {
 #
 # Arguments:
 #   $1 - The file, from the library's folder.
-#   $2... - The lines; the ones of the file that start with # don't count.
+#   $2... - The lines; the comments of the file don't count.
 #
 # Usage:
 #   expect_content .github/coverage.txt 'src/example.c | example_add | return 1; | no test yet';
@@ -164,10 +164,36 @@ expect_content() {
   local content='';
   shift 1;
   expected=$(printf '%s\n' "$@");
-  content=$(grep -v '^#' "$file");
+  content=$(grep -v '^ *#' "$file");
   if [ "$content" != "$expected" ]; then
     report "$file holds: $content";
   fi;
+}
+
+# Function to check what a badge says, and its colour.
+#
+# Arguments:
+#   $1 - The picture, from the library's folder.
+#   $2 - Its title.
+#   $3 - The colour behind the value.
+#
+# Usage:
+#   expect_picture .github/coverage.svg 'coverage: 100%' '#4c1';
+expect_picture() {
+  local file=$1;
+  local title=$2;
+  local color=$3;
+  if ! grep -qF "<title>$title</title>" "$file" || ! grep -qF "fill=\"$color\"" "$file"; then
+    report "$file is not \"$title\" on $color.";
+  fi;
+}
+
+# Function to take the example code out of the README, and leave its badges.
+#
+# Usage:
+#   remove_readme_code;
+remove_readme_code() {
+  sed -i '/^## Example/,$d' README.md;
 }
 
 # Function to check that a file is there, or that it is not.
@@ -297,7 +323,8 @@ case_a_language_extension() {
 
 case_a_header_that_needs_another_first() {
   replace include/example.h '#include <stddef.h>' '';
-  expect_failures 'unit-tests' 'a header does not compile on its own';
+  # The coverage check compiles each header alone too.
+  expect_failures 'unit-tests coverage' 'a header does not compile on its own';
 }
 
 case_a_system_header_in_quotes() {
@@ -316,8 +343,8 @@ case_a_readme_example() {
   expect_failures '';
   expect passes unit-tests 'README.md: 1 example(s) compiled and run, 1 fragment(s) left out.';
   replace README.md '#include <stdlib.h>' '';
-  expect_failures 'unit-tests' 'README.md:19:3: error';
-  expect fails unit-tests 'README.md: example 1, on line 9, does not compile.';
+  expect_failures 'unit-tests' 'README.md:23:3: error';
+  expect fails unit-tests 'README.md: example 1, on line 13, does not compile.';
 }
 
 case_a_readme_example_of_an_old_function() {
@@ -334,13 +361,13 @@ case_a_readme_example_with_a_warning() {
 
 case_a_readme_example_that_crashes() {
   replace README.md '  free(text);' '  abort();';
-  expect fails unit-tests 'example 1, on line 9, crashed: exit code 134';
+  expect fails unit-tests 'example 1, on line 13, crashed: exit code 134';
 }
 
 case_a_readme_example_that_never_ends() {
   export EXAMPLE_SECONDS=1;
   replace README.md '  free(text);' $'  free(text);\n  for (volatile int i = 0; i < 1;) {\n  }';
-  expect fails unit-tests 'example 1, on line 9, still ran after 1 seconds';
+  expect fails unit-tests 'example 1, on line 13, still ran after 1 seconds';
 }
 
 case_a_readme_example_that_ends_with_an_error() {
@@ -596,7 +623,8 @@ case_the_cpu_of_each_job() {
 }
 
 case_a_header_only_library() {
-  rm -r src tests README.md .github/library.conf;
+  rm -r src tests .github/library.conf;
+  remove_readme_code;
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' > include/example.h;
@@ -668,6 +696,7 @@ case_a_condition_with_one_way() {
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
+  expect passes 'coverage write';
   expect_failures '';
   expect passes coverage "  src/example.c:16: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
@@ -683,6 +712,7 @@ case_a_known_place_with_a_bar() {
   local place='if ((first | second) == 12345) {';
   replace src/example.c '  *sum = first + second;' "  $place"$'\n    return 1;\n  }\n  *sum = first + second;';
   printf '%s\n' "src/example.c | example_add | $place | no test yet" 'src/example.c | example_add | return 1; | it needs | a rare sum' > .github/coverage.txt;
+  expect passes 'coverage write';
   expect_failures '';
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
@@ -691,7 +721,7 @@ case_a_known_place_with_a_bar() {
 }
 
 case_a_list_that_is_out_of_date() {
-  printf '%s\n' '# A comment.' '' 'src/example.c | example_add | *sum = first + second; | no test yet' > .github/coverage.txt;
+  printf '%s\n' '  # A comment.' '' 'src/example.c | example_add | *sum = first + second; | no test yet' > .github/coverage.txt;
   expect_failures 'coverage' '.github/coverage.txt:3: the tests run this place now. Remove the line: src/example.c | example_add | *sum = first + second; | no test yet';
   expect_lines coverage 'the code has no such line' 0;
   # The text, the function and the file are gone, and one line has no parts. The
@@ -723,11 +753,12 @@ case_the_list_written_by_the_check() {
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
   sed -i 's/2 \* number; | no test yet/2 * number; | nobody calls it/; 1i # Our own words.' .github/coverage.txt;
+  sed -i '2i \  # More of them.' .github/coverage.txt;
   replace tests/main.c '  int failures = test_example_repeat();' "$calls";
   expect passes 'coverage write' 'Removed from .github/coverage.txt: src/example.c | example_one | if (number > 1) { | no test yet';
   expect_content .github/coverage.txt 'include/example.h | example_double | static inline int example_double(int number) { | no test yet' 'include/example.h | example_double | return 2 * number; | nobody calls it';
   expect_failures '';
-  if ! grep -qxF '# Our own words.' .github/coverage.txt; then
+  if ! grep -qxF '# Our own words.' .github/coverage.txt || ! grep -qxF '  # More of them.' .github/coverage.txt; then
     report "the list lost a comment.";
   fi;
 
@@ -750,12 +781,79 @@ case_a_header_in_two_sources() {
 
 # Its tests run, and there is nothing to count.
 case_a_library_without_code() {
-  rm src/* include/example.h README.md tests/greeting_main.c tests/malloc_wrapper.*;
+  rm src/* include/example.h tests/greeting_main.c tests/malloc_wrapper.*;
+  remove_readme_code;
   echo 'NAME="libexample"' > .github/library.conf;
   printf '%s\n' 'int main(void) {' '  return 0;' '}' > tests/main.c;
   expect passes coverage 'libexample: no lines, no branches';
-  expect passes 'coverage write';
+  expect passes 'coverage write' '.github/coverage.svg shows 100% now.';
   expect_file absent .github/coverage.txt;
+}
+
+# gcov only knows what was compiled, and no test compiles this header.
+case_a_header_that_nothing_includes() {
+  printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' > include/extra.h;
+  expect_failures 'coverage' '  include/extra.h:13: never run: return 2 * number;';
+  expect fails coverage 'include/extra.h: lines 0.0% of 2, no branches';
+  # What gcov says about such a header is no news.
+  expect_lines coverage 'header_' 0;
+}
+
+# A line ends at a line end only, as for the compiler.
+case_a_form_feed_in_a_comment() {
+  add_code src/example.c uncalled-function.c;
+  add_code include/example.h uncalled-function.h;
+  replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
+  replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
+  expect fails coverage '  src/example.c:53: never run: return number;';
+  expect_lines coverage 'never run: return number;' 2;
+}
+
+case_a_badge_that_is_out_of_date() {
+  local message="this isn't the badge for";
+  sed -i 's/100%</99%</g' .github/coverage.svg;
+  expect_failures 'coverage' ".github/coverage.svg: $message 100%. Draw it with .github/build.sh coverage write";
+  expect_lines coverage "$message" 1;
+  rm .github/coverage.svg .github/language.svg;
+  expect fails coverage ".github/coverage.svg: $message 100%.";
+  expect fails coverage ".github/language.svg: $message C11.";
+  expect passes 'coverage write' '.github/coverage.svg shows 100% now.';
+  expect_picture .github/coverage.svg 'coverage: 100%' '#4c1';
+  expect_picture .github/language.svg 'C11' '#007ec6';
+  expect passes coverage;
+
+  # The language is the standard of library.conf.
+  echo 'C_STANDARD="gnu17"' >> .github/library.conf;
+  expect fails coverage ".github/language.svg: $message GNU17.";
+  expect passes 'coverage write' 'README.md: show the badge in the table below the title: ![GNU17](.github/language.svg)';
+  expect_picture .github/language.svg 'GNU17' '#007ec6';
+  replace README.md '![C11]' '![GNU17]';
+  expect_failures '';
+}
+
+case_a_readme_without_the_badges() {
+  replace README.md '![coverage](.github/coverage.svg)' 'coverage';
+  expect_failures 'coverage' 'README.md: show the badge in the table below the title: ![coverage](.github/coverage.svg)';
+  expect_lines coverage 'show the badge' 1;
+  rm README.md;
+  expect fails coverage '![C11](.github/language.svg)';
+  expect_lines coverage 'show the badge' 2;
+}
+
+# The badge has the lower one of two percentages, and a reason in the list never raises it.
+case_the_number_of_the_badge() {
+  replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
+  echo 'src/example.c | example_repeat | if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) { | the text is never empty' > .github/coverage.txt;
+  expect_failures 'coverage' ".github/coverage.svg: this isn't the badge for 93%.";
+  expect_lines coverage "doesn't name" 0;
+  expect passes 'coverage write' '.github/coverage.svg shows 93% now.';
+  expect_picture .github/coverage.svg 'coverage: 93%' '#dfb317';
+  expect_failures '';
+  # Here the lines have the lower one.
+  add_code include/example.h uncalled-function.h;
+  add_code src/example.c uncalled-function.c;
+  expect passes 'coverage write' '.github/coverage.svg shows 80% now.';
+  expect_picture .github/coverage.svg 'coverage: 80%' '#fe7d37';
 }
 
 case_the_gcov_of_the_compiler() {
@@ -769,8 +867,9 @@ case_the_gcov_of_the_compiler() {
   expect passes coverage;
   expect_file present ../gcov.txt;
   # A gcov that can't read the counts must not count as one that found nothing.
-  printf '%s\n' '#!/bin/bash' 'exit 1' > "$CASE_PATH/programs/gcov-0";
+  printf '%s\n' '#!/bin/bash' 'echo "a torn record" >&2;' 'exit 1' > "$CASE_PATH/programs/gcov-0";
   expect fails coverage 'gcov-0 cannot read what the tests ran';
+  expect_lines coverage 'a torn record' 1;
   # A compiler with another name has the usual gcov.
   mv "$CASE_PATH/programs/gcc-0" "$CASE_PATH/programs/compiler";
   export CC="$CASE_PATH/programs/compiler";
