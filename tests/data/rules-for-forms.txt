@@ -1,0 +1,18 @@
+src/rules_for_forms.c:2: leave #undef out: a macro has one meaning in the whole file.
+src/rules_for_forms.c:3: leave #undef out: a macro has one meaning in the whole file.
+src/rules_for_forms.c:8: use a pointer to a block of its own: sizeof() leaves out a field without a length.
+src/rules_for_forms.c:12: use a whole field: C leaves open where the bits of this one lie.
+src/rules_for_forms.c:13: use a whole field: C leaves open where the bits of this one lie.
+src/rules_for_forms.c:14: use a whole field: C leaves open where the bits of this one lie.
+src/rules_for_forms.c:22: leave the * out of the typedef, and write it where the type is used.
+src/rules_for_forms.c:23: leave the * out of the typedef, and write it where the type is used.
+src/rules_for_forms.c:28: leave the ... out: gcc does not check what a caller gives there.
+src/rules_for_forms.c:30: use two levels of pointers at most: a struct gives the inner one a name.
+src/rules_for_forms.c:31: use two levels of pointers at most: a struct gives the inner one a name.
+src/rules_for_forms.c:38: leave the condition out: 0 never changes.
+src/rules_for_forms.c:40: leave the condition out: true never changes.
+src/rules_for_forms.c:45: leave the condition out: false never changes.
+src/rules_for_forms.c:48: leave the condition out: 0 never changes.
+src/rules_for_forms.c:51: write for (;;) for a loop that ends inside.
+src/rules_for_forms.c:54: write for (;;) for a loop that ends inside.
+src/rules_for_forms.c:57: leave the condition out: 1 never changes.

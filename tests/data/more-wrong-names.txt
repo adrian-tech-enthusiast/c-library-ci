@@ -28,6 +28,7 @@ include/more_wrong_names.h:51: PRI_mixedName has capitals and small letters: wri
 include/more_wrong_names.h:51: PRI32x has capitals and small letters: write it in snake_case.
 include/more_wrong_names.h:51: notPRId32 has capitals and small letters: write it in snake_case.
 include/more_wrong_names.h:52: _lower starts with an underscore, which C keeps for itself: use static, or a prefix of the library.
+include/more_wrong_names.h:53: __compilerName starts with two underscores, which C keeps for the compiler: use static, or a prefix of the library.
 include/more_wrong_names.h:60: star_sum is a public function: start it with a prefix of the library, more most.
 include/more_wrong_names.h:61: tag_sum is a public function: start it with a prefix of the library, more most.
 include/more_wrong_names.h:62: moresum is a public function: start it with a prefix of the library, more most.

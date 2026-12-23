@@ -1,3 +1,6 @@
+/**
+ * The macro that the check refuses.
+ */
 #define _GNU_SOURCE
 #include "../include/example.h"
 

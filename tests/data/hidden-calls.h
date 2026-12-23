@@ -3,12 +3,10 @@
 
 #include <stdlib.h>
 
-#define GIVE_BACK free
-
 /**
- * A table that no source uses.
+ * What the check has to see through.
  */
-static void (*const planted_table[])(void *block) = {free};
+#define GIVE_BACK free
 
 /**
  * Free a block. Nobody calls it.
@@ -17,7 +15,9 @@ static void (*const planted_table[])(void *block) = {free};
  *   The block.
  */
 static inline void give_back(void *block) {
+  static void (*const planted_table[])(void *block) = {free};
   GIVE_BACK(block);
+  planted_table[0](NULL);
 }
 
 #endif // PLANTED_H

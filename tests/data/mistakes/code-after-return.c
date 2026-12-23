@@ -24,6 +24,5 @@ int example_code_after_return(int value);
 int example_code_after_return(int value) {
   // Leave.
   return value;
-  value = 3;
   return value + 1;
 }

@@ -26,7 +26,7 @@ MAX_TESTS=3;         # The tests one condition can join without a name.
 # The words a "(" can follow without being a call.
 declare -A NOT_CALLS=(
   [if]=1 [for]=1 [while]=1 [switch]=1 [return]=1 [else]=1 [do]=1 [case]=1
-  [sizeof]=1 [defined]=1 [_Alignof]=1 [_Generic]=1 [_Static_assert]=1
+  [sizeof]=1 [defined]=1 [_Alignof]=1 [_Alignas]=1 [_Atomic]=1 [_Generic]=1 [_Static_assert]=1
   [__attribute__]=1 [typeof]=1 [void]=1 [char]=1 [short]=1 [int]=1 [long]=1
   [float]=1 [double]=1 [signed]=1 [unsigned]=1 [_Bool]=1 [const]=1
   [volatile]=1 [restrict]=1 [static]=1 [extern]=1 [inline]=1 [struct]=1
@@ -36,7 +36,16 @@ declare -A NOT_CALLS=(
 NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
 MACRO_WITH_PARAMETERS_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Za-z0-9_]+\(';
+INCLUDE_PATTERN='^[[:space:]]*#[[:space:]]*include';
 LIBRARY_PATH_PATTERN='(^|/)(src|include)/';
+
+# The words beside a type that aren't one.
+declare -A IS_QUALIFIER=([const]=1 [volatile]=1 [restrict]=1 [register]=1 [static]=1);
+# The words of a type. A type can have more than one, so none of them is a name.
+declare -A IS_TYPE_WORD=(
+  [void]=1 [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [signed]=1
+  [unsigned]=1 [_Bool]=1 [bool]=1
+);
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
@@ -584,6 +593,332 @@ find_crowded_statements() {
   done;
 }
 
+# Function to read the name of a parameter into PARAMETER_NAME. It is empty when
+# there is none, as in "int" and in "int (*)(int)".
+#
+# Arguments:
+#   $1 - The index of the parameter's first token.
+#   $2 - The index after the last one.
+#
+# Usage:
+#   read_parameter 12 15;
+read_parameter() {
+  local start=$1;
+  local end=$2;
+  local index=0;
+  local text='';
+  local has_type=0;
+  PARAMETER_NAME='';
+  for ((index = start; index < end; index++)); do
+    text=${CODE_TEXTS[index]};
+    case "$text" in
+      ')' | '[' | '.'*) return ;;
+      '*') ;;
+      '(')
+        # The name of a pointer to a function stands inside: int (*name)(int).
+        if [ "${CODE_TEXTS[index + 1]}" != '*' ]; then
+          index=${PARTNERS[index]};
+        fi;
+        ;;
+      'struct' | 'union' | 'enum')
+        index=$((index + 1));
+        has_type=1;
+        ;;
+      *)
+        if [[ "$has_type" -eq 1 && -z "${IS_TYPE_WORD[$text]:-}" && -z "${IS_QUALIFIER[$text]:-}" ]]; then
+          PARAMETER_NAME=$text;
+          return;
+        fi;
+        if [ -z "${IS_QUALIFIER[$text]:-}" ]; then
+          has_type=1;
+        fi;
+        ;;
+    esac;
+  done;
+}
+
+# Function to tell whether a variable gets another value at one of its places.
+#
+# Arguments:
+#   $1 - The index of its name there.
+#
+# Usage:
+#   if is_changed 17; then
+is_changed() {
+  local index=$1;
+  case "${CODE_TEXTS[index - 1]}" in
+    '.' | '->') return 1 ;;
+    '++' | '--') return 0 ;;
+  esac;
+  if [ "${CODE_KINDS[index - 1]}" = 'word' ]; then
+    # A type stands there: this declares another variable with the same name.
+    return 1;
+  fi;
+  case "${CODE_TEXTS[index + 1]}" in
+    '++' | '--') return 0 ;;
+    '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=')
+      # *name = 3 changes what the pointer shows, not the pointer.
+      [ "${CODE_TEXTS[index - 1]}" != '*' ];
+      return;
+      ;;
+  esac;
+  return 1;
+}
+
+# Function to report each place where one of the variables in IS_WATCHED gets
+# another value.
+#
+# Arguments:
+#   $1 - The index of the first token to look at.
+#   $2 - The index after the last one.
+#   $3 - What to write there.
+#
+# Usage:
+#   report_changes 17 90 'give the new value a name of its own.';
+report_changes() {
+  local start=$1;
+  local end=$2;
+  local problem=$3;
+  local index=0;
+  for ((index = start; index < end; index++)); do
+    if [[ "${CODE_KINDS[index]}" == 'word' && -n "${IS_WATCHED[${CODE_TEXTS[index]}]:-}" ]] && is_changed "$index"; then
+      report "${CODE_LINES[index]}" "$problem";
+    fi;
+  done;
+}
+
+# Function to find each parameter that gets another value in its function.
+#
+# Usage:
+#   find_changed_parameters;
+find_changed_parameters() {
+  local number=0;
+  local open=0;
+  local part=0;
+  local -A IS_WATCHED=();
+  for number in "${!FUNCTION_NAMES[@]}"; do
+    open=$((FUNCTION_NAMES[number] + 1));
+    split_at "$((open + 1))" "${PARTNERS[open]}" ',';
+    IS_WATCHED=();
+    for part in "${!PART_STARTS[@]}"; do
+      read_parameter "${PART_STARTS[part]}" "${PART_ENDS[part]}";
+      if [ -n "$PARAMETER_NAME" ]; then
+        IS_WATCHED[$PARAMETER_NAME]=1;
+      fi;
+    done;
+    report_changes "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}" 'give the new value a name of its own: a parameter keeps the value of the caller.';
+  done;
+}
+
+# Function to find each for that also changes its counter in the body.
+#
+# Usage:
+#   find_changed_counters;
+find_changed_counters() {
+  local number=0;
+  local start=0;
+  local head_end=0;
+  local index=0;
+  local -A IS_WATCHED=();
+  for number in "${!STATEMENT_STARTS[@]}"; do
+    start=${STATEMENT_STARTS[number]};
+    if [[ "${CODE_TEXTS[start]}" != 'for' || "${CODE_TEXTS[STATEMENT_ENDS[number]]}" != '{' ]]; then
+      continue;
+    fi;
+    head_end=${PARTNERS[start + 1]};
+    split_at "$((start + 2))" "$head_end" ';';
+    IS_WATCHED=();
+    for ((index = PART_STARTS[-1]; index < head_end; index++)); do
+      if [ "${CODE_KINDS[index]}" = 'word' ] && is_changed "$index"; then
+        IS_WATCHED[${CODE_TEXTS[index]}]=1;
+      fi;
+    done;
+    report_changes "$((head_end + 1))" "${PARTNERS[head_end + 1]}" 'change the counter only in the head of the for, or write a while.';
+  done;
+}
+
+# Function to tell whether a static variable is a constant. The const of what a
+# pointer shows isn't enough: the pointer needs one of its own.
+#
+# Arguments:
+#   $1 - The index of the static.
+#
+# Usage:
+#   if is_constant 17; then
+is_constant() {
+  local index=$1;
+  local answer=1;
+  while true; do
+    index=$((index + 1));
+    case "${CODE_TEXTS[index]:-;}" in
+      '=' | '[' | ')' | ';') return "$answer" ;;
+      '*') answer=1 ;;
+      'const') answer=0 ;;
+    esac;
+  done;
+}
+
+# Function to find each variable of the library that keeps its value from one call
+# of a function to the next. A test may have one, such as the counter of its blocks.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_static_variables src/csv.c;
+find_static_variables() {
+  local file=$1;
+  local number=0;
+  local index=0;
+  if [[ ! "$file" =~ $LIBRARY_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for number in "${!FUNCTION_STARTS[@]}"; do
+    for ((index = FUNCTION_STARTS[number]; index < FUNCTION_ENDS[number]; index++)); do
+      if [ "${CODE_TEXTS[index]}" = 'static' ] && ! is_constant "$index"; then
+        report "${CODE_LINES[index]}" 'leave out the static, or make the variable const: it keeps its value from one call to the next.';
+      fi;
+    done;
+  done;
+}
+
+# Function to check what stands in the brackets of a function that a header
+# declares.
+#
+# Arguments:
+#   $1 - The index of the (.
+#
+# Usage:
+#   check_parameter_names 17;
+check_parameter_names() {
+  local open=$1;
+  local end=${PARTNERS[open]};
+  local part=0;
+  if [[ "${CODE_TEXTS[*]:open:3}" == '( void )' || "$end" -eq "$((open + 1))" ]]; then
+    return;
+  fi;
+  split_at "$((open + 1))" "$end" ',';
+  for part in "${!PART_STARTS[@]}"; do
+    read_parameter "${PART_STARTS[part]}" "${PART_ENDS[part]}";
+    if [[ -z "$PARAMETER_NAME" && "${CODE_TEXTS[PART_STARTS[part]]}" != '...' ]]; then
+      report "${CODE_LINES[PART_STARTS[part]]}" 'give each parameter a name.';
+    fi;
+  done;
+}
+
+# Function to check a statement of a header that stands outside every { }: it
+# declares something, and holds no variable.
+#
+# Arguments:
+#   $1 - The index of its first token.
+#   $2 - The index of the mark that ends it.
+#
+# Usage:
+#   check_declaration 12 20;
+check_declaration() {
+  local start=$1;
+  local end=$2;
+  local index=0;
+  case "${CODE_TEXTS[start]}" in
+    'typedef' | '_Static_assert') return ;;
+    'struct' | 'union' | 'enum')
+      # struct name; and enum name {...}; declare a type.
+      if [[ "$((end - start))" -eq 2 || "${CODE_TEXTS[start + 2]}" == '{' && "${PARTNERS[start + 2]}" -eq "$((end - 1))" ]]; then
+        return;
+      fi;
+      ;;
+  esac;
+  for ((index = start; index < end; index++)); do
+    case "${CODE_TEXTS[index]}" in
+      '=') break ;;
+      '(')
+        if [ "${CODE_TEXTS[index + 1]}" != '*' ]; then
+          check_parameter_names "$index";
+          return;
+        fi;
+        break;
+        ;;
+    esac;
+  done;
+  if [ "${CODE_TEXTS[start]}" != 'extern' ]; then
+    report "${CODE_LINES[start]}" 'move the variable into a source: each file that includes the header gets one of its own.';
+  fi;
+}
+
+# Function to tell whether a function is inline, which has its body in a header.
+#
+# Arguments:
+#   $1 - The index of its name.
+#
+# Usage:
+#   if is_inline 17; then
+is_inline() {
+  local index=$1;
+  while [[ "${CODE_KINDS[index]}" == 'word' || "${CODE_TEXTS[index]}" == '*' ]]; do
+    if [ "${CODE_TEXTS[index]}" = 'inline' ]; then
+      return 0;
+    fi;
+    index=$((index - 1));
+  done;
+  return 1;
+}
+
+# Function to find what doesn't belong into a header: the body of a function that
+# isn't inline, a variable, and a parameter without a name.
+#
+# Usage:
+#   find_header_code;
+find_header_code() {
+  local number=0;
+  local block_end=0;
+  local end=0;
+  for number in "${!FUNCTION_NAMES[@]}"; do
+    if ! is_inline "${FUNCTION_NAMES[number]}"; then
+      report "${CODE_LINES[FUNCTION_NAMES[number]]}" 'move the body into a source: each file that includes the header gets one of its own.';
+    fi;
+  done;
+  for number in "${!STATEMENT_STARTS[@]}"; do
+    end=${STATEMENT_ENDS[number]};
+    if [ "${STATEMENT_STARTS[number]}" -lt "$block_end" ]; then
+      continue;
+    fi;
+    if [ "${CODE_TEXTS[end]}" = '{' ]; then
+      block_end=${PARTNERS[end]};
+      continue;
+    fi;
+    check_declaration "${STATEMENT_STARTS[number]}" "$end";
+  done;
+}
+
+# Function to find each extern in a source.
+#
+# Usage:
+#   find_externs;
+find_externs() {
+  local index=0;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [ "${CODE_TEXTS[index]}" = 'extern' ]; then
+      report "${CODE_LINES[index]}" 'include the header that declares it, without an extern here.';
+    fi;
+  done;
+}
+
+# Function to find each #include that stands below code.
+#
+# Usage:
+#   find_late_includes;
+find_late_includes() {
+  local index=0;
+  if [ "$CODE_END" -eq "$CODE_START" ]; then
+    return;
+  fi;
+  for index in "${!DIRECTIVE_TEXTS[@]}"; do
+    if [[ "${DIRECTIVE_LINES[index]}" -gt "${CODE_LINES[CODE_START]}" && "${DIRECTIVE_TEXTS[index]}" =~ $INCLUDE_PATTERN ]]; then
+      report "${DIRECTIVE_LINES[index]}" 'put the #include above the code.';
+    fi;
+  done;
+}
+
 # Function to find the macros that a function or plain C11 makes needless.
 #
 # Usage:
@@ -666,6 +1001,15 @@ check_file() {
   find_crowded_statements;
   find_directives;
   find_gotos;
+  find_changed_parameters;
+  find_changed_counters;
+  find_static_variables "$file";
+  find_late_includes;
+  if [[ "$file" == *.h ]]; then
+    find_header_code;
+  else
+    find_externs;
+  fi;
   print_problems "$file";
 }
 

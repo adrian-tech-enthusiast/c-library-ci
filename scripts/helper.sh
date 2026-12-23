@@ -28,6 +28,9 @@ FAMILY_WARNING_FLAGS=(
   -Wmissing-variable-declarations -Wstrict-aliasing=2 -Wunused-macros
   -Wtrampolines
 );
+# A 0 in the place of NULL. Before version 15, gcc knows this one only for C++, and
+# with -Werror it refuses to compile C with it.
+NULL_FLAG='-Wzero-as-null-pointer-constant';
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
@@ -449,6 +452,9 @@ prepare_flags() {
   fi;
   if [ "$JOB" != 'analyzer' ] && [ "$STRICT_WARNINGS" = 'yes' ]; then
     COMPILE_FLAGS+=("${FAMILY_WARNING_FLAGS[@]}");
+    if "$COMPILER" -Werror "$NULL_FLAG" -x c -fsyntax-only /dev/null 2> /dev/null; then
+      COMPILE_FLAGS+=("$NULL_FLAG");
+    fi;
   fi;
   COMPILE_FLAGS+=("$@");
 

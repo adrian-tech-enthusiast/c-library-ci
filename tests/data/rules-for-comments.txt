@@ -1,0 +1,35 @@
+src/rules_for_comments.c:3: the macro has no doc comment.
+src/rules_for_comments.c:4: the macro has no doc comment.
+src/rules_for_comments.c:13: the macro has no doc comment.
+src/rules_for_comments.c:15: write a comment outside a function as a doc comment, /** ... */.
+src/rules_for_comments.c:16: the macro has no doc comment.
+src/rules_for_comments.c:22: the macro has no doc comment.
+src/rules_for_comments.c:30: the variable has no doc comment.
+src/rules_for_comments.c:39: the variable has no doc comment.
+src/rules_for_comments.c:45: the type has no doc comment.
+src/rules_for_comments.c:55: the type has no doc comment.
+src/rules_for_comments.c:70: name the issue of the TODO, such as TODO #12.
+src/rules_for_comments.c:76: the function has no doc comment.
+src/rules_for_comments.c:92: name the issue of the TODO, such as TODO #12.
+src/rules_for_comments.c:94: name the issue of the TODO, such as TODO #12.
+src/rules_for_comments.c:97: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:98: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:98: put a space before the text of the comment.
+src/rules_for_comments.c:99: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:100: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:101: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:102: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:103: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:104: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:105: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:110: remove the code in the comment: git has the old version.
+src/rules_for_comments.c:111: write only ASCII: the line holds the byte 0xE2.
+src/rules_for_comments.c:112: write only ASCII: the line holds the byte 0xC3.
+src/rules_for_comments.h:4: the macro has no doc comment.
+src/rules_for_comments.h:6: the type has no doc comment.
+src/rules_for_comments.h:13: the variable has no doc comment.
+src/rules_for_comments.h:15: the function has no doc comment.
+src/rules_for_comments.h:27: the value of the enum has no doc comment.
+src/rules_for_comments.h:28: the value of the enum has no doc comment.
+src/rules_for_comments.h:34: write each value of the enum on a line of its own, with a doc comment.
+src/rules_for_comments.h:57: the function has no doc comment.

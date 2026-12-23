@@ -1,7 +1,14 @@
 src/more_wrong_style.c:8: write #include <missing.h>: quotes are for the library's own headers.
+src/more_wrong_style.c:9: the macro has no doc comment.
+src/more_wrong_style.c:10: the macro has no doc comment.
 src/more_wrong_style.c:12: indent with spaces, not with a tab.
+src/more_wrong_style.c:12: the variable has no doc comment.
+src/more_wrong_style.c:13: the variable has no doc comment.
 src/more_wrong_style.c:14: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:14: the variable has no doc comment.
 src/more_wrong_style.c:15: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:15: the variable has no doc comment.
+src/more_wrong_style.c:16: the variable has no doc comment.
 src/more_wrong_style.c:24: the function has no doc comment.
 src/more_wrong_style.c:53: the doc comment has 1 @param, and the function 2 parameters.
 src/more_wrong_style.c:53: the doc comment says "@return ": write "@return int".
@@ -54,7 +61,10 @@ src/more_wrong_style.c:210: the doc comment of the field says "@var int fourth":
 src/more_wrong_style.c:211: write a comment outside a function as a doc comment, /** ... */.
 src/more_wrong_style.c:212: the field has no doc comment.
 src/more_wrong_style.c:214: the field has no doc comment.
+src/more_wrong_style.c:217: the type has no doc comment.
 src/more_wrong_style.c:218: the field has no doc comment.
+src/more_wrong_style.c:220: the variable has no doc comment.
+src/more_wrong_style.c:221: the variable has no doc comment.
 src/more_wrong_style.c:222: put the { at the end of the line before it.
 src/more_wrong_style.c:233: write a cast without a space: (int)value.
 src/more_wrong_style.c:234: write a cast without a space: (int)value.
@@ -82,9 +92,12 @@ src/more_wrong_style.c:256: leave out the cast of malloc, calloc and realloc.
 src/more_wrong_style.c:257: write the * next to the name: char *name.
 src/more_wrong_style.c:258: write the * next to the name: char *name.
 src/more_wrong_style.c:261: write the * next to the name: char *name.
+src/more_wrong_style.c:261: the variable has no doc comment.
 src/more_wrong_style.c:262: write the * next to the name: char *name.
+src/more_wrong_style.c:262: the variable has no doc comment.
 src/more_wrong_style.c:263: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:263: give the struct, union or enum a name.
+src/more_wrong_style.c:263: the variable has no doc comment.
 src/more_wrong_style.c:272: write the comment of a step with //.
 src/more_wrong_style.c:272: write /** on a line of its own, and the text under it.
 src/more_wrong_style.c:274: write the comment of a step with //.
@@ -93,6 +106,7 @@ src/more_wrong_style.c:275: put else on the line of the } before it.
 src/more_wrong_style.c:276: put a space before the ( and the {.
 src/more_wrong_style.c:278: put a space before the ( and the {.
 src/more_wrong_style.c:278: put else on the line of the } before it.
+src/more_wrong_style.c:278: the variable has no doc comment.
 src/more_wrong_style.c:280: write a cast without a space: (int)value.
 src/more_wrong_style.c:286: the doc comment says "@return ": write "@return int".
 src/more_wrong_style.c:297: write a list without spaces inside: {1, 2}.
@@ -117,16 +131,23 @@ src/more_wrong_style.c:366: put a space before the text of the comment.
 src/more_wrong_style.c:373: write */ on a line of its own.
 src/more_wrong_style.c:375: write /** {@inheritdoc} */ on one line.
 src/more_wrong_style.c:376: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:378: the variable has no doc comment.
 src/more_wrong_style.c:381: put a space before the text of the comment.
 src/more_wrong_style.c:394: the field has no doc comment.
+src/more_wrong_style.c:397: the type has no doc comment.
 src/more_wrong_style.c:402: the doc comment of the field says "@var ": write "@var int same.".
+src/more_wrong_style.c:405: the type has no doc comment.
+src/more_wrong_style.c:408: the type has no doc comment.
+src/more_wrong_style.c:411: the variable has no doc comment.
 src/more_wrong_style.h:5: put a space before the text of the comment.
 src/more_wrong_style.h:7: start the header with #ifndef MORE_WRONG_STYLE_H.
+src/more_wrong_style.h:8: the macro has no doc comment.
 src/more_wrong_style.h:8: write #define MORE_WRONG_STYLE_H under the #ifndef.
 src/more_wrong_style.h:10: write #include <missing.h>: quotes are for the library's own headers.
 src/more_wrong_style.h:31: the doc comment of the field says "@var int second.": write "@var int  second.".
 src/more_wrong_style.h:42: the doc comment says "@param int first": write "@param int second".
 src/more_wrong_style.h:42: the doc comment says "@param int second": write "@param int first".
+src/more_wrong_style.h:43: the function has no doc comment.
 src/more_wrong_style.h:45: one header has one include guard.
 src/more_wrong_style.h:50: write a comment outside a function as a doc comment, /** ... */.
 src/more_wrong_style.h: end the header with #endif // MORE_WRONG_STYLE_H.

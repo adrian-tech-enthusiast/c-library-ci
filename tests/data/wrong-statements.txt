@@ -1,21 +1,27 @@
-src/wrong_statements.c:1: leave this macro out: the code is plain C11.
-src/wrong_statements.c:7: write a static function, not a macro with parameters.
-src/wrong_statements.c:23: call example_count() on a line of its own, not inside example_sum().
-src/wrong_statements.c:24: write the whole statement on one line.
-src/wrong_statements.c:26: put the ++ on a line of its own.
-src/wrong_statements.c:27: put the -- on a line of its own.
-src/wrong_statements.c:28: read the array with [i]; don't walk a pointer.
-src/wrong_statements.c:29: set the variable on the line before the condition.
-src/wrong_statements.c:32: compare with == NULL or == 0, not with a !.
-src/wrong_statements.c:33: leave goto out: use a function and return.
-src/wrong_statements.c:35: keep the old pointer until realloc() has worked: give the result another name.
-src/wrong_statements.c:38: write one statement on each line.
-src/wrong_statements.c:39: put the body between { and }, on lines of its own.
-src/wrong_statements.c:40: put the body between { and }, on lines of its own.
-src/wrong_statements.c:40: write the whole statement on one line.
-src/wrong_statements.c:42: one ?: stands inside another; give the inner choice a name, or use an if.
-src/wrong_statements.c:43: the statement joins 4 tests; move them into a function with a name, at most 3.
-src/wrong_statements.c:44: start the message with "Error: ".
-src/wrong_statements.c:46: write the list on one line, or each value on a line of its own.
-src/wrong_statements.c:51: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.
-src/wrong_statements.c:63: example_do_too_much() has 51 lines of code; split it, at most 50.
+src/wrong_statements.c:4: leave this macro out: the code is plain C11.
+src/wrong_statements.c:10: write a static function, not a macro with parameters.
+src/wrong_statements.c:26: call example_count() on a line of its own, not inside example_sum().
+src/wrong_statements.c:27: write the whole statement on one line.
+src/wrong_statements.c:29: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:29: put the ++ on a line of its own.
+src/wrong_statements.c:30: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:30: put the -- on a line of its own.
+src/wrong_statements.c:31: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:31: read the array with [i]; don't walk a pointer.
+src/wrong_statements.c:32: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:32: set the variable on the line before the condition.
+src/wrong_statements.c:35: compare with == NULL or == 0, not with a !.
+src/wrong_statements.c:36: leave goto out: use a function and return.
+src/wrong_statements.c:38: keep the old pointer until realloc() has worked: give the result another name.
+src/wrong_statements.c:41: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:41: write one statement on each line.
+src/wrong_statements.c:42: put the body between { and }, on lines of its own.
+src/wrong_statements.c:43: put the body between { and }, on lines of its own.
+src/wrong_statements.c:43: write the whole statement on one line.
+src/wrong_statements.c:45: one ?: stands inside another; give the inner choice a name, or use an if.
+src/wrong_statements.c:46: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/wrong_statements.c:47: start the message with "Error: ".
+src/wrong_statements.c:49: write the list on one line, or each value on a line of its own.
+src/wrong_statements.c:54: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.
+src/wrong_statements.c:55: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:66: example_do_too_much() has 51 lines of code; split it, at most 50.

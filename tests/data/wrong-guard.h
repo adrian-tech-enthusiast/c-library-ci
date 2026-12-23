@@ -1,3 +1,6 @@
+/**
+ * Two variables above the guard.
+ */
 extern int example_first;
 extern int example_third;
 

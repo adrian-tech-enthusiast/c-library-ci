@@ -1,7 +1,7 @@
-src/planted.c:67: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
-src/planted.c:68: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
-src/planted.c:71: only main() may call exit(). Return an error.
-src/planted.c:73: only main() may call abort(). Return an error.
-src/planted.c:77: only main() may call assert(). Return an error.
-src/planted.c:78: leave raise() out: it sends a signal to the whole program. Return an error.
-src/planted.c:79: leave signal() out: it changes what a signal does in the whole program. That is the decision of the program.
+src/planted.c:70: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
+src/planted.c:71: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
+src/planted.c:74: only main() may call exit(). Return an error.
+src/planted.c:76: only main() may call abort(). Return an error.
+src/planted.c:80: only main() may call assert(). Return an error.
+src/planted.c:81: leave raise() out: it sends a signal to the whole program. Return an error.
+src/planted.c:82: leave signal() out: it changes what a signal does in the whole program. That is the decision of the program.

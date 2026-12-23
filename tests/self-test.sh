@@ -383,7 +383,7 @@ case_a_conversion_that_loses_digits() {
 }
 
 case_a_language_extension() {
-  replace src/example.c 'if (sum == NULL)' $'typeof(first) copy = first;\n  first = copy;\n  if (sum == NULL)';
+  replace src/example.c 'if (sum == NULL)' $'typeof(first) copy = first;\n  if (sum == NULL || copy != first)';
   expect fails unit-tests;
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
   expect passes unit-tests;
@@ -533,7 +533,9 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:76: write the comment of a step with //.';
   expect fails unit-tests 'src/wrong_style.c:79: write // for a step or a note, and /** ... */ for the rest; never /* ... */.';
   expect fails unit-tests 'src/wrong_style.c:24: write a list without spaces inside: {1, 2}.';
-  expect_lines unit-tests 'wrong_style' 38;
+  expect fails unit-tests 'include/wrong_style.h:5: the type has no doc comment.';
+  expect fails unit-tests 'src/wrong_style.c:67: the variable has no doc comment.';
+  expect_lines unit-tests 'wrong_style' 40;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -571,7 +573,8 @@ case_the_layout_of_small_headers() {
 # A CR at the end of a line is a space too many, and no part of a name.
 case_the_line_ends_of_windows() {
   printf 'int first;\r\nint secondName;\r\n' > src/returns.c;
-  printf '%s\n' 'src/returns.c:1: remove the spaces at the end of the line.' 'src/returns.c:2: remove the spaces at the end of the line.' > "$CASE_PATH/expected.txt";
+  printf '%s\n' 'src/returns.c:1: remove the spaces at the end of the line.' 'src/returns.c:1: the variable has no doc comment.' \
+    'src/returns.c:2: remove the spaces at the end of the line.' 'src/returns.c:2: the variable has no doc comment.' > "$CASE_PATH/expected.txt";
   expect_report style.sh "$CASE_PATH/expected.txt" src/returns.c;
   echo 'src/returns.c:2: secondName has capitals and small letters: write it in snake_case.' > "$CASE_PATH/expected.txt";
   expect_report names.sh "$CASE_PATH/expected.txt" '' '' src/returns.c;
@@ -600,6 +603,48 @@ case_more_statements_written_another_way() {
 case_forms_that_have_a_plainer_one() {
   cp "$REPOSITORY_PATH/tests/data/wrong-forms.c" src/wrong_forms.c;
   expect_report forms.sh "$REPOSITORY_PATH/tests/data/wrong-forms.txt" src/wrong_forms.c;
+}
+
+# The rules for what a reader had to see before: a file for each script, with right
+# code beside the wrong. Two of them have a header, where other rules hold.
+case_what_only_a_reader_saw_before() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local file='';
+  for file in "$data_path/rules-for-"*.[ch]; do
+    file=${file##*/};
+    cp "$data_path/$file" "src/${file//-/_}";
+  done;
+  expect_report style.sh "$data_path/rules-for-comments.txt" src/rules_for_comments.c src/rules_for_comments.h;
+  expect_report statements.sh "$data_path/rules-for-statements.txt" src/rules_for_statements.c src/rules_for_statements.h;
+  expect_report forms.sh "$data_path/rules-for-forms.txt" src/rules_for_forms.c;
+  expect_report names.sh "$data_path/rules-for-names.txt" '' '' src/rules_for_names.c;
+}
+
+# A test may have a variable that keeps its value from one call to the next.
+case_a_static_variable_in_a_test() {
+  printf 'void count_calls(void) {\n  static int calls = 0;\n  calls++;\n}\n' > tests/calls.c;
+  cp tests/calls.c src/calls.c;
+  if ! "$REPOSITORY_PATH/scripts/statements.sh" tests/calls.c > "$CASE_PATH/report.log" 2>&1; then
+    report "statements.sh refuses a static variable in a test: $(cat "$CASE_PATH/report.log")";
+  fi;
+  printf '%s\n' 'src/calls.c:2: leave out the static, or make the variable const: it keeps its value from one call to the next.' > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" src/calls.c;
+}
+
+# gcc 14 refuses the warning about a 0 for NULL in C. The library still compiles, and
+# with a newer gcc the 0 is found.
+case_a_compiler_without_the_warning_for_null() {
+  local compiler=${CC:-gcc};
+  printf '%s\n' '#!/bin/bash' 'if [[ " $* " == *" -Wzero-as-null-pointer-constant "* ]]; then' \
+    '  echo "cc1: error: this option is valid for C++ but not for C" >&2;' '  exit 1;' 'fi;' "exec $compiler \"\$@\";" > "$CASE_PATH/older-gcc";
+  chmod +x "$CASE_PATH/older-gcc";
+  sed 's/== NULL/== 0/' src/example.c > "$CASE_PATH/example.c";
+  if cmp -s src/example.c "$CASE_PATH/example.c"; then
+    report 'the example compares nothing with NULL.';
+  fi;
+  cp "$CASE_PATH/example.c" src/example.c;
+  CC="$CASE_PATH/older-gcc" expect passes unit-tests;
+  expect fails unit-tests 'zero-as-null-pointer-constant';
 }
 
 # A file with a bracket on its own gets that message alone, and the next file its
@@ -730,8 +775,8 @@ case_a_bracket_without_its_partner() {
 case_a_header_with_two_guards() {
   expect_failures '';
   cp "$REPOSITORY_PATH/tests/data/wrong-guard.h" tests/wrong_guard.h;
-  expect fails unit-tests 'tests/wrong_guard.h:4: put the include guard above all the code.';
-  expect fails unit-tests 'tests/wrong_guard.h:6: one header has one include guard.';
+  expect fails unit-tests 'tests/wrong_guard.h:7: put the include guard above all the code.';
+  expect fails unit-tests 'tests/wrong_guard.h:9: one header has one include guard.';
   expect fails unit-tests 'tests/wrong_guard.h: end the header with #endif // WRONG_GUARD_H.';
   expect_lines unit-tests 'wrong_guard' 3;
 }
@@ -788,8 +833,8 @@ case_a_file_with_a_capital() {
 }
 
 case_a_name_that_must_be_different() {
-  replace include/example.h 'int example_add(' $'#define old_size 8\nextern int exampleOld;\nint example_add(';
-  expect fails unit-tests 'include/example.h:35: exampleOld';
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * Names from before the rule.\n */\n#define old_size 8\nextern int exampleOld;';
+  expect fails unit-tests ': exampleOld has capitals and small letters';
   echo 'ALLOWED_NAMES="exampleOld old_size"' >> .github/library.conf;
   expect passes unit-tests;
   replace .github/library.conf 'exampleOld' 'exampleGone exampleOld';
@@ -882,7 +927,7 @@ case_the_calls_that_the_source_hides() {
 # A source and a test can have the same name.
 case_a_hidden_call_in_a_file_with_the_name_of_a_test() {
   cp "$REPOSITORY_PATH/tests/data/hidden-copy.c" src/greeting_main.c;
-  expect fails unit-tests 'src/greeting_main.c:18: leave strcpy() out: it writes past the end of its block.';
+  expect fails unit-tests 'src/greeting_main.c:21: leave strcpy() out: it writes past the end of its block.';
 }
 
 # The compiled files have no trace of it.
@@ -1500,7 +1545,7 @@ case_a_library_for_the_tests() {
   add_pin public;
   keep_pin_for_the_tests;
   printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' > tests/words.h;
-  printf '%s\n' '#include <word.h>' '#include "words.h"' '' 'const char *const longest_word = "hello";' > tests/words.c;
+  printf '%s\n' '#include <word.h>' '#include "words.h"' '' '/** {@inheritdoc} */' 'const char *const longest_word = "hello";' > tests/words.c;
   expect_failures '';
   expect_lines coverage 'cannot open data file' 0;
   if readelf -d bin/libexample.so | grep 'libword' || nm bin/libexample.a | grep 'word_'; then
