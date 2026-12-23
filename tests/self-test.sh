@@ -831,6 +831,30 @@ case_a_badge_that_is_out_of_date() {
   expect_failures '';
 }
 
+# The colour changes at 100% and at 90%. The example is too small for these
+# numbers, so the case writes gcov's counts itself, for a source of 100 lines.
+case_the_limits_of_the_colours() {
+  local expected='';
+  local ran_count='';
+  local color='';
+  local number=0;
+  local lines='';
+  seq 100 > src/hundred.c;
+  for expected in '100 #4c1' '99 #dfb317' '90 #dfb317' '89 #fe7d37'; do
+    read -r ran_count color <<< "$expected";
+    lines='';
+    for ((number = 1; number <= 100; number++)); do
+      lines+="{\"line_number\": $number, \"count\": $((number <= ran_count)), \"branches\": []},";
+    done;
+    printf '{"current_working_directory": "%s", "files": [{"file": "src/hundred.c", "functions": [], "lines": [%s]}]}\n' "$PWD" "${lines%,}" > "$CASE_PATH/counts.json";
+    python3 -I "$REPOSITORY_PATH/scripts/coverage.py" "$PWD" libexample c11 "$CASE_PATH/counts.json" write > "$CASE_PATH/coverage.log" 2>&1;
+    if [ $? -ne 0 ]; then
+      report "coverage.py fails for $ran_count of 100 lines.";
+    fi;
+    expect_picture .github/coverage.svg "coverage: $ran_count%" "$color";
+  done;
+}
+
 case_a_readme_without_the_badges() {
   replace README.md '![coverage](.github/coverage.svg)' 'coverage';
   expect_failures 'coverage' 'README.md: show the badge in the table below the title: ![coverage](.github/coverage.svg)';
