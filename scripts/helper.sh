@@ -40,6 +40,9 @@ MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgri
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
 # The warnings a README's example is compiled with: those a careful user has.
 EXAMPLE_FLAGS=(-Wall -Wextra -Werror -pedantic-errors);
+# The lines around a C block of the README.
+CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
+FENCE_END_PATTERN='^[[:blank:]]*```[[:blank:]]*$';
 CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
 CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
@@ -559,7 +562,7 @@ build_library() {
 }
 
 # Function to check that the library's C code is written one way: its names
-# (see names.awk), its layout and comments (see style.awk), and its statements
+# (see names.sh), its layout and comments (see style.sh), and its statements
 # (see statements.sh). It reads every C file but those a build makes, and the
 # names in the README's C code.
 #
@@ -576,11 +579,11 @@ check_code_style() {
   if [ -f README.md ]; then
     named_files+=(README.md);
   fi;
-  awk -v allowed_names="$ALLOWED_NAMES" -v function_prefixes="$FUNCTION_PREFIXES" -f "$SCRIPTS_PATH/code.awk" -f "$SCRIPTS_PATH/names.awk" "${named_files[@]}" >&2;
+  "$SCRIPTS_PATH/names.sh" "$ALLOWED_NAMES" "$FUNCTION_PREFIXES" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
   fi;
-  awk -f "$SCRIPTS_PATH/code.awk" -f "$SCRIPTS_PATH/style.awk" "${code_files[@]}" >&2;
+  "$SCRIPTS_PATH/style.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
@@ -596,25 +599,41 @@ check_code_style() {
 #
 # Arguments:
 #   $1 - The README.
-#   $2 - The folder the files go into.
+#   $2 - An empty folder for the files.
 #
 # Usage:
 #   extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
 extract_readme_blocks() {
   local readme_file=$1;
   local blocks_path=$2;
-  awk -v folder="$blocks_path" '
-    /^[ \t]*```[ \t]*$/ && block != "" { close(block); block = ""; next }
-    /^[ \t]*```[cC][ \t]*$/ && block == "" {
-      block = sprintf("%s/block_%05d.c", folder, NR + 1);
-      printf "#line %d \"README.md\"\n", NR + 1 > block;
-      next;
-    }
-    block != "" { print > block }
-  ' "$readme_file";
+  local readme_lines=();
+  local number=0;
+  local line='';
+  local first_line=0;
+  local block_file='';     # Empty outside a block.
+  mapfile -t readme_lines < "$readme_file";
   if [ $? -ne 0 ]; then
-    fail "cannot read the C code of $readme_file.";
+    fail "cannot read $readme_file.";
   fi;
+  for number in "${!readme_lines[@]}"; do
+    line=${readme_lines[number]};
+    if [[ -n "$block_file" && "$line" =~ $FENCE_END_PATTERN ]]; then
+      block_file='';
+      continue;
+    fi;
+    if [[ -z "$block_file" && "$line" =~ $CODE_FENCE_PATTERN ]]; then
+      first_line=$((number + 2));
+      printf -v block_file '%s/block_%05d.c' "$blocks_path" "$first_line";
+      line="#line $first_line \"README.md\"";
+    fi;
+    if [ -z "$block_file" ]; then
+      continue;
+    fi;
+    printf '%s\n' "$line" >> "$block_file";
+    if [ $? -ne 0 ]; then
+      fail "cannot write $block_file.";
+    fi;
+  done;
 }
 
 # Function to check that the README's C code includes the installed headers,

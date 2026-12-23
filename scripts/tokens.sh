@@ -3,7 +3,8 @@
 # @file tokens.sh
 # @brief Splits C files into tokens, for the checks of the code.
 #
-# read_tokens() fills three arrays. The same index means the same token:
+# read_tokens() reads a file and fills three arrays. split_lines() fills them from
+# the lines that are in FILE_LINES already. The same index means the same token:
 #   TOKEN_KINDS   word, number, string, character, mark, comment or directive,
 #                 which is a line that starts with #
 #   TOKEN_TEXTS   the token as it stands in the file, with its line ends
@@ -12,11 +13,18 @@
 # Spaces are not kept. A comment or a text that never ends is no token: its
 # first mark is one, and what follows is code.
 #
+# With SPLITS_DIRECTIVES=1, the tokens of a directive follow it, without the #. They
+# stand on the lines that its text has.
+#
 # A script that loads this file sets LC_ALL=C first. Then each byte is a
 # character, and a letter is one of A to Z and a to z.
 #
 # @usage
 #   source tokens.sh;
+
+# Whether the tokens of a directive are wanted one by one. A script sets it to 1
+# after it has loaded this file.
+SPLITS_DIRECTIVES=0;
 
 # What the kinds with a pattern of their own look like. A \ takes the character
 # after it along, also when that is the end of the line.
@@ -61,13 +69,19 @@ take_token() {
 #   take_directive;
 take_directive() {
   local text=$LINE_REST;
-  local first_line=$LINE_NUMBER;
-  while [[ "$text" == *\\ && "$LINE_NUMBER" -lt "${#FILE_LINES[@]}" ]]; do
-    text+=$'\n'${FILE_LINES[LINE_NUMBER]};
-    LINE_NUMBER=$((LINE_NUMBER + 1));
+  local last_line=$LINE_NUMBER;
+  while [[ "$text" == *\\ && "$last_line" -lt "${#FILE_LINES[@]}" ]]; do
+    text+=$'\n'${FILE_LINES[last_line]};
+    last_line=$((last_line + 1));
   done;
-  add_token directive "$text" "$first_line";
-  LINE_REST='';
+  add_token directive "$text" "$LINE_NUMBER";
+  DIRECTIVE_END=$last_line;
+  if [ "$SPLITS_DIRECTIVES" -eq 1 ]; then
+    LINE_REST=${LINE_REST#*'#'};
+  else
+    LINE_REST='';
+    LINE_NUMBER=$last_line;
+  fi;
 }
 
 # Function to take a comment that starts with /*, over all of its lines.
@@ -145,6 +159,22 @@ take_next_token() {
   esac;
 }
 
+# Function to read the lines of a file into FILE_LINES, as they are.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   read_plain_lines src/csv.c || exit 1;
+read_plain_lines() {
+  local file=$1;
+  mapfile -t FILE_LINES < "$file";
+  if [ $? -ne 0 ]; then
+    echo "Error: cannot read $file." >&2;
+    return 1;
+  fi;
+}
+
 # Function to read the lines of a file into FILE_LINES. CR LF, and a CR alone,
 # end a line too.
 #
@@ -156,16 +186,38 @@ take_next_token() {
 read_file_lines() {
   local file=$1;
   local text='';
-  mapfile -t FILE_LINES < "$file";
-  if [ $? -ne 0 ]; then
-    return 1;
-  fi;
+  read_plain_lines "$file" || return 1;
   if [[ "${FILE_LINES[*]}" == *$'\r'* ]]; then
     text=$(printf '%s\n' "${FILE_LINES[@]}");
     text=${text//$'\r\n'/$'\n'};
     text=${text//$'\r'/$'\n'};
     mapfile -t FILE_LINES <<< "$text";
   fi;
+}
+
+# Function to split the lines in FILE_LINES into the three arrays.
+#
+# Usage:
+#   split_lines;
+split_lines() {
+  TOKEN_KINDS=();
+  TOKEN_TEXTS=();
+  TOKEN_LINES=();
+  DIRECTIVE_END=0;
+
+  # LINE_REST is what is left of the line LINE_NUMBER. The first line has the
+  # index 0, so LINE_NUMBER is also the index of the line after it.
+  LINE_NUMBER=0;
+  while [ "$LINE_NUMBER" -lt "${#FILE_LINES[@]}" ]; do
+    LINE_REST=${FILE_LINES[LINE_NUMBER]};
+    LINE_NUMBER=$((LINE_NUMBER + 1));
+    if [[ "$LINE_NUMBER" -gt "$DIRECTIVE_END" && "$LINE_REST" =~ $DIRECTIVE_PATTERN ]]; then
+      take_directive;
+    fi;
+    while [ -n "$LINE_REST" ]; do
+      take_next_token;
+    done;
+  done;
 }
 
 # Function to split a C file into the three arrays.
@@ -177,26 +229,6 @@ read_file_lines() {
 #   read_tokens src/csv.c || exit 1;
 read_tokens() {
   local file=$1;
-  TOKEN_KINDS=();
-  TOKEN_TEXTS=();
-  TOKEN_LINES=();
-  read_file_lines "$file";
-  if [ $? -ne 0 ]; then
-    echo "Error: cannot read $file." >&2;
-    return 1;
-  fi;
-
-  # LINE_REST is what is left of the line LINE_NUMBER. The first line has the
-  # index 0, so LINE_NUMBER is also the index of the line after it.
-  LINE_NUMBER=0;
-  while [ "$LINE_NUMBER" -lt "${#FILE_LINES[@]}" ]; do
-    LINE_REST=${FILE_LINES[LINE_NUMBER]};
-    LINE_NUMBER=$((LINE_NUMBER + 1));
-    if [[ "$LINE_REST" =~ $DIRECTIVE_PATTERN ]]; then
-      take_directive;
-    fi;
-    while [ -n "$LINE_REST" ]; do
-      take_next_token;
-    done;
-  done;
+  read_file_lines "$file" || return 1;
+  split_lines;
 }

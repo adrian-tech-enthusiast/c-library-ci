@@ -1,0 +1,43 @@
+include/more_wrong_names.h:7: fromOutside has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:8: small_letters is a macro: write it in capitals.
+include/more_wrong_names.h:9: Mixed_Letters is a macro: write it in capitals.
+include/more_wrong_names.h:12: otherOutside has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:13: lineAfter has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:16: innerName has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:18: betweenHashes has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:20: inTheMacro has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:27: Green is a value of an enum: write it in capitals.
+include/more_wrong_names.h:27: other is a value of an enum: write it in capitals.
+include/more_wrong_names.h:28: second_of_nameless is a value of an enum: write it in capitals.
+include/more_wrong_names.h:29: Tint is the name of a type, after "enum": write it in snake_case.
+include/more_wrong_names.h:30: next_shade is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:30: Upper has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:32: after_a_comma is a value of an enum: write it in capitals.
+include/more_wrong_names.h:35: Both is the name of a type, after "union": write it in snake_case.
+include/more_wrong_names.h:36: BOTH is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:37: PAIR_POINTER is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:39: UNSIGNED_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:40: SIGNED_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:41: SHORT_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:42: LONG_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:43: FLOAT_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:44: VOID_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:45: SIZE_NAME is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:46: NUMBER_TYPE is a function or a variable: write it in snake_case.
+include/more_wrong_names.h:51: PRI_mixedName has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:51: PRI32x has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:51: notPRId32 has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:52: _lower starts with an underscore, which C keeps for itself: use static, or a prefix of the library.
+include/more_wrong_names.h:60: star_sum is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:61: tag_sum is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:62: moresum is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:63: old_more_sum is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:65: with_parameter is a public function: start it with a prefix of the library, more most.
+include/more_wrong_names.h:69: after_braces is a public function: start it with a prefix of the library, more most.
+README.md:10: firstBlock has capitals and small letters: write it in snake_case.
+README.md:13: afterTheMarks has capitals and small letters: write it in snake_case.
+README.md:19: firstMacro is a macro: write it in capitals.
+README.md:20: secondBlock has capitals and small letters: write it in snake_case.
+README.md:43: NOT_A_VALUE is a function or a variable: write it in snake_case.
+README.md:43: lastBlock has capitals and small letters: write it in snake_case.
+library.conf: ALLOWED_NAMES holds nowhere, which is not in the code.

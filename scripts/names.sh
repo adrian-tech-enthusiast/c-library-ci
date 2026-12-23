@@ -1,0 +1,358 @@
+#!/bin/bash
+#
+# @file names.sh
+# @brief Lists the names in C code that are not written the family's way.
+#
+# Structs, functions, members, variables and files are in snake_case. Macros
+# and the values of an enum are in capitals. No name starts with an underscore:
+# C keeps those for the compiler and its library. It reads C files, and the C
+# blocks of a README, and prints each wrong name once, where it stands first. It
+# ends with 1 when there is one.
+#
+# What it can't tell: whether a name all in capitals is a macro or a variable,
+# when the type before it comes from a typedef.
+#
+# @usage
+#   names.sh '' 'vector matrix' include/*.h src/*.c README.md
+#
+# Arguments:
+#   $1    - The names to leave out, separated by spaces.
+#   $2    - What a function in include/ starts with, separated by spaces; empty
+#           leaves this check out.
+#   $3... - The files.
+
+# Each byte is a character, and a letter is one of A to Z and a to z.
+export LC_ALL=C;
+
+# C's own types, which stand before the name of a function or a variable.
+declare -A IS_TYPE=(
+  [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [void]=1
+  [signed]=1 [unsigned]=1 [size_t]=1
+);
+FILE_NAME_PATTERN='^[a-z0-9_]+\.[ch]$';
+FENCE_PATTERN='^[[:blank:]]*```';
+CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
+# The names of the formats in <inttypes.h>, such as PRIu64.
+FORMAT_PATTERN='^(PRI|SCN)[a-zA-Z]';
+
+script_path=$(readlink -f "$0");
+scripts_path=$(dirname "$script_path");
+source "$scripts_path/side_by_side.sh" || exit 1;
+source "$scripts_path/tokens.sh" || exit 1;
+
+# Function to print a wrong name, for the script itself: the word "wrong", the name
+# and the message, with a tab between them. The names that begin with two
+# underscores, or with one and a capital, belong to the compiler.
+#
+# Arguments:
+#   $1 - The name.
+#   $2 - The problem.
+#
+# Usage:
+#   report "$name" 'is a macro: write it in capitals.';
+report() {
+  local name=$1;
+  local problem=$2;
+  if [[ -n "${IS_ALLOWED[$name]:-}" || "$name" == _[A-Z_]* ]]; then
+    return;
+  fi;
+  printf 'wrong\t%s\t%s\n' "$name" "$FILE:$NAME_LINE: $name $problem";
+}
+
+# Function to tell whether a token is a type: one of C's own, or "struct <tag>".
+#
+# Arguments:
+#   $1 - The token, or nothing.
+#
+# Usage:
+#   if is_type "$PREVIOUS"; then
+is_type() {
+  local token=$1;
+  [[ -n "$token" && (-n "${IS_TYPE[$token]:-}" || "$token" == *' '*) ]];
+}
+
+# Function to check a name where it stands: the two tokens before it say what it
+# is.
+#
+# Arguments:
+#   $1 - The name.
+#
+# Usage:
+#   check_name exampleName;
+check_name() {
+  local name=$1;
+  if [ -n "${IS_ALLOWED[$name]:-}" ]; then
+    printf 'used\t%s\n' "$name";
+  fi;
+  if [[ "$name" == _[a-z]* ]]; then
+    report "$name" 'starts with an underscore, which C keeps for itself: use static, or a prefix of the library.';
+    return;
+  fi;
+  if [ "$ENUM_STEP" = 'value' ]; then
+    ENUM_STEP='after value';
+    if [[ "$name" == *[a-z]* ]]; then
+      report "$name" 'is a value of an enum: write it in capitals.';
+    fi;
+    return;
+  fi;
+
+  # Every other rule is about a capital.
+  if [[ "$name" != *[A-Z]* ]]; then
+    return;
+  fi;
+  if [[ "$PREVIOUS" == 'struct' || "$PREVIOUS" == 'union' || "$PREVIOUS" == 'enum' ]]; then
+    report "$name" "is the name of a type, after \"$PREVIOUS\": write it in snake_case.";
+    return;
+  fi;
+  if [[ "$name" == *[a-z]* && ! "$name" =~ $FORMAT_PATTERN ]]; then
+    report "$name" 'has capitals and small letters: write it in snake_case.';
+    return;
+  fi;
+  if [[ "$name" != [A-Z]* ]]; then
+    return;
+  fi;
+  if is_type "$PREVIOUS" || { [ "$PREVIOUS" = '*' ] && is_type "$BEFORE_PREVIOUS"; }; then
+    report "$name" 'is a function or a variable: write it in snake_case.';
+  fi;
+}
+
+# Function to check that a public function starts with one of the library's
+# prefixes. It is a name before a parenthesis, after its type, outside every other
+# one.
+#
+# Usage:
+#   check_prefix;
+check_prefix() {
+  if [[ -z "$PREFIX_PATTERN" || "$FILE" != include/* || "$BRACES" -gt 0 || "$PARENTHESES" -gt 0 ]]; then
+    return;
+  fi;
+  if [[ "$PREVIOUS" != [A-Za-z_]* || "$PREVIOUS" =~ $PREFIX_PATTERN ]]; then
+    return;
+  fi;
+  if [[ "$BEFORE_PREVIOUS" == [A-Za-z_]* || "$BEFORE_PREVIOUS" == '*' ]]; then
+    report "$PREVIOUS" "is a public function: start it with a prefix of the library, $FUNCTION_PREFIXES.";
+  fi;
+}
+
+# Function to follow the values of an enum, and the depth of the code.
+#
+# Arguments:
+#   $1 - The token.
+#
+# Usage:
+#   follow '{';
+follow() {
+  local token=$1;
+  if [ "$token" = 'enum' ]; then
+    ENUM_STEP='name';
+    ENUM_PARENTHESES=$PARENTHESES;
+  elif [[ "$ENUM_STEP" == 'name' && "$token" == '{' ]]; then
+    ENUM_STEP='value';
+  elif [[ "$ENUM_STEP" == 'name' && "$token" != [A-Za-z_]* ]]; then
+    ENUM_STEP='';
+  elif [[ "$ENUM_STEP" == 'after value' && "$token" == ',' && "$PARENTHESES" -eq "$ENUM_PARENTHESES" ]]; then
+    ENUM_STEP='value';
+  elif [ "$token" = '}' ]; then
+    ENUM_STEP='';
+  fi;
+  case "$token" in
+    '{') BRACES=$((BRACES + 1)) ;;
+    '}') BRACES=$((BRACES - 1)) ;;
+    '(') PARENTHESES=$((PARENTHESES + 1)) ;;
+    ')') PARENTHESES=$((PARENTHESES - 1)) ;;
+  esac;
+}
+
+# Function to remember a token as the one before the next. A struct and its tag
+# are one token, the type.
+#
+# Arguments:
+#   $1 - The token.
+#
+# Usage:
+#   remember int;
+remember() {
+  local token=$1;
+  if [[ "$PREVIOUS" == 'struct' || "$PREVIOUS" == 'union' || "$PREVIOUS" == 'enum' ]] && [[ "$token" == [A-Za-z_]* ]]; then
+    PREVIOUS="$PREVIOUS $token";
+    return;
+  fi;
+  BEFORE_PREVIOUS=$PREVIOUS;
+  PREVIOUS=$token;
+}
+
+# Function to check a token of a line that starts with #. Its first word says what
+# the others are. They are not code of the file yet, so nothing follows them.
+#
+# Arguments:
+#   $1 - The token.
+#
+# Usage:
+#   check_directive_token 'EXAMPLE_LIMIT';
+check_directive_token() {
+  local token=$1;
+  case "$DIRECTIVE_STEP" in
+    'word')
+      DIRECTIVE_STEP='code';
+      case "$token" in
+        'include' | 'error' | 'warning' | 'pragma') DIRECTIVE_STEP='text' ;;
+        'define') DIRECTIVE_STEP='macro' ;;
+        [A-Za-z_]*) check_name "$token" ;;
+      esac;
+      ;;
+    'macro')
+      DIRECTIVE_STEP='code';
+      if [ -n "${IS_ALLOWED[$token]:-}" ]; then
+        printf 'used\t%s\n' "$token";
+      fi;
+      if [[ "$token" == *[a-z]* ]]; then
+        report "$token" 'is a macro: write it in capitals.';
+      fi;
+      ;;
+    'code')
+      if [[ "$token" == [A-Za-z_]* ]]; then
+        check_name "$token";
+      fi;
+      ;;
+  esac;
+}
+
+# Function to check the names of the code in FILE_LINES.
+#
+# Arguments:
+#   $1 - How many lines of the file stand before it.
+#
+# Usage:
+#   check_code 0;
+check_code() {
+  local lines_before=$1;
+  local index=0;
+  local token='';
+  local new_lines='';
+  local directive_end=0;
+  PREVIOUS='';
+  BEFORE_PREVIOUS='';
+  ENUM_STEP='';
+  BRACES=0;
+  PARENTHESES=0;
+  split_lines;
+  for index in "${!TOKEN_KINDS[@]}"; do
+    token=${TOKEN_TEXTS[index]};
+    NAME_LINE=$((TOKEN_LINES[index] + lines_before));
+    case "${TOKEN_KINDS[index]}" in
+      'comment') continue ;;
+      'directive')
+        new_lines=${token//[!$'\n']/};
+        directive_end=$((NAME_LINE + ${#new_lines}));
+        DIRECTIVE_STEP='word';
+        continue;
+        ;;
+      'string' | 'character') token='"' ;;
+    esac;
+    if [ "$NAME_LINE" -le "$directive_end" ]; then
+      check_directive_token "$token";
+      continue;
+    fi;
+    if [ "$token" = '(' ]; then
+      check_prefix;
+    elif [[ "$token" == [A-Za-z_]* ]]; then
+      check_name "$token";
+    fi;
+    follow "$token";
+    remember "$token";
+  done;
+}
+
+# Function to check the C blocks of a README. Its other lines are not code.
+#
+# Usage:
+#   check_blocks;
+check_blocks() {
+  local readme_lines=("${FILE_LINES[@]}");
+  local number=0;
+  local first_line=0;     # The number of the block's first line, or 0 outside a block.
+  FILE_LINES=();
+  for number in "${!readme_lines[@]}"; do
+    if [[ ! "${readme_lines[number]}" =~ $FENCE_PATTERN ]]; then
+      if [ "$first_line" -gt 0 ]; then
+        FILE_LINES+=("${readme_lines[number]}");
+      fi;
+      continue;
+    fi;
+    if [ "$first_line" -gt 0 ]; then
+      check_code "$((first_line - 1))";
+      first_line=0;
+      FILE_LINES=();
+    elif [[ "${readme_lines[number]}" =~ $CODE_FENCE_PATTERN ]]; then
+      first_line=$((number + 2));
+    fi;
+  done;
+  if [ "$first_line" -gt 0 ]; then
+    check_code "$((first_line - 1))";
+  fi;
+}
+
+# Function to check one file, and to print what report() and check_name() say.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   check_file src/csv.c;
+check_file() {
+  FILE=$1;
+  local file_name=${FILE##*/};
+  read_plain_lines "$FILE" || return 1;
+  if [ "${#FILE_LINES[@]}" -eq 0 ]; then
+    return;
+  fi;
+  if [[ "$FILE" == *.md ]]; then
+    check_blocks;
+    return;
+  fi;
+  if [[ ! "$file_name" =~ $FILE_NAME_PATTERN ]]; then
+    NAME_LINE=1;
+    report "$file_name" 'is a file: write its name in snake_case.';
+  fi;
+  check_code 0;
+}
+
+ALLOWED_NAMES=$1;
+FUNCTION_PREFIXES=$2;
+shift 2;
+declare -A IS_ALLOWED=();
+for name in $ALLOWED_NAMES; do
+  IS_ALLOWED[$name]=1;
+done;
+PREFIX_PATTERN='';
+for prefix in $FUNCTION_PREFIXES; do
+  PREFIX_PATTERN+="${PREFIX_PATTERN:+|}$prefix";
+done;
+if [ -n "$PREFIX_PATTERN" ]; then
+  PREFIX_PATTERN="^($PREFIX_PATTERN)_";
+fi;
+
+# A directive's tokens are needed here one by one.
+SPLITS_DIRECTIVES=1;
+check_side_by_side check_file "$@";
+
+# Print each wrong name once, where it stands first in the order of the files.
+exit_code=0;
+declare -A is_printed=();
+declare -A is_used=();
+while IFS=$'\t' read -r kind name text; do
+  if [ "$kind" = 'used' ]; then
+    is_used[$name]=1;
+  elif [ -z "${is_printed[$name]:-}" ]; then
+    is_printed[$name]=1;
+    echo "$text";
+    exit_code=1;
+  fi;
+done < <(print_results);
+for name in $ALLOWED_NAMES; do
+  if [ -z "${is_used[$name]:-}" ]; then
+    echo "library.conf: ALLOWED_NAMES holds $name, which is not in the code.";
+    exit_code=1;
+  fi;
+done;
+exit "$exit_code";

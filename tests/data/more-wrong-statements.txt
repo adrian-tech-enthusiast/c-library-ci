@@ -71,3 +71,5 @@ src/more_wrong_statements.c:229: write the whole statement on one line.
 src/more_wrong_statements.c:233: write the list on one line, or each value on a line of its own.
 src/more_wrong_statements.c:244: start the message with "Error: ".
 src/more_wrong_statements.c:245: start the message with "Error: ".
+src/more_wrong_statements.c:368: set the variable on the line before the condition.
+src/more_wrong_statements.c:371: set the variable on the line before the condition.

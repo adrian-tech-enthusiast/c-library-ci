@@ -362,3 +362,14 @@ static const int *more_long_list = (const int[]){
   52,
   53
 };
+
+/* A shift that is an assignment too. */
+static int more_shifts(int first) {
+  if (first <<= 1) {
+    first = 4;
+  }
+  while (first >>= 1) {
+    first = 0;
+  }
+  return first;
+}
