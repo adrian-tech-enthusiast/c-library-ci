@@ -162,13 +162,17 @@ is_product() {
       ;;
   esac;
   if [ "${CODE_TEXTS[before]}" = ')' ]; then
+    # The type in sizeof(int) looks like a cast, but the whole is a number.
+    case "${CODE_TEXTS[PARTNERS[before] - 1]}" in
+      'sizeof' | '_Alignof') return 0 ;;
+    esac;
     ! is_cast "$before";
     return;
   fi;
   [ "${CODE_TEXTS[before]}" = ']' ];
 }
 
-# Function to report *(p + i).
+# Function to report *(p + i), also with a cast in it: *(const int *)(p + i).
 #
 # Arguments:
 #   $1 - The index of the *.
@@ -177,11 +181,15 @@ is_product() {
 #   check_star 17;
 check_star() {
   local star=$1;
+  local start=$((star + 1));
   local index=0;
-  if [ "${CODE_TEXTS[star + 1]:-}" != '(' ] || is_product "$star"; then
+  while [ "${CODE_TEXTS[start]:-}" = '(' ] && is_cast "${PARTNERS[start]}"; do
+    start=$((PARTNERS[start] + 1));
+  done;
+  if [ "${CODE_TEXTS[start]:-}" != '(' ] || is_product "$star"; then
     return;
   fi;
-  for ((index = star + 2; index < PARTNERS[star + 1]; index++)); do
+  for ((index = start + 1; index < PARTNERS[start]; index++)); do
     case "${CODE_TEXTS[index]}" in
       '(' | '[' | '{') index=${PARTNERS[index]} ;;
       '+' | '-')

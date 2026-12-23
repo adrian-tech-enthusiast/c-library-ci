@@ -108,7 +108,7 @@ pointer-to-int.c | pointer to int | gcc | [-Werror=pointer-to-int-cast]
 pointer-from-a-number.c | pointer from a number | nobody | waits for #28: clang-tidy, performance-no-int-to-ptr
 zero-for-null.c | 0 for NULL | nobody | a script could see it: gcc has -Wzero-as-null-pointer-constant for it, which isn't on
 memcmp-of-structs.c | memcmp of structs | nobody | waits for #28: clang-tidy, bugprone-suspicious-memory-comparison
-memcpy-onto-itself.c | memcpy onto itself | nobody | gcc can't see it: Ubuntu's gcc makes it a __memcpy_chk(), which the sanitizers don't look at | example_memcpy_onto_itself(5)
+memcpy-onto-itself.c | memcpy onto itself | sanitizers | memcpy-param-overlap | example_memcpy_onto_itself(5)
 memcpy-of-null-0-bytes.c | memcpy of NULL, 0 bytes | sanitizers | null pointer passed as argument 2, which is declared to never be null | example_memcpy_of_null_0_bytes(NULL, 0)
 no-overflow-check.c | no overflow check | nobody | gcc can't see it: C lets a product of unsigned numbers wrap | free(example_no_overflow_check((size_t)1 << 61))
 wrong-type-s-size.c | wrong type's size | analyzer | [-Werror=analyzer-allocation-size]

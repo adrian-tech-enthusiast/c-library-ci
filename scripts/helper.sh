@@ -32,7 +32,9 @@ FAMILY_WARNING_FLAGS=(
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
 # "undefined" doesn't look at a double that is too large for an int.
-SANITIZER_FLAGS=(-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all);
+# Some systems let gcc turn memcpy() into a __memcpy_chk(), which the sanitizers
+# don't look at. -U_FORTIFY_SOURCE leaves it a memcpy().
+SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all);
 # Fill a new block to its end, and not only its first 4,096 bytes, with a byte that
 # isn't 0. Otherwise a value that nobody set often looks like a 0.
 SANITIZER_OPTIONS='max_malloc_fill_size=100000000';

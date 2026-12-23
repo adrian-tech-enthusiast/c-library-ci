@@ -282,7 +282,7 @@ workflows name another commit than it does.
 ## What the checks find
 
 The self-test holds 188 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 111 of 188 planted mistakes. Found means that a message is about this
+name in capitals. The checks find 112 of 188 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 

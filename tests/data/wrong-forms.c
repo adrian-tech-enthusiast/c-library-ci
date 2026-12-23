@@ -9,6 +9,7 @@
 #define THIRD_LIMIT 0x1Fu // __attribute__ in a note, and 010
 #define FOURTH_TEXT "volatile 010 3ul"
 #if FIRST_LIMIT > 010
+#elif FIRST_LIMIT < 007
 #endif
 
 // What passes, although it looks like one of the forms below.
@@ -30,7 +31,13 @@ int allowed_forms(int first, int second) {
   answer = 3 * (second + 2);
   answer = (first) * (second + 2);
   answer = first_step(first, second) * (second - 2);
+  answer = sizeof(int) * (second + 1);
+  answer = sizeof(struct pair) * (second + 1);
+  answer = sizeof(uint8_t) * (second + 1);
+  answer = sizeof(int *) * (second + 1);
+  answer = _Alignof(int) * (second + 1);
   answer = *(int *)find_place(first + 1);
+  answer = *(int *)(find_place(first + 1));
   answer = *(find_place(first + 1));
   answer = _Generic(first, int: 1, default: 2);
   struct point place = (struct point){.x = first, .y = second};
@@ -82,6 +89,8 @@ int wrong_forms(int *values, int first, int second) {
   first = (const struct point *)*(values + first);
   return *(1 + values);
   first = sizeof *(values + 1);
+  first = *(const int *)(values + 4);
+  first = *(int *)(void *)(values + 4);
   first > 3 ? first_step(first, 1) : second_step(first, 1);
   first > 3 && first_step(first, 1);
   first > 3 || first_step(first, 1);
