@@ -29,6 +29,7 @@ jobs:
           - sanitizers
           - valgrind
           - analyzer
+          - coverage
     defaults:
       run:
         shell: bash

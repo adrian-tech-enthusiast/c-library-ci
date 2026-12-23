@@ -27,6 +27,10 @@ FAMILY_WARNING_FLAGS=(
   -Wnested-externs
 );
 SANITIZER_FLAGS=(-fsanitize=address,undefined -fno-sanitize-recover=all);
+# Without optimization each line keeps its own count. Every function is kept, so
+# one that no test calls is counted too. The other checks look at the warnings:
+# without optimization gcc gives false ones.
+COVERAGE_FLAGS=(-O0 --coverage -fkeep-inline-functions -fkeep-static-functions -fprofile-update=atomic -w);
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
 MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory the tests may take under Valgrind, in GB.
@@ -806,6 +810,68 @@ run_analyzer() {
   COMPILE_FLAGS+=(-fanalyzer "$ANALYZER_LEVEL");
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
+}
+
+# Function to print the name of the gcov that reads what the compiler wrote:
+# gcov-14 for gcc-14.
+#
+# Outputs:
+#   The command's name.
+#
+# Usage:
+#   gcov_command=$(get_gcov_command);
+get_gcov_command() {
+  local compiler_name=${COMPILER##*/};
+  local compiler_folder=${COMPILER%"$compiler_name"};
+  local gcov_name=${compiler_name/gcc/gcov};
+  # A program with another name that runs gcc has the usual gcov.
+  if [ "$gcov_name" = "$compiler_name" ]; then
+    compiler_folder='';
+    gcov_name='gcov';
+  fi;
+  echo "$compiler_folder$gcov_name";
+}
+
+# Function to measure which lines and branches of src/ and include/ the tests
+# run, and to compare the ones that don't run with .github/coverage.txt (see
+# coverage.py).
+#
+# Arguments:
+#   $1 - "write" to write .github/coverage.txt instead; empty to compare.
+#
+# Usage:
+#   run_coverage write;
+run_coverage() {
+  local action=$1;
+  local build_path="$PROJECT_PATH/build/coverage";
+  local gcov_command='';
+  local record_files=();
+  if [ -n "$action" ] && [ "$action" != 'write' ]; then
+    fail "coverage has one argument, write, and not \"$action\".";
+  fi;
+  gcov_command=$(get_gcov_command);
+  if ! command -v "$gcov_command" > /dev/null; then
+    fail "$gcov_command is not installed.";
+  fi;
+  prepare_flags;
+  # The last level on the command line counts.
+  COMPILE_FLAGS+=("${COVERAGE_FLAGS[@]}");
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+  run_tests "$build_path" "$build_path";
+
+  # Read the counts of each source of each test program.
+  list_files record_files '*.gcno' "$build_path";
+  cd "$build_path" || exit 1;
+  "$gcov_command" --json-format --stdout --branch-probabilities --branch-counts "${record_files[@]}" > counts.json;
+  if [ $? -ne 0 ]; then
+    fail "$gcov_command cannot read what the tests ran.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+  python3 -I "$SCRIPTS_PATH/coverage.py" "$PROJECT_PATH" "$NAME" "$build_path/counts.json" "$action";
+  if [ $? -ne 0 ]; then
+    fail "the tests leave out the places above, or .github/coverage.txt is out of date. README.md of c-library-ci says what to do.";
+  fi;
 }
 
 # Function to copy the built library and its headers where the compiler finds

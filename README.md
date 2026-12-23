@@ -11,9 +11,10 @@ small files; everything they do is here, at a version the library chooses.
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer |
+| `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
-All four compile with the same strict warnings, and a warning is an error. CI runs them on
-every pull request. When a release is published, its workflow builds `lib<name>.so` and
+The first four compile with the same strict warnings, and a warning is an error. CI runs all
+five on every pull request. When a release is published, its workflow builds `lib<name>.so` and
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
 them. For a header-only library, one without `src/`, it attaches the headers.
 
@@ -35,7 +36,7 @@ where `main.c` returns 0 when every test passes. [example/](example/) is a compl
 4. Run `.github/build.sh`.
 
 A rule that protects `main` can wait for the check `Run Unit Testing`, which passes only
-when all four jobs do.
+when all five jobs do.
 
 ### Settings: `.github/library.conf`
 
@@ -129,6 +130,38 @@ code that is written another way:
 
 The log lists every place with its file and line, and what to write there.
 
+### The coverage: `.github/coverage.txt`
+
+The coverage is the share of lines and branches in `src/` and `include/` that the tests ran at
+least once. A branch is one way out of a condition, so `a && b` has four. The log shows the share of
+each file, and each place that didn't run:
+
+```
+src/example.c: lines 95.8% of 24, branches 93.7% of 16
+libexample: lines 95.8% of 24, branches 93.7% of 16
+Places that no test runs, and that .github/coverage.txt doesn't name:
+  src/example.c:22: one way never taken: if (result == NULL) {
+  src/example.c:23: never run: return NULL;
+```
+
+Write a test for it. When no test can get there, add a line to `.github/coverage.txt` that says why:
+
+```
+src/example.c | example_repeat | return NULL; | the reason
+```
+
+It holds the file, the function, the text of the line and the reason. The text stands there and
+not the line's number, so a change above it doesn't move it. Two equal lines of code in one
+function need two lines in the list. A line that starts with `#` is a comment.
+
+The job fails for a place that isn't in the list, for a line of the list whose place runs now or
+is gone, and for one without a reason. So the list only gets shorter. Without the file, every place
+that didn't run is an error.
+
+A library that starts to use the check writes its list with `.github/build.sh coverage write`. Each
+place gets the reason `no test yet`, and the library is done when no line has that reason any more.
+Written again, the list keeps its comments and the reasons that are there.
+
 ### The README's examples
 
 Every C block of the library's `README.md` that has an `int main` is an example. It is compiled
@@ -143,7 +176,8 @@ In both, the installed headers are included with angle brackets: `#include <json
 
 ```bash
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
-.github/build.sh sanitizers      # or valgrind, or analyzer
+.github/build.sh sanitizers      # or valgrind, analyzer or coverage
+.github/build.sh coverage write  # writes the list of the places that no test runs
 .github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
 ```
