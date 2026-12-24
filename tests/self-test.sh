@@ -1538,6 +1538,17 @@ case_an_unknown_job() {
   expect fails unit-test 'unknown job "unit-test"';
 }
 
+# A wrong name for a case of this test, behind a right one.
+case_an_unknown_case() {
+  local log_file="$CASE_PATH/report.log";
+  if "$REPOSITORY_PATH/tests/self-test.sh" an_unknown_job case_a_leak > "$log_file" 2>&1; then
+    report "the self-test passes for a case that it doesn't have.";
+  fi;
+  if ! grep -qxF 'Error: there is no case with the name case_a_leak.' "$log_file"; then
+    report "the self-test doesn't name the case that it doesn't have.";
+  fi;
+}
+
 case_a_pin() {
   add_pin public;
   expect_failures '';
@@ -1547,6 +1558,20 @@ case_a_pin() {
   echo '# Another line.' >> .github/deps.txt;
   export CLONE_PAUSE_SECONDS=0;
   expect fails unit-tests 'cannot clone libword at v1.0.0';
+}
+
+# A pin with a function that C11 doesn't have. It passes in a library that has more
+# than C11 too, and is built again when that ends.
+case_a_pin_that_is_no_plain_c11() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  add_pin public;
+  sed -i 's/malloc(strlen(word) + 1)/strdup(word)/' "$pin_path/src/word.c";
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --all -m 'Copy a word with strdup()';
+  git -C "$pin_path" tag --force v1.0.0 > /dev/null;
+  echo 'C_STANDARD="gnu17"' >> .github/library.conf;
+  expect passes unit-tests;
+  sed -i '/^C_STANDARD=/d' .github/library.conf;
+  expect fails unit-tests 'libword v1.0.0 does not compile with -std=c11.';
 }
 
 # Function to let only the tests use libword, after add_pin().
@@ -1642,7 +1667,7 @@ case_libraries_for_the_tests_that_need_another() {
   replace .github/deps.txt 'libword v1.0.0 public' 'libword v1.0.0 public tests';
   expect passes unit-tests;
   replace .github/deps.txt 'libline v2.0.0 public tests' 'libline v2.0.0 public';
-  expect fails unit-tests 'libline did not compile';
+  expect fails unit-tests 'libline v2.0.0 does not compile';
 }
 
 # Its header for the analyzer counts for the tests too.
@@ -1928,6 +1953,12 @@ run_case() {
 
 # Choose the cases: the ones named, or all.
 cases=("$@");
+for case_name in "${cases[@]}"; do
+  if ! declare -F "case_$case_name" > /dev/null; then
+    echo "Error: there is no case with the name $case_name." >&2;
+    exit 1;
+  fi;
+done;
 if [ "${#cases[@]}" -eq 0 ]; then
   mapfile -t cases < <(compgen -A function case_ | sed 's/^case_//');
 fi;

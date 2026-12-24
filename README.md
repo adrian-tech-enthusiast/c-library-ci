@@ -79,8 +79,10 @@ libfile v1.1.0 public
 ```
 
 Each job builds them from source with its own flags, so that the sanitizers and Valgrind
-see inside them too. Nothing is installed on the machine. To use libraries that are built
-already, set `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
+see inside them too. They are compiled as plain C11 as well, or with the library's own
+`C_STANDARD`. When a release needs more than that, the job fails and names it: pin a newer
+one. Nothing is installed on the machine. To use libraries that are built already, set
+`DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
 `TEST_LINK`:
@@ -240,8 +242,8 @@ section `## Standards and papers`, with a link beside it: in the same row, list 
 
 | Source | How the code writes it |
 |---|---|
-| a standard of the IETF, NIST or ISO | `RFC 5424`, `FIPS 180-4`, `ISO 8601` |
-| a paper | `https://arxiv.org/abs/1412.6980`, `https://doi.org/10.1000/182` |
+| a standard of the IETF, NIST or ISO | `RFC 5424` or `https://www.rfc-editor.org/rfc/rfc5424`, `FIPS 180-4`, `ISO 8601` |
+| a paper | `https://arxiv.org/abs/1412.6980` or `https://arxiv.org/pdf/1412.6980`, `https://doi.org/10.1000/182` |
 
 - **Other sources,** such as POSIX or a page without a DOI, belong into the section too, but nobody asks
   for them.
