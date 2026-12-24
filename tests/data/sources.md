@@ -36,6 +36,8 @@ RFC 1204 https://www.rfc-editor.org/rfc/rfc1204
 5. [Adam](https://arxiv.org/abs/1412.6980), and [another one](https://arxiv.org/abs/1706.03762)
 6. [A paper](https://doi.org/10.1016/s0893-6080(05)80023-1), [one more](https://doi.org/10.1000/170)
    and [a third one](https://doi.org/10.1000/184-2).
+7. [A paper as a file](https://arxiv.org/pdf/2001.00002v3.pdf)
+8. [The log](https://www.rfc-editor.org/rfc/rfc1011.txt)
 
 ## Later
 

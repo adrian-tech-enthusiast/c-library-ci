@@ -56,3 +56,19 @@ const char *text = "RFC 1502";
 RFC
 1503 stands on lines without a star.
 */
+
+/**
+ * The same paper has two addresses. Found: https://arxiv.org/pdf/1412.6980v9 and
+ * https://arxiv.org/abs/2001.00002. Missing: https://arxiv.org/pdf/2001.00001.pdf.
+ */
+int paper_as_a_file;
+
+/**
+ * An RFC as an address alone. Found: https://www.rfc-editor.org/rfc/rfc1001.html and
+ * RFC 1011. Missing: https://www.rfc-editor.org/rfc/rfc1601,
+ * (https://datatracker.ietf.org/doc/html/rfc1602#section-2), and two in one line:
+ * http://tools.ietf.org/html/rfc1603|http://tools.ietf.org/html/rfc1604.
+ * No RFC: https://example.org/rfcs/1605, https://example.org/rfc1606a,
+ * https://example.org/my-rfc1607 and /rfc/rfc1608.
+ */
+int address_of_a_standard;

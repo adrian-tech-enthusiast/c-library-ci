@@ -6,10 +6,11 @@
 # A reader should see at once whose rules a library follows. So each source that the
 # code names has to stand in the README too, in the section "## Standards and
 # papers", with a link in the same row, list item or paragraph. A source is one of:
-#   RFC 5424                          also RFCs 5424 and RFC5424
+#   RFC 5424                          also RFCs 5424, RFC5424 and an address that
+#                                     ends with it: https://www.rfc-editor.org/rfc/rfc5424
 #   FIPS 180-4                        also FIPS PUB 180-4
 #   ISO 8601                          also ISO/IEC 8601-1:2019
-#   https://arxiv.org/abs/1412.6980   with or without a version, such as v9
+#   https://arxiv.org/abs/1412.6980   also /pdf/, with or without a version, such as v9
 #   https://doi.org/10.1000/182       also https://dx.doi.org/10.1000/182
 #
 # ISO/IEC 9899 is the C language itself, so it is left out. The code may say less than
@@ -39,7 +40,8 @@ LINK_PATTERN='https?://';
 ORGANIZATION='(RFCs?|FIPS( PUB)?|ISO(/[A-Z]+)*( T[RS])?)';
 STANDARD_PATTERN="(^|[^A-Za-z0-9_])$ORGANIZATION[ -]*([0-9]+(-[0-9]+)?)([^A-Za-z0-9_]|\$)";
 C_LANGUAGE_PATTERN='^ISO 9899(-|$)';
-ARXIV_PATTERN='https?://(www\.)?arxiv\.org/abs/(([A-Za-z.-]+/)?[0-9]+(\.[0-9]+)?)';
+RFC_ADDRESS_PATTERN='https?://[A-Za-z0-9./_-]*/rfc([0-9]+)([^A-Za-z0-9_]|$)';
+ARXIV_PATTERN='https?://(www\.)?arxiv\.org/(abs|pdf)/(([A-Za-z.-]+/)?[0-9]+(\.[0-9]+)?)';
 DOI_PATTERN='https?://(dx\.)?doi\.org/(10\.[0-9.]+/[^][[:space:]"<>|]+)';
 
 # A name that is cut at the end of its line, and the rest of it on the next line.
@@ -100,9 +102,14 @@ find_sources() {
     fi;
   done;
   rest=$text;
+  while [[ "$rest" =~ $RFC_ADDRESS_PATTERN ]]; do
+    rest=${rest#*"${BASH_REMATCH[0]}"};
+    FOUND_SOURCES+=("RFC ${BASH_REMATCH[1]}");
+  done;
+  rest=$text;
   while [[ "$rest" =~ $ARXIV_PATTERN ]]; do
     rest=${rest#*"${BASH_REMATCH[0]}"};
-    FOUND_SOURCES+=("https://arxiv.org/abs/${BASH_REMATCH[2]}");
+    FOUND_SOURCES+=("https://arxiv.org/abs/${BASH_REMATCH[3]}");
   done;
   rest=$text;
   while [[ "$rest" =~ $DOI_PATTERN ]]; do

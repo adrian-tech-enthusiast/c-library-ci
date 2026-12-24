@@ -27,3 +27,8 @@ src/sources.c:47: https://doi.org/10.1000/184 stands here, and not in the sectio
 src/sources.c:51: RFC 1501 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
 src/sources.c:53: RFC 1502 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
 src/sources.c:56: RFC 1503 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
+src/sources.c:62: https://arxiv.org/abs/2001.00001 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
+src/sources.c:68: RFC 1601 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
+src/sources.c:69: RFC 1602 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
+src/sources.c:70: RFC 1603 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.
+src/sources.c:70: RFC 1604 stands here, and not in the section "## Standards and papers" of README.md: name it there with its link.

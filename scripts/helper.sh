@@ -297,22 +297,24 @@ clone_pin() {
 # use the library's pins too, and the library's pins none of the tests.
 #
 # A pin was checked when it was released, so its warnings are left out here.
-# It is compiled as gnu17, which takes a release written before the C11 rule
-# as well as one written after it.
+# It is compiled with the standard of the library that needs it. In a plain C11
+# library, a pin with a keyword or a function that only gcc has stops the build.
 #
 # Arguments:
 #   $1 - The library's name.
-#   $2 - The folder with its clone.
-#   $3 - The folder whose lib/ and include/ it goes into: PINS_PATH or
+#   $2 - The tag.
+#   $3 - The folder with its clone.
+#   $4 - The folder whose lib/ and include/ it goes into: PINS_PATH or
 #        TEST_PINS_PATH.
-#   $4... - The flags the job adds, such as the sanitizers.
+#   $5... - The flags the job adds, such as the sanitizers.
 #
 # Usage:
-#   build_pin libstr "$pins_path/src/libstr" "$pins_path" "${SANITIZER_FLAGS[@]}";
+#   build_pin libstr v2.1.0 "$pins_path/src/libstr" "$pins_path" "${SANITIZER_FLAGS[@]}";
 build_pin() {
   local pin_name=$1;
-  local clone_path=$2;
-  local pins_path=$3;
+  local pin_tag=$2;
+  local clone_path=$3;
+  local pins_path=$4;
   local pin_sources=();
   local pin_objects=();
   local earlier_pin='';
@@ -320,7 +322,7 @@ build_pin() {
   local usable_paths=("$PINS_PATH");
   local usable_path='';
   local include_flags=();
-  shift 3;
+  shift 4;
   if [ "$pins_path" != "$PINS_PATH" ]; then
     usable_paths+=("$pins_path");
   fi;
@@ -340,9 +342,9 @@ build_pin() {
     include_flags+=(-I"$usable_path/include");
   done;
   mkdir -p "$clone_path/objects" && cd "$clone_path/objects" || exit 1;
-  "$COMPILER" "${BASE_FLAGS[@]}" -std=gnu17 -w "$@" "${include_flags[@]}" -c "${pin_sources[@]}";
+  "$COMPILER" "${BASE_FLAGS[@]}" -std="$C_STANDARD" -w "$@" "${include_flags[@]}" -c "${pin_sources[@]}";
   if [ $? -ne 0 ]; then
-    fail "$pin_name did not compile.";
+    fail "$pin_name $pin_tag does not compile with -std=$C_STANDARD. When it needs something that this standard does not have, .github/deps.txt needs a newer release of it.";
   fi;
 
   # Link them with the pins before it; --as-needed keeps the ones it uses.
@@ -402,7 +404,7 @@ prepare_pins() {
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
-  wanted_state="$compiler_version ${BASE_FLAGS[*]} $* $pins_text";
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} -std=$C_STANDARD $* $pins_text";
   if [ -f "$PINS_PATH/state.txt" ]; then
     built_state=$(cat "$PINS_PATH/state.txt");
     if [ "$built_state" = "$wanted_state" ]; then
@@ -426,7 +428,7 @@ prepare_pins() {
     fi;
     echo "==> pin $pin_name $pin_tag";
     clone_pin "$pin_name" "$pin_tag" "$visibility" "$PINS_PATH/src/$pin_name" < /dev/null;
-    build_pin "$pin_name" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
+    build_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
   done < "$pins_file";
   printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";
 }
