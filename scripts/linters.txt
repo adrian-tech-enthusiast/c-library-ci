@@ -1,0 +1,22 @@
+# What clang-tidy and cppcheck look for in every library. linters.sh reads this file. A line holds:
+#   tool | check | where | the options of the check, in clang-tidy's form, if it needs some
+# "src" stands for src/ and include/. "all" has tests/ too.
+#
+# A check is here because it finds a planted mistake that nobody else finds: mistakes.txt in
+# tests/data/mistakes/ says which one.
+clang-tidy | bugprone-integer-division | all
+clang-tidy | bugprone-suspicious-memory-comparison | all
+clang-tidy | bugprone-suspicious-string-compare | all
+clang-tidy | bugprone-too-small-loop-variable | all
+clang-tidy | bugprone-unused-return-value | src | bugprone-unused-return-value.AllowCastToVoid: true, bugprone-unused-return-value.CheckedFunctions: "^(remove|rename|fclose|fseek|setvbuf|snprintf|vsnprintf)$;^[a-z0-9]+_[a-z0-9_]+$"
+clang-tidy | clang-analyzer-core.NullDereference | all
+clang-tidy | clang-analyzer-deadcode.DeadStores | all
+clang-tidy | clang-analyzer-security.FloatLoopCounter | all
+clang-tidy | clang-analyzer-unix.StdCLibraryFunctions | all
+clang-tidy | misc-no-recursion | all
+clang-tidy | performance-no-int-to-ptr | all
+clang-tidy | readability-avoid-unconditional-preprocessor-if | all
+clang-tidy | readability-function-size | all | readability-function-size.ParameterThreshold: 9, readability-function-size.StatementThreshold: none
+cppcheck | bitwiseOnBoolean | all
+cppcheck | comparePointers | all
+cppcheck | duplicateBreak | all

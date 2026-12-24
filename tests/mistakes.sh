@@ -35,7 +35,7 @@ if [ $? -ne 0 ]; then
   echo "Error: cannot create a folder for the mistakes." >&2;
   exit 1;
 fi;
-trap 'rm -rf "$PROJECT_PATH" "$RESULTS_PATH"' EXIT;
+trap 'rm -rf "$PROJECT_PATH"' EXIT;
 JOB='unit-tests';
 source "$SCRIPTS_PATH/helper.sh" || exit 1;
 source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
@@ -222,7 +222,9 @@ prepare_flags;
 ANALYZER_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
 build_calls;
 
-{
+# check_side_by_side() sets a trap of its own for its results. In a shell of its own,
+# that doesn't replace the one above.
+(
   "$SCRIPTS_PATH/names.sh" '' 'example' src/*.[ch] 2>&1 | print_messages names.sh;
   "$SCRIPTS_PATH/style.sh" src/*.[ch] 2>&1 | print_messages style.sh;
   "$SCRIPTS_PATH/statements.sh" src/*.[ch] 2>&1 | print_messages statements.sh;
@@ -230,12 +232,17 @@ build_calls;
     "$SCRIPTS_PATH/forms.sh" src/*.[ch] 2>&1 | print_messages forms.sh;
   fi;
   "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
+  "$SCRIPTS_PATH/linters.sh" '' src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages linters.sh;
   check_side_by_side compile_mistake src/*.[ch];
   print_results;
   rm -rf "$RESULTS_PATH";
   check_side_by_side run_mistake "${CALLED_NUMBERS[@]}";
   print_results;
-} > "$PROJECT_PATH/messages.txt";
+  exit 0;
+) > "$PROJECT_PATH/messages.txt";
+if [ $? -ne 0 ]; then
+  fail "the mistakes could not be checked.";
+fi;
 if [ "$ACTION" = 'messages' ]; then
   sort -u "$PROJECT_PATH/messages.txt";
   exit 0;

@@ -19,7 +19,8 @@ permissions:
 jobs:
   check:
     name: ${{ matrix.check }}
-    runs-on: ubuntu-latest
+    # This version of Ubuntu has the versions of clang-tidy and cppcheck that linters.sh asks for.
+    runs-on: ${{ matrix.check == 'linters' && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -29,6 +30,7 @@ jobs:
           - sanitizers
           - valgrind
           - analyzer
+          - linters
           - coverage
     defaults:
       run:
@@ -43,20 +45,22 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Valgrind
-        if: matrix.check == 'valgrind'
+      - name: Install the tools of the check
+        if: matrix.check == 'valgrind' || matrix.check == 'linters'
+        env:
+          PACKAGES: ${{ matrix.check == 'linters' && 'clang-tidy-21 cppcheck' || 'valgrind libc6-dbg' }}
         run: |
           # The runner's package server is very slow at times. A try that takes too long
           # is stopped, and the next one asks Ubuntu's own server.
           for seconds in 60 120 120; do
             if sudo timeout "$seconds" apt-get update \
-              && sudo timeout "$seconds" apt-get install -y --no-install-recommends valgrind libc6-dbg; then
+              && sudo timeout "$seconds" apt-get install -y --no-install-recommends $PACKAGES; then
               exit 0;
             fi;
-            echo "Warning: Valgrind could not be installed within $seconds seconds. Trying Ubuntu's own server.";
+            echo "Warning: $PACKAGES could not be installed within $seconds seconds. Trying Ubuntu's own server.";
             sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt;
           done;
-          echo "Error: Valgrind could not be installed in three tries.";
+          echo "Error: $PACKAGES could not be installed in three tries.";
           exit 1;
 
       - name: Run the check

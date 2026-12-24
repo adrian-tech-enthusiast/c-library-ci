@@ -90,6 +90,7 @@ STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
+CHECKS_OFF='';             # What clang-tidy and cppcheck leave out, such as misc-no-recursion.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
@@ -148,7 +149,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -1191,6 +1192,60 @@ run_analyzer() {
     COMPILE_FLAGS+=("$level");
     build_tests "$build_path/$level" "$build_path/$level";
   done;
+}
+
+# Function to let clang-tidy and cppcheck look at the library and its tests (see
+# linters.sh).
+#
+# They get the flags that say how to read a file, and none of the others: those
+# are gcc's.
+#
+# Usage:
+#   run_linters;
+run_linters() {
+  local library_sources=();
+  local test_sources=();
+  local library_flags=();
+  local test_flags=();
+  local word='';
+  local findings='';
+  local finding='';
+  local -A printed_findings=();
+  local status=0;
+  prepare_flags;
+  cd "$PROJECT_PATH" || exit 1;
+  for word in "${COMPILE_FLAGS[@]}"; do
+    if [[ "$word" =~ ^-(I|std=|march=) ]]; then
+      library_flags+=("$word");
+    fi;
+  done;
+  for word in $TEST_DEFINES; do
+    test_flags+=(-D"$word");
+  done;
+  for word in $CHECKS_OFF; do
+    echo "==> $word is off: library.conf names it in CHECKS_OFF.";
+  done;
+
+  # The tests have flags of their own. A header-only library has no source.
+  list_files library_sources '*.c' "$PROJECT_PATH/src";
+  list_files test_sources '*.c' "$PROJECT_PATH/tests";
+  if [ "${#library_sources[@]}" -gt 0 ]; then
+    findings=$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}") || status=1;
+  fi;
+  if [ "${#test_sources[@]}" -gt 0 ]; then
+    findings+=$'\n'$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${test_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}") || status=1;
+  fi;
+
+  # A finding in a header comes with every file that includes it.
+  while IFS= read -r finding; do
+    if [[ -n "$finding" && -z "${printed_findings[$finding]:-}" ]]; then
+      printed_findings[$finding]=1;
+      echo "$finding" >&2;
+    fi;
+  done <<< "$findings";
+  if [ "$status" -ne 0 ]; then
+    fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
+  fi;
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:

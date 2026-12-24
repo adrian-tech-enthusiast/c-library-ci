@@ -18,6 +18,7 @@
 #                   undefined-behaviour sanitizers
 #   valgrind        run the tests under Valgrind's Memcheck
 #   analyzer        compile the library and its tests with gcc's analyzer
+#   linters         look at the library and its tests with clang-tidy and cppcheck
 #   coverage        measure which lines and branches the tests run, and compare
 #                   the others with .github/coverage.txt, and the result with
 #                   the badges; "coverage write" writes the list and the badges
@@ -86,9 +87,10 @@ case "$JOB" in
   sanitizers) run_sanitizers ;;
   valgrind) run_valgrind ;;
   analyzer) run_analyzer ;;
+  linters) run_linters ;;
   coverage) run_coverage "$JOB_ARGUMENT" ;;
   install) install_library "${PREFIX:-/usr/local}" ;;
   attach) attach_release_files "$JOB_ARGUMENT" ;;
-  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, coverage, install or attach." ;;
+  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, linters, coverage, install or attach." ;;
 esac;
 echo "$NAME: $JOB passed.";
