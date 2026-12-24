@@ -16,25 +16,28 @@ permissions:
 jobs:
   self-test:
     name: Self-test
-    runs-on: ubuntu-latest
+    # This version of Ubuntu has the versions of clang-tidy and cppcheck that linters.sh asks for.
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v6
 
-      - name: Install Valgrind
+      - name: Install Valgrind, clang-tidy and cppcheck
+        env:
+          PACKAGES: valgrind libc6-dbg clang-tidy-21 cppcheck
         run: |
           # The runner's package server is very slow at times. A try that takes too long
           # is stopped, and the next one asks Ubuntu's own server.
           for seconds in 60 120 120; do
             if sudo timeout "$seconds" apt-get update \
-              && sudo timeout "$seconds" apt-get install -y --no-install-recommends valgrind libc6-dbg; then
+              && sudo timeout "$seconds" apt-get install -y --no-install-recommends $PACKAGES; then
               exit 0;
             fi;
-            echo "Warning: Valgrind could not be installed within $seconds seconds. Trying Ubuntu's own server.";
+            echo "Warning: the tools could not be installed within $seconds seconds. Trying Ubuntu's own server.";
             sudo sed -i '/azure/d' /etc/apt/apt-mirrors.txt;
           done;
-          echo "Error: Valgrind could not be installed in three tries.";
+          echo "Error: the tools could not be installed in three tries.";
           exit 1;
 
       - name: Run the self-test

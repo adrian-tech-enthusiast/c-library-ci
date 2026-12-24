@@ -11,11 +11,12 @@ small files; everything they do is here, at a version the library chooses.
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
+| `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
 The first three compile with the same strict warnings, and a warning is an error. In `src/`, that
 includes a function that takes more than 8,192 bytes of the stack. CI runs all
-five on every pull request. When a release is published, its workflow builds `lib<name>.so` and
+six on every pull request. When a release is published, its workflow builds `lib<name>.so` and
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
 them. For a header-only library, one without `src/`, it attaches the headers.
 
@@ -38,7 +39,7 @@ where `main.c` returns 0 when every test passes. [example/](example/) is a compl
 5. Run `.github/build.sh coverage write`, and show the [badges](#the-badges) in `README.md`.
 
 A rule that protects `main` can wait for the check `Run Unit Testing`, which passes only
-when all five jobs do.
+when all six jobs do.
 
 ### Settings: `.github/library.conf`
 
@@ -58,15 +59,16 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
-Four more are for a library that isn't ready for the rules. Put a comment above each with
-the reason, or with the issue that removes it:
+Five more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
+with the reason, or with the issue that removes it:
 
 | Setting | What it changes |
 |---|---|
 | `STRICT_WARNINGS="no"` | keeps only `-Wall` and `-pedantic-errors` |
 | `C_STANDARD="gnu17"` | compiles with another standard than C11 |
 | `ANALYZER_LEVEL="-O0"` | runs the analyzer at one optimization level, or at others than `"-O0 -O3"`: a level can hide a fault or report one that isn't there |
-| `SKIPPED_CHECKS="valgrind"` | leaves out the checks it names, and says so in the log |
+| `SKIPPED_CHECKS="valgrind"` | leaves out the jobs it names, and says so in the log |
+| `CHECKS_OFF="misc-no-recursion"` | turns off single checks of the `linters` job, by the names in [the table](#what-clang-tidy-and-cppcheck-look-for), and says so in the log. A parser whose depth has a limit may call itself, for example |
 
 ### Libraries it needs: `.github/deps.txt`
 
@@ -253,6 +255,35 @@ section `## Standards and papers`, with a link beside it: in the same row, list 
 - **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open each
   one yourself when you write it.
 
+### What clang-tidy and cppcheck look for
+
+Both tools have hundreds of checks, and most of them say too much. The `linters` job has the ones that
+find a mistake which no other job sees. The log shows the file, the line and the name of the check:
+
+| Check | What it finds, and what to do |
+|---|---|
+| `bugprone-integer-division` | a division of two integers whose result becomes a `double`: the digits after the point are gone. Convert one of them first |
+| `bugprone-suspicious-memory-comparison` | `memcmp()` of structs or of floating-point values: the bytes between two members can differ, and 0.0 and -0.0 do. Compare the members |
+| `bugprone-suspicious-string-compare` | `if (strcmp(a, b))`, which reads as "equal" and means the opposite. Compare with 0 |
+| `bugprone-too-small-loop-variable` | a counter whose type is smaller than the one of its end, so that the loop may never end. Use `size_t` |
+| `bugprone-unused-return-value` | a result that nobody looks at, of the library's own functions and of `remove()`, `rename()`, `fclose()`, `fseek()`, `setvbuf()` and `snprintf()`. Check it, or write `(void)` before the call and the reason above it. Only in `src/` and `include/` |
+| `clang-analyzer-core.NullDereference` | a way through the code on which a pointer is `NULL` when it is used, such as the one that `getenv()` gives. Check it first |
+| `clang-analyzer-deadcode.DeadStores` | a value that is stored and never read. Remove it, or use it |
+| `clang-analyzer-security.FloatLoopCounter` | a loop that counts with a `double`: the steps add up to another number of rounds. Count with an integer |
+| `clang-analyzer-unix.StdCLibraryFunctions` | a C function that gets what it doesn't allow, such as an `fread()` of more bytes than the block has. Without this check, the one above doesn't know what `getenv()` can give |
+| `misc-no-recursion` | a function that calls itself, also through others: the input decides how much of the stack it takes. Write a loop, or limit the depth and turn the check off |
+| `performance-no-int-to-ptr` | a pointer made from a number |
+| `readability-avoid-unconditional-preprocessor-if` | `#if 0` and `#if 1`. Remove the code, git keeps it |
+| `readability-function-size` | a function with more than nine parameters. Put those that belong together into a struct |
+| `bitwiseOnBoolean` | `&` between two tests, where `&&` is meant |
+| `comparePointers` | `<` between pointers into two different arrays |
+| `duplicateBreak` | code after a `return`, a `break` or a `goto`, which never runs |
+
+- **The versions count:** another one knows other checks. The job asks for clang-tidy 21.1 and cppcheck 2.19,
+  the ones of Ubuntu 26.04 (`clang-tidy-21` and `cppcheck`), and stops when it finds others.
+- **A file that one of the tools can't read** fails the job, because it could hide a mistake.
+- [`linters.txt`](scripts/linters.txt) is the list that the job reads.
+
 ### The coverage: `.github/coverage.txt`
 
 The coverage is the share of lines and branches in `src/` and `include/` that the tests ran at
@@ -318,7 +349,7 @@ In both, the installed headers are included with angle brackets: `#include <json
 
 ```bash
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
-.github/build.sh sanitizers      # or valgrind, analyzer or coverage
+.github/build.sh sanitizers      # or valgrind, analyzer, linters or coverage
 .github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
 .github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
@@ -343,8 +374,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 188 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 140 of 188 planted mistakes. Found means that a message is about this
+The self-test holds 189 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 159 of 189 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -352,7 +383,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 188 mistakes. To try a change on a library before it is released:
+about the 189 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

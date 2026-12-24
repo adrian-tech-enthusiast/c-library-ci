@@ -30,14 +30,16 @@
  *   A value.
  * @param int m
  *   A value.
+ * @param int n
+ *   A value.
  *
  * @return int
  *   The answer.
  */
-int example_nine_parameters(int a, int b, int d, int e, int f, int g, int h, int k, int m);
+int example_ten_parameters(int a, int b, int d, int e, int f, int g, int h, int k, int m, int n);
 
 /** {@inheritdoc} */
-int example_nine_parameters(int a, int b, int d, int e, int f, int g, int h, int k, int m) {
+int example_ten_parameters(int a, int b, int d, int e, int f, int g, int h, int k, int m, int n) {
   // Add.
-  return a + b + d + e + f + g + h + k + m;
+  return a + b + d + e + f + g + h + k + m + n;
 }

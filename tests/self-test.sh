@@ -24,7 +24,7 @@ fi;
 trap 'rm -rf "$WORK_PATH"' EXIT;
 
 # The jobs, from the example's own build.sh, with the scripts beside it.
-CHECKS='unit-tests sanitizers valgrind analyzer coverage';
+CHECKS='unit-tests sanitizers valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
 unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
@@ -264,7 +264,7 @@ add_pin() {
   local pin_path="$CASE_PATH/pins/libword.git";
   mkdir -p "$pin_path/include" "$pin_path/src";
   # Its risky calls don't count either.
-  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' '#include <string.h>' 'char *word_copy(const char *word);' \
+  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' '#define WORD_FORMAT "s"' '#include <string.h>' 'char *word_copy(const char *word);' \
     'static inline void word_write(char *place, const char *word) { strcpy(place, word); }' '#endif /* WORD_H */' > "$pin_path/include/word.h";
   # Its unused parameter would fail this library's flags; a pin's warnings don't count.
   printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word.h"' 'static int unused(int number) { return 0; }' \
@@ -403,7 +403,7 @@ case_a_system_header_in_quotes() {
 case_two_sources_with_one_name() {
   mkdir src/more;
   printf '%s\n' '#include "../../include/example.h"' > src/more/example.c;
-  expect_failures "$CHECKS" 'two source files share a name';
+  expect_failures "${CHECKS/ linters/}" 'two source files share a name';
 }
 
 # Only the unit tests job reads the README, and its messages name its lines.
@@ -724,11 +724,116 @@ case_forms_that_gcc_refuses() {
   done < "$REPOSITORY_PATH/tests/data/forms-that-gcc-refuses.txt";
 }
 
+# Each check of linters.txt finds at least one planted mistake (see
+# case_the_planted_mistakes), and has its place in the README.
+case_the_checks_of_the_linters() {
+  local line='';
+  local check='';
+  while IFS= read -r line; do
+    if [[ -z "$line" || "$line" == '#'* ]]; then
+      continue;
+    fi;
+    check=${line#* | };
+    check=${check%% | *};
+    if ! grep -qF -- "| linters.sh | [$check]" "$REPOSITORY_PATH/tests/data/mistakes/mistakes.txt"; then
+      report "no planted mistake is for $check.";
+    fi;
+    if ! grep -qF -- "| \`$check\` |" "$REPOSITORY_PATH/README.md"; then
+      report "README.md doesn't explain $check.";
+    fi;
+  done < "$REPOSITORY_PATH/scripts/linters.txt";
+}
+
+# One mistake for each tool, in the source and in a test, and a library that turns
+# the checks off.
+case_what_the_linters_find() {
+  add_code src/example.c recursion.c;
+  replace tests/main.c 'int main(void) {' "$(cat "$REPOSITORY_PATH/tests/data/bit-and.c")"$'\n\nint main(void) {';
+  expect fails linters 'example_factorial';
+  expect fails linters '[misc-no-recursion]';
+  expect_lines linters 'src/example.c:' 1;
+  expect_lines linters '[bitwiseOnBoolean]' 1;
+
+  # Each of the two places is a failure alone.
+  echo 'CHECKS_OFF="misc-no-recursion"' >> .github/library.conf;
+  expect fails linters '[bitwiseOnBoolean]';
+  expect_lines linters '[misc-no-recursion]' 0;
+  echo 'CHECKS_OFF="misc-no-recursion bitwiseOnBoolean"' >> .github/library.conf;
+  expect passes linters '==> misc-no-recursion is off: library.conf names it in CHECKS_OFF.';
+  echo 'CHECKS_OFF="no-recursion"' >> .github/library.conf;
+  expect fails linters 'there is no check with the name no-recursion.';
+}
+
+# A result that nobody looks at is a mistake in the library, and none in a test.
+case_a_result_that_nobody_looks_at() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int sum = 0;\n  example_add(1, 2, &sum);';
+  expect passes linters;
+  add_code src/example.c unused-result.c;
+  expect fails linters '[bugprone-unused-return-value]';
+  expect_lines linters '[bugprone-unused-return-value]' 1;
+}
+
+# Both tools need the headers of the pins, those that only the tests have, and the
+# macros of the tests. Without them they can't read these functions.
+case_what_the_linters_need_to_read_a_file() {
+  add_pin public;
+  replace tests/greeting_main.c '  free(word);' $'  printf("%" WORD_FORMAT "\\n", word);\n  free(word);';
+  expect passes linters;
+  replace .github/library.conf 'LINK="-lword"' 'TEST_LINK="-lword"';
+  sed -i 's/^libword v1.0.0 public$/& tests/' .github/deps.txt;
+  echo 'TEST_DEFINES="EXAMPLE_TEST_FUNCTION=static"' >> .github/library.conf;
+  echo 'C_STANDARD="gnu17"' >> .github/library.conf;
+  replace tests/main.c 'int main(void) {' $'/**\n * Get a number.\n *\n * @return int\n *   Always 1.\n */\nEXAMPLE_TEST_FUNCTION int get_one(void) {\n  return 1;\n}\n\nint main(void) {\n  (void)get_one();';
+  expect passes linters;
+}
+
+# A tool of another version, or none, must not pass for a library without a mistake.
+case_a_tool_of_another_version() {
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'echo "Cppcheck 1.0";' > "$CASE_PATH/programs/cppcheck";
+  chmod +x "$CASE_PATH/programs/cppcheck";
+  PATH="$CASE_PATH/programs:$PATH" expect fails linters 'cppcheck 2.19 is not installed.';
+  rm "$CASE_PATH/programs/cppcheck";
+  # A machine can have it under both names.
+  printf '%s\n' '#!/bin/bash' 'echo "LLVM version 9.0.1";' > "$CASE_PATH/programs/clang-tidy";
+  chmod +x "$CASE_PATH/programs/clang-tidy";
+  cp "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
+  PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-tidy 21.1 is not installed.';
+}
+
+# A file that a tool can't read could hide a mistake.
+case_a_file_that_the_linters_cannot_read() {
+  echo 'int example_broken(' >> src/example.c;
+  expect fails linters '[syntaxError: ';
+}
+
+# clang alone looks for the declaration of a function. C11 has no strdup(), and gnu17
+# has it.
+case_a_function_without_a_declaration() {
+  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = strdup(text);';
+  expect fails linters '[clang-diagnostic-implicit-function-declaration: ';
+  echo 'C_STANDARD="gnu17"' >> .github/library.conf;
+  expect passes linters;
+}
+
+# A mistake in a header is printed once, and not for each file that includes it.
+case_a_header_with_a_mistake() {
+  replace include/example.h 'int example_add(int first, int second, int *sum);' "$(cat "$REPOSITORY_PATH/tests/data/unused-result.c" "$REPOSITORY_PATH/tests/data/recursion.c")"$'\n\nint example_add(int first, int second, int *sum);';
+  expect fails linters '[bugprone-unused-return-value]';
+  expect_lines linters '[bugprone-unused-return-value]' 1;
+  expect_lines linters '[misc-no-recursion]' 1;
+  expect_lines linters '/../' 0;
+}
+
 # What the checks say about each planted mistake, and the number in the README.
 case_the_planted_mistakes() {
   local result='';
-  if ! "$REPOSITORY_PATH/tests/mistakes.sh" > "$CASE_PATH/mistakes.log" 2>&1; then
+  mkdir "$CASE_PATH/temporary";
+  if ! TMPDIR="$CASE_PATH/temporary" "$REPOSITORY_PATH/tests/mistakes.sh" > "$CASE_PATH/mistakes.log" 2>&1; then
     report "mistakes.sh finds a difference: $(cat "$CASE_PATH/mistakes.log")";
+  fi;
+  if [ -n "$(ls -A "$CASE_PATH/temporary")" ]; then
+    report "mistakes.sh leaves its folder behind.";
   fi;
   result=$(tail -n 1 "$CASE_PATH/mistakes.log");
   if [ -z "$result" ] || ! grep -qF -- "$result" "$REPOSITORY_PATH/README.md"; then
@@ -1005,7 +1110,7 @@ case_a_readme_without_code() {
   expect passes unit-tests;
 }
 
-# The compiler writes down which CPU each job builds for.
+# The compiler writes down which CPU each job builds for. The linters build nothing.
 case_the_cpu_of_each_job() {
   local check='';
   local expected='';
@@ -1015,7 +1120,7 @@ case_the_cpu_of_each_job() {
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" | grep -e -march >> "$CASE_PATH/cpus.txt";' 'exec gcc "$@"' > "$CASE_PATH/programs/compiler";
   chmod +x "$CASE_PATH/programs/compiler";
   export CC="$CASE_PATH/programs/compiler";
-  for check in $CHECKS; do
+  for check in ${CHECKS/ linters/}; do
     rm -f "$CASE_PATH/cpus.txt";
     expect passes "$check";
     built_for=$(sort -u "$CASE_PATH/cpus.txt");
@@ -1644,7 +1749,8 @@ case_a_library_for_the_tests_in_a_source() {
   add_pin public;
   keep_pin_for_the_tests;
   sed -i '1i #include <word.h>' src/example.c;
-  expect_failures "$CHECKS" 'word.h: No such file or directory';
+  expect_failures "$CHECKS" 'word.h';
+  expect_lines unit-tests 'word.h: No such file or directory' 1;
   expect fails sanitizers 'the library did not compile for its tests';
 }
 
@@ -1652,7 +1758,8 @@ case_a_library_for_the_tests_in_a_header() {
   add_pin public;
   keep_pin_for_the_tests;
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <word.h>';
-  expect_failures "$CHECKS" 'word.h: No such file or directory';
+  expect_failures "$CHECKS" 'word.h';
+  expect_lines unit-tests 'word.h: No such file or directory' 1;
   expect fails unit-tests 'a header does not compile on its own';
 }
 
