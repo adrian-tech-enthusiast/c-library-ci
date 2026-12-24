@@ -794,8 +794,10 @@ case_a_tool_of_another_version() {
   chmod +x "$CASE_PATH/programs/cppcheck";
   PATH="$CASE_PATH/programs:$PATH" expect fails linters 'cppcheck 2.19 is not installed.';
   rm "$CASE_PATH/programs/cppcheck";
-  printf '%s\n' '#!/bin/bash' 'echo "LLVM version 9.0.1";' > "$CASE_PATH/programs/clang-tidy-21";
-  chmod +x "$CASE_PATH/programs/clang-tidy-21";
+  # A machine can have it under both names.
+  printf '%s\n' '#!/bin/bash' 'echo "LLVM version 9.0.1";' > "$CASE_PATH/programs/clang-tidy";
+  chmod +x "$CASE_PATH/programs/clang-tidy";
+  cp "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
   PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-tidy 21.1 is not installed.';
 }
 
