@@ -31,6 +31,17 @@ FAMILY_WARNING_FLAGS=(
 # A 0 in the place of NULL. Before version 15, gcc knows this one only for C++, and
 # with -Werror it refuses to compile C with it.
 NULL_FLAG='-Wzero-as-null-pointer-constant';
+# What the files of bin/ get, which a release has too, against a mistake that somebody
+# uses for an attack. Ubuntu's gcc adds most of it by itself, and another gcc doesn't.
+# - _FORTIFY_SOURCE: a memcpy() or a snprintf() that writes past a block whose size
+#   gcc knows ends the program.
+# - stack-protector: so does a write past an array on the stack, when the function
+#   ends.
+# - stack-clash: a large array can't jump over the end of the stack.
+# - relro and now: the table with the addresses of the other libraries' functions is
+#   filled when the program starts, and nothing can write to it afterwards.
+HARDENING_FLAGS=(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection);
+HARDENING_LINK_FLAGS=(-Wl,-z,relro -Wl,-z,now);
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
@@ -815,6 +826,24 @@ check_calls() {
   fi;
 }
 
+# Function to check that a shared library has full RELRO: LINK in library.conf comes
+# after the job's own flags, and can undo them. No setting reaches the flags of the
+# compiler.
+#
+# Arguments:
+#   $1 - The shared library.
+#
+# Usage:
+#   check_relro "$PROJECT_PATH/bin/$NAME.so";
+check_relro() {
+  local library_file=$1;
+  local headers='';
+  headers=$(readelf --segments --dynamic --wide "$library_file");
+  if [ $? -ne 0 ] || [[ "$headers" != *GNU_RELRO* || "$headers" != *BIND_NOW* ]]; then
+    fail "$NAME.so has no full RELRO: LINK in library.conf undoes ${HARDENING_LINK_FLAGS[*]}.";
+  fi;
+}
+
 # Function to create the shared and the static library.
 #
 # Arguments:
@@ -835,15 +864,16 @@ build_library() {
   clean_folder "$build_path";
   list_files library_sources '*.c' "$PROJECT_PATH/src";
   cd "$build_path" || exit 1;
-  "$COMPILER" "${COMPILE_FLAGS[@]}" "${stack_flags[@]}" -c "${library_sources[@]}";
+  "$COMPILER" "${COMPILE_FLAGS[@]}" "${stack_flags[@]}" "${HARDENING_FLAGS[@]}" -c "${library_sources[@]}";
   if [ $? -ne 0 ]; then
     fail "the library did not compile.";
   fi;
   list_files library_objects '*.o' "$build_path";
-  "$COMPILER" -shared -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
+  "$COMPILER" -shared "${HARDENING_LINK_FLAGS[@]}" -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "the shared library did not link.";
   fi;
+  check_relro "$library_path/$NAME.so";
   ar rcs "$library_path/$NAME.a" "${library_objects[@]}";
   if [ $? -ne 0 ]; then
     fail "cannot create the static library.";

@@ -1923,6 +1923,37 @@ case_the_environment_does_not_count() {
   expect_failures '';
 }
 
+# This gcc hardens nothing by itself, so what the files have comes from the flags. It
+# writes the flags for the stack into them, and the two functions are in the file when
+# the other checks are on.
+case_the_hardened_files() {
+  local library_file='';
+  local symbol='';
+  cp "$REPOSITORY_PATH/tests/data/copy-of-any-length.c" src/count.c;
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'exec gcc -U_FORTIFY_SOURCE -fno-stack-protector -fno-stack-clash-protection -Wl,-z,norelro -Wl,-z,lazy "$@"' > "$CASE_PATH/programs/compiler";
+  chmod +x "$CASE_PATH/programs/compiler";
+  export CC="$CASE_PATH/programs/compiler";
+  expect passes unit-tests;
+  for library_file in bin/libexample.so bin/libexample.a; do
+    for symbol in __memcpy_chk __stack_chk_fail; do
+      if ! readelf --symbols --wide "$library_file" | grep -q " UND $symbol"; then
+        report "$library_file does not call $symbol().";
+      fi;
+    done;
+    if ! readelf --debug-dump=info "$library_file" | grep -q 'DW_AT_producer.* -fstack-clash-protection'; then
+      report "$library_file is compiled without -fstack-clash-protection.";
+    fi;
+  done;
+}
+
+case_a_library_that_undoes_the_hardening() {
+  echo 'LINK="-Wl,-z,lazy"' >> .github/library.conf;
+  expect fails unit-tests 'libexample.so has no full RELRO';
+  replace .github/library.conf 'LINK="-Wl,-z,lazy"' 'LINK="-Wl,-z,norelro"';
+  expect fails unit-tests 'libexample.so has no full RELRO';
+}
+
 case_the_install() {
   export PREFIX="$CASE_PATH/prefix";
   expect fails install 'run .github/build.sh first';

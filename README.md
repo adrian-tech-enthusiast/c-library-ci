@@ -20,6 +20,23 @@ six on every pull request. When a release is published, its workflow builds `lib
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
 them. For a header-only library, one without `src/`, it attaches the headers.
 
+### The hardening
+
+The files in `bin/`, and so those of a release, are built with four protections against the
+mistakes that attackers use:
+
+| Flag | What it does |
+|---|---|
+| `-D_FORTIFY_SOURCE=3` | a `memcpy()` or a `snprintf()` that writes past a block whose size gcc knows ends the program |
+| `-fstack-protector-strong` | so does a function that has written past its own array |
+| `-fstack-clash-protection` | a large array can't jump over the end of the stack |
+| `-Wl,-z,relro -Wl,-z,now` | the addresses of the other libraries' functions are found when the program starts, and nothing can change them afterwards |
+
+Ubuntu's gcc adds the first three by itself. The flags stand here so that every gcc does the
+same. They cost no more than the noise of a measurement
+([#29](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/29)). `unit-tests` fails
+when `LINK` undoes the last one.
+
 ## Use it in a library
 
 A library has its headers in `include/`, its sources in `src/` and its tests in `tests/`,
