@@ -77,6 +77,38 @@ static int *keep_values(void) {
   return NULL;
 }
 
+static double needless_consts(const int count, const double *values, size_t const length, const enum rules_size size, const struct pair pair, const char *const name) {
+  const double first = values[0];
+  int const second = 3;
+  const unsigned long long int third = 3;
+  const uint_least8_t fourth = 3;
+  const size_t fifth = length;
+  const enum rules_size sixth = size;
+  enum rules_size const seventh = size;
+  for (const int i = 3; count < 3;) {
+    const _Bool is_last = count == 3;
+  }
+  const double *shown = values;
+  const int table[] = {1, 2};
+  const struct pair copy = pair;
+  int *const target = &rules_total;
+  static const int limit = 3;
+  const void *block = NULL;
+  const rules_number_type unknown = 3;
+  const ssize_t eighth = 3;
+  const pid_t ninth = 3;
+  struct inner {
+    int plain;
+  };
+  return (const double)first + sizeof(const int);
+}
+
+struct rules_fields {
+  const int field;
+  int (*run)(const int value, const char *text);
+};
+const int rules_limit = 3;
+
 #include <math.h>
 #define RULES_LATE 1
 # include "late.h"

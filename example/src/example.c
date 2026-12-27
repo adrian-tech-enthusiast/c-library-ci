@@ -1,3 +1,7 @@
+/**
+ * @file example.c
+ * @brief The two functions of the library, with every check of what they get.
+ */
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>

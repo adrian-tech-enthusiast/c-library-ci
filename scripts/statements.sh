@@ -14,12 +14,14 @@
 #
 # @usage
 #   statements.sh include/*.h src/*.c
+#   LONGEST_FUNCTION=20 statements.sh include/*.h src/*.c   # a smaller limit for the library
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
 export LC_ALL=C;
 
 MAX_BODY_LINES=50;   # The code lines of a function that still fit one screen.
+LONGEST_FUNCTION=${LONGEST_FUNCTION:-$MAX_BODY_LINES};   # The same in src/ and include/.
 MAX_LEVELS=3;        # The blocks inside one another that a reader can follow.
 MAX_TESTS=3;         # The tests one condition can join without a name.
 
@@ -46,6 +48,9 @@ declare -A IS_TYPE_WORD=(
   [void]=1 [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [signed]=1
   [unsigned]=1 [_Bool]=1 [bool]=1
 );
+
+# The numbers of <stdint.h>, <stddef.h>, <time.h> and <sys/types.h>.
+NUMBER_TYPE_PATTERN='^(u?int(_least|_fast)?(8|16|32|64)_t|u?int(max|ptr)_t|s?size_t|ptrdiff_t|wchar_t|(time|clock|off|mode|pid|uid|gid)_t)$';
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
@@ -492,13 +497,15 @@ find_calls() {
 #   $1 - The index of its name.
 #   $2 - The index of its {.
 #   $3 - The index of its }.
+#   $4 - How many lines of code it may have.
 #
 # Usage:
-#   check_function 12 17 90;
+#   check_function 12 17 90 50;
 check_function() {
   local name=$1;
   local start=$2;
   local end=$3;
+  local most_lines=$4;
   local title="${CODE_TEXTS[name]}()";
   local last_line=${CODE_LINES[start]};
   local line_count=0;
@@ -519,19 +526,28 @@ check_function() {
       level=$((level - 1));
     fi;
   done;
-  if [ "$line_count" -gt "$MAX_BODY_LINES" ]; then
-    report "${CODE_LINES[name]}" "$title has $line_count lines of code; split it, at most $MAX_BODY_LINES.";
+  if [ "$line_count" -gt "$most_lines" ]; then
+    report "${CODE_LINES[name]}" "$title has $line_count lines of code; split it, at most $most_lines.";
   fi;
 }
 
-# Function to find what makes a function too much to read in one pass.
+# Function to find what makes a function too much to read in one pass. The limit of
+# the library isn't the one of its tests: a table of cases is long, and easy to read.
+#
+# Arguments:
+#   $1 - The file.
 #
 # Usage:
-#   find_long_functions;
+#   find_long_functions src/csv.c;
 find_long_functions() {
+  local file=$1;
   local number=0;
+  local most_lines=$MAX_BODY_LINES;
+  if [[ "$file" =~ $LIBRARY_PATH_PATTERN ]]; then
+    most_lines=$LONGEST_FUNCTION;
+  fi;
   for number in "${!FUNCTION_NAMES[@]}"; do
-    check_function "${FUNCTION_NAMES[number]}" "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}";
+    check_function "${FUNCTION_NAMES[number]}" "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}" "$most_lines";
   done;
 }
 
@@ -755,6 +771,126 @@ is_constant() {
       '*') answer=1 ;;
       'const') answer=0 ;;
     esac;
+  done;
+}
+
+# Function to tell whether a word is part of the type of a number.
+#
+# Arguments:
+#   $1 - The word.
+#
+# Usage:
+#   if is_number_word size_t; then
+is_number_word() {
+  local word=$1;
+  # The empty word is the one before the first word of the file.
+  case "$word" in
+    '' | 'void') return 1 ;;
+  esac;
+  [[ -n "${IS_TYPE_WORD[$word]:-}" || "$word" =~ $NUMBER_TYPE_PATTERN ]];
+}
+
+# Function to find the type around a const, when it is the type of a number or of an
+# enum. It sets TYPE_START and TYPE_END to its first index and to the one after its
+# last. They are the same when there is no such type.
+#
+# Arguments:
+#   $1 - The index of the const.
+#
+# Usage:
+#   find_number_type 17;
+find_number_type() {
+  local index=$1;
+  local start=$index;
+  local end=$((index + 1));
+  local holds_number=0;
+  while true; do
+    if is_number_word "${CODE_TEXTS[start - 1]}"; then
+      start=$((start - 1));
+    elif [ "${CODE_TEXTS[start - 2]}" = 'enum' ]; then
+      start=$((start - 2));
+    else
+      break;
+    fi;
+    holds_number=1;
+  done;
+  while true; do
+    if [ "${CODE_TEXTS[end]}" = 'const' ]; then
+      end=$((end + 1));
+      continue;
+    fi;
+    if is_number_word "${CODE_TEXTS[end]}"; then
+      end=$((end + 1));
+    elif [ "${CODE_TEXTS[end]}" = 'enum' ]; then
+      end=$((end + 2));
+    else
+      break;
+    fi;
+    holds_number=1;
+  done;
+  TYPE_START=$start;
+  TYPE_END=$end;
+  if [ "$holds_number" -eq 0 ]; then
+    TYPE_END=$start;
+  fi;
+}
+
+# Function to tell whether a token is in the body of a function.
+#
+# Arguments:
+#   $1 - The index of the token.
+#
+# Usage:
+#   if is_in_function 17; then
+is_in_function() {
+  local index=$1;
+  local number=0;
+  for number in "${!FUNCTION_STARTS[@]}"; do
+    if [[ "${FUNCTION_STARTS[number]}" -lt "$index" && "$index" -lt "${FUNCTION_ENDS[number]}" ]]; then
+      return 0;
+    fi;
+  done;
+  return 1;
+}
+
+# Function to report a const that stands before a number of a function: a variable or
+# a parameter. A pointer, a table and a field aren't numbers of a function.
+#
+# Arguments:
+#   $1 - The index of the const.
+#
+# Usage:
+#   check_const 17;
+check_const() {
+  local index=$1;
+  local before='';
+  find_number_type "$index";
+  if [[ "$TYPE_END" -eq "$TYPE_START" || "${CODE_KINDS[TYPE_END]}" != 'word' ]]; then
+    return;
+  fi;
+  case "${CODE_TEXTS[TYPE_END + 1]}" in
+    '=' | ';' | ',' | ')') ;;
+    *) return ;;
+  esac;
+  before=${CODE_TEXTS[TYPE_START - 1]};
+  if [[ "$before" == ',' || ("$before" == '(' && "${CODE_TEXTS[TYPE_START - 2]}" != 'for') ]]; then
+    report "${CODE_LINES[index]}" 'leave out the const: the function has a copy of the number, so a caller loses nothing.';
+  elif [[ "$before" != 'static' && "$before" != 'extern' ]] && is_in_function "$index"; then
+    report "${CODE_LINES[index]}" 'leave out the const: a local number needs none.';
+  fi;
+}
+
+# Function to find each const before a number that is a variable or a parameter of a
+# function.
+#
+# Usage:
+#   find_needless_consts;
+find_needless_consts() {
+  local index=0;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [ "${CODE_TEXTS[index]}" = 'const' ]; then
+      check_const "$index";
+    fi;
   done;
 }
 
@@ -997,13 +1133,14 @@ check_file() {
   find_steps;
   find_unclear_conditions;
   find_calls;
-  find_long_functions;
+  find_long_functions "$file";
   find_crowded_statements;
   find_directives;
   find_gotos;
   find_changed_parameters;
   find_changed_counters;
   find_static_variables "$file";
+  find_needless_consts;
   find_late_includes;
   if [[ "$file" == *.h ]]; then
     find_header_code;

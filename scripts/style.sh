@@ -3,10 +3,11 @@
 # @file style.sh
 # @brief Lists the places in C files that are not written the family's way.
 #
-# It checks the layout of a line, the include guard of a header, the form of
-# each comment, and that each doc comment says what the code under it says: the
-# type and name of every parameter and field, and the type of the result. It
-# prints each place with its file and line, and ends with 1 when there is one.
+# It checks the layout of a line, the include guard of a header, the block that
+# says what the file is, the form of each comment, and that each doc comment says
+# what the code under it says: the type and name of every parameter and field, and
+# the type of the result. It prints each place with its file and line, and ends with
+# 1 when there is one.
 #
 # Outside a function every comment is a doc comment, /** ... */, and everything that
 # stands there has one. Macros and variables on lines without an empty one between
@@ -27,6 +28,15 @@
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;
+
+# The first words of a function's comment that are no order, such as "Count". A word
+# that ends in one s is none either: "Counts" tells, and no order ends that way.
+declare -A IS_NO_ORDER=(
+  [A]=1 [An]=1 [The]=1 [This]=1 [It]=1 [One]=1
+  [Whether]=1 [If]=1 [When]=1 [How]=1 [What]=1 [Which]=1
+  [Main]=1 [Unit]=1 [Matrix]=1 [Vector]=1 [Accessor]=1
+  ['Forward pass']=1 ['Backward pass']=1
+);
 
 TYPES='(const )?(unsigned |signed )?(void|char|short|int|long|long long|long int|long double|float|double|size_t|FILE|unsigned|u?int[0-9]+_t|(struct|enum|union) [a-z_0-9]+)';
 FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
@@ -69,6 +79,8 @@ ISSUE_PATTERN='#[0-9]';
 # A note that is a statement: a call, a return, or a variable that is set.
 CODE_NOTE_PATTERN='^//+ *([a-z_][A-Za-z_0-9]*\([^;]*\)|return( [^;]*)?|((const|static|unsigned|struct) )*([A-Za-z_][A-Za-z_0-9]* )?\**[A-Za-z_][]A-Za-z_0-9.>[-]* *([-+*/%&|^]|<<|>>)?= [^;]*);$';
 COMMENT_MARK_PATTERN='^ *(/\*\*|\*/|\*)? ?';
+ORDER_PATTERN='^([A-Z][a-z]+(-[a-z]+)?)([,.:;]|$| ([a-z]*))';
+TELLING_PATTERN='[^s]s$';
 
 INCLUDE_PATTERN='^#include "([^"]+)"';
 DEFINE_PATTERN='^# *define ';
@@ -206,6 +218,8 @@ read_texts() {
 forget_comment() {
   COMMENT_KIND='';
   IS_INHERITED=0;
+  DOC_SENTENCE='';
+  DOC_SENTENCE_LINE=0;
   DOC_PARAMETERS=();
   HAS_RETURN=0;
   DOC_RETURN='';
@@ -243,6 +257,36 @@ check_comment_form() {
   fi;
 }
 
+# Function to check the name in the @file of a file.
+#
+# Arguments:
+#   $1 - The name.
+#
+# Usage:
+#   check_file_name csv.h;
+check_file_name() {
+  local name=$1;
+  HAS_FILE_NAME=1;
+  if [ "$name" != "${FILE##*/}" ]; then
+    report "the block says \"@file $name\": write \"@file ${FILE##*/}\".";
+  fi;
+}
+
+# Function to check, at the first line of code, that a block above it says what the
+# file is. The include guard of a header may stand above the block.
+#
+# Usage:
+#   check_file_block;
+check_file_block() {
+  if [[ -n "$GUARD" && ("$CODE" == "#ifndef $GUARD" || "$CODE" == "#define $GUARD") ]]; then
+    return;
+  fi;
+  HAS_FILE_BLOCK=1;
+  if [[ "$HAS_FILE_NAME" -eq 0 || "$HAS_BRIEF" -eq 0 ]]; then
+    echo "$FILE:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.";
+  fi;
+}
+
 # Function to read one line of a doc comment.
 #
 # Usage:
@@ -259,13 +303,21 @@ read_comment() {
       report 'write /** {@inheritdoc} */ on one line.';
     fi;
   fi;
-  if [[ "$LINE" != *'@'* ]]; then
+  if [[ -n "$DOC_SENTENCE" && "$LINE" != *'@'* ]]; then
     return;
   fi;
   [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
   text=${LINE:${#BASH_REMATCH[0]}};
+  if [ -z "$DOC_SENTENCE" ]; then
+    DOC_SENTENCE=$text;
+    DOC_SENTENCE_LINE=$NUMBER;
+  fi;
   case "$text" in
-    '@file '*) IS_FILE_COMMENT=1 ;;
+    '@file '*)
+      IS_FILE_COMMENT=1;
+      check_file_name "${text#@file }";
+      ;;
+    '@brief '?*) HAS_BRIEF=1 ;;
     '@param '*) DOC_PARAMETERS+=("${text#@param }") ;;
     '@return'*)
       HAS_RETURN=1;
@@ -348,6 +400,23 @@ check_parameters() {
   done;
 }
 
+# Function to check that the doc comment of a function starts with an order.
+#
+# Usage:
+#   check_order;
+check_order() {
+  local first_word='';
+  local both_words='';
+  if [[ "$DOC_SENTENCE" =~ $ORDER_PATTERN ]]; then
+    first_word=${BASH_REMATCH[1]};
+    both_words="$first_word ${BASH_REMATCH[4]}";
+    if [[ ! "$first_word" =~ $TELLING_PATTERN && -z "${IS_NO_ORDER[$first_word]:-}${IS_NO_ORDER[$both_words]:-}" ]]; then
+      return;
+    fi;
+  fi;
+  echo "$FILE:$DOC_SENTENCE_LINE: start with what the function does, as an order: \"Count the values\", not \"Counts\".";
+}
+
 # Function to check the doc comment above a function against the function's own
 # line.
 #
@@ -361,6 +430,7 @@ check_function() {
   if [[ "$COMMENT_KIND" != 'doc' || "$IS_INHERITED" -eq 1 ]]; then
     return;
   fi;
+  check_order;
   parameters=${parameters%[;\{]};
   parameters=${parameters% };
   split_parameters "${parameters%)}";
@@ -625,6 +695,10 @@ check_line() {
     return;
   fi;
 
+  if [[ "$HAS_FILE_BLOCK" -eq 0 && -n "$CODE" ]]; then
+    check_file_block;
+  fi;
+
   # An empty line parts a comment from the code under it.
   if [[ "$CODE" == '#'* ]]; then
     check_directive;
@@ -655,6 +729,9 @@ check_file() {
     GUARD=${GUARD^^};
   fi;
   IS_FILE_COMMENT=0;
+  HAS_FILE_NAME=0;
+  HAS_BRIEF=0;
+  HAS_FILE_BLOCK=0;
   DIRECTIVE_COUNT=0;
   HAS_CODE=0;
   IS_IN_STRUCT=0;

@@ -23,7 +23,7 @@ int example_call_with_an_effect_after_and(int *value);
 /** {@inheritdoc} */
 int example_call_with_an_effect_after_and(int *value) {
   // Take.
-  if ((value != NULL) && (example_change(value) == 1)) {
+  if (value != NULL && example_change(value) == 1) {
     return 1;
   }
   return 0;

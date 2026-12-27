@@ -1,3 +1,4 @@
+src/rules_for_comments.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
 src/rules_for_comments.c:3: the macro has no doc comment.
 src/rules_for_comments.c:4: the macro has no doc comment.
 src/rules_for_comments.c:13: the macro has no doc comment.
@@ -25,6 +26,25 @@ src/rules_for_comments.c:105: remove the code in the comment: git has the old ve
 src/rules_for_comments.c:110: remove the code in the comment: git has the old version.
 src/rules_for_comments.c:111: write only ASCII: the line holds the byte 0xE2.
 src/rules_for_comments.c:112: write only ASCII: the line holds the byte 0xC3.
+src/rules_for_comments.c:152: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:158: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:164: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:170: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:176: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:182: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:188: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:194: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:200: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:206: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:212: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:218: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:224: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:230: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:236: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:242: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:248: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.c:257: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.h:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
 src/rules_for_comments.h:4: the macro has no doc comment.
 src/rules_for_comments.h:6: the type has no doc comment.
 src/rules_for_comments.h:13: the variable has no doc comment.

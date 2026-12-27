@@ -39,7 +39,7 @@ static int example_first(void)
 }
 
 /**
- * Counts the threads.
+ * Count the threads.
  *
  * @return int
  *   The number of threads.

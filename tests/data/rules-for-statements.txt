@@ -18,10 +18,25 @@ src/rules_for_statements.c:60: write the whole statement on one line.
 src/rules_for_statements.c:65: leave out the static, or make the variable const: it keeps its value from one call to the next.
 src/rules_for_statements.c:66: leave out the static, or make the variable const: it keeps its value from one call to the next.
 src/rules_for_statements.c:67: leave out the static, or make the variable const: it keeps its value from one call to the next.
+src/rules_for_statements.c:68: leave out the const: the function has a copy of the number, so a caller loses nothing.
 src/rules_for_statements.c:68: leave out the static, or make the variable const: it keeps its value from one call to the next.
 src/rules_for_statements.c:69: leave out the static, or make the variable const: it keeps its value from one call to the next.
-src/rules_for_statements.c:80: put the #include above the code.
-src/rules_for_statements.c:82: put the #include above the code.
+src/rules_for_statements.c:76: leave out the const: a local number needs none.
+src/rules_for_statements.c:80: leave out the const: the function has a copy of the number, so a caller loses nothing.
+src/rules_for_statements.c:81: leave out the const: a local number needs none.
+src/rules_for_statements.c:82: leave out the const: a local number needs none.
+src/rules_for_statements.c:83: leave out the const: a local number needs none.
+src/rules_for_statements.c:84: leave out the const: a local number needs none.
+src/rules_for_statements.c:85: leave out the const: a local number needs none.
+src/rules_for_statements.c:86: leave out the const: a local number needs none.
+src/rules_for_statements.c:87: leave out the const: a local number needs none.
+src/rules_for_statements.c:88: leave out the const: a local number needs none.
+src/rules_for_statements.c:89: leave out the const: a local number needs none.
+src/rules_for_statements.c:98: leave out the const: a local number needs none.
+src/rules_for_statements.c:99: leave out the const: a local number needs none.
+src/rules_for_statements.c:108: leave out the const: the function has a copy of the number, so a caller loses nothing.
+src/rules_for_statements.c:112: put the #include above the code.
+src/rules_for_statements.c:114: put the #include above the code.
 src/rules_for_statements.h:4: move the body into a source: each file that includes the header gets one of its own.
 src/rules_for_statements.h:18: move the variable into a source: each file that includes the header gets one of its own.
 src/rules_for_statements.h:19: move the variable into a source: each file that includes the header gets one of its own.

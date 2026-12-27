@@ -105,6 +105,7 @@ CHECKS_OFF='';             # What clang-tidy and cppcheck leave out, such as mis
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
+LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
 CALL_SETTINGS=(
@@ -160,7 +161,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -193,6 +194,9 @@ read_settings() {
   fi;
   if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
     fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
+  fi;
+  if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
+    fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
   fi;
 }
 
@@ -914,7 +918,7 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
-  "$SCRIPTS_PATH/statements.sh" "${code_files[@]}" >&2;
+  LONGEST_FUNCTION="$LONGEST_FUNCTION" "$SCRIPTS_PATH/statements.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;

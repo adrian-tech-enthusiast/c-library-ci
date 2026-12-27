@@ -55,6 +55,8 @@ not-pointer.c | !pointer | statements.sh | compare with == NULL or == 0, not wit
 bare-pointer.c | bare pointer | nobody | no tool sees it: clang-tidy looks for it only in C++
 bare-count.c | bare count | nobody | no tool sees it: clang-tidy looks for it only in C++
 bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
+question-with-a-comparison.c | isnan() != 0 | forms.sh | isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
+parentheses-around-a-test.c | (a > b) && c | forms.sh | leave out the parentheses around this test
 and-with-or.c | && mixed with or | gcc | [-Werror=parentheses]
 plus-with-shift.c | + with << | gcc | [-Werror=parentheses]
 bit-and-with-equal.c | & with == | gcc | [-Werror=parentheses]
@@ -167,6 +169,8 @@ call-in-a-call.c | call in a call | statements.sh | call example_clean() on a li
 calloc.c | calloc | calls.sh | calloc() has one place: take liballocator.
 time.c | time | calls.sh | time() has one place: take libdatetime, or let the program give the time.
 static-state.c | static state | statements.sh | leave out the static, or make the variable const: it keeps its value from one call to the next.
+const-on-a-local-number.c | const on a local number | statements.sh | leave out the const: a local number needs none.
+const-on-a-parameter.c | const on a parameter | statements.sh | leave out the const: the function has a copy of the number, so a caller loses nothing.
 table-without-const.c | table without const | nobody | says too much: clang-tidy, cppcoreguidelines-avoid-non-const-global-variables
 global-not-static.c | global not static | gcc | [-Werror=missing-variable-declarations]
 extern-in-a-c.c | extern in a .c | statements.sh | include the header that declares it, without an extern here.
@@ -184,6 +188,9 @@ include-in-the-middle.c | include in the middle | statements.sh | put the #inclu
 pointer-behind-a-type-name.c | pointer behind a type name | forms.sh | leave the * out of the typedef, and write it where the type is used.
 type-name-in-capitals.c | type name in capitals | names.sh | ExamplePair is the name of a type, after "struct": write it in snake_case.
 static-function-without-a-comment.c | static function without a comment | style.sh | the function has no doc comment.
+file-comment-without-a-sentence.c | file comment without a sentence | style.sh | start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
+file-comment-with-another-name.c | file comment with another name | style.sh | the block says "@file example.c": write "@file file_comment_with_another_name.c".
+comment-in-the-third-person.c | comment in the third person | style.sh | start with what the function does, as an order: "Count the values", not "Counts".
 param-missing.c | @param missing | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 param-with-a-wrong-name.c | @param with a wrong name | style.sh | the doc comment says "@param int other": write "@param int value".
 macro-without-a-comment.c | macro without a comment | style.sh | the macro has no doc comment.

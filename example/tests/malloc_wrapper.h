@@ -1,3 +1,7 @@
+/**
+ * @file malloc_wrapper.h
+ * @brief Let a test make the next malloc() fail.
+ */
 #ifndef MALLOC_WRAPPER_H
 #define MALLOC_WRAPPER_H
 

@@ -40,6 +40,25 @@ JOB='unit-tests';
 source "$SCRIPTS_PATH/helper.sh" || exit 1;
 source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
 
+# Function to copy a mistake into the library. Each file of a library starts with a
+# block that says what it is, so the copy gets one, unless the mistake is about it.
+#
+# Arguments:
+#   $1 - The name of the file in tests/data/mistakes/.
+#
+# Usage:
+#   copy_mistake octal.c;
+copy_mistake() {
+  local file=$1;
+  local copy=${file//-/_};
+  {
+    if ! grep -q '@file' "$MISTAKES_PATH/$file"; then
+      printf '%s\n' '/**' " * @file $copy" ' * @brief Hold one planted mistake.' ' */';
+    fi;
+    cat "$MISTAKES_PATH/$file";
+  } > "$PROJECT_PATH/src/$copy";
+}
+
 # Function to print the messages of a compiler or a script about one file.
 #
 # Arguments:
@@ -208,8 +227,7 @@ done < "$MISTAKES_PATH/mistakes.txt";
 
 mkdir -p "$PROJECT_PATH/src" "$PROJECT_PATH/build" "$PROJECT_PATH/.github";
 for file in "$MISTAKES_PATH"/*.[ch]; do
-  file=${file##*/};
-  cp "$MISTAKES_PATH/$file" "$PROJECT_PATH/src/${file//-/_}";
+  copy_mistake "${file##*/}";
 done;
 cd "$PROJECT_PATH" || exit 1;
 prepare_flags;

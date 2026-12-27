@@ -1,8 +1,12 @@
+/**
+ * @file malloc_wrapper.c
+ * @brief The malloc() that the linker puts in the place of the real one.
+ */
 #include <stdbool.h>
 #include "malloc_wrapper.h"
 
 /**
- * The C library's malloc(), under the name the linker gives it.
+ * Call the C library's malloc(), under the name the linker gives it.
  *
  * @param size_t size
  *   The number of bytes to allocate.

@@ -76,3 +76,77 @@ again:
   count = 16;
   return count;
 }
+
+static int questions(double value, struct reader *reader, int count) {
+  if (isfinite(value) != 0) {
+    count = 1;
+  }
+  int is_number = 0 == isnan(value);
+  if (isdigit(count) == 0 && rules_is_ready(count) == 1) {
+    count = 2;
+  }
+  if (rules_has_room(count, rules_length("a")) != 1 || reader->rules.can_grow(3) == 0) {
+    count = 3;
+  }
+  if (0 != reader->rules.can_grow(3)) {
+    count = 4;
+  }
+  if (isfinite(value) && !isnan(value) && !rules_is_ready(count)) {
+    count = 5;
+  }
+  if (reader->is_started != 0 && is_number == 1) {
+    count = 6;
+  }
+  if (rules_compare("a", "b") == 0 && rules_island(3) == 0 && rules_history(3) == 1) {
+    count = 7;
+  }
+  if (signbit(value) == signbit(3.0) || rules_is_ready(3) == count) {
+    count = 8;
+  }
+  return isspace(count)
+    != 0;
+}
+
+static int plain_tests(int first, int second, const int *third, const char *text) {
+  if ((first > 0) && (second > 0)) {
+    first = 1;
+  }
+  if ((first + 2 < second) || !rules_is_ready(first)) {
+    first = 2;
+  }
+  int is_same = (third == &first) && first == 3;
+  int is_right = first == 3 || (third[(first > 2 && second > 2) ? 1 : 0] == 3);
+  if ((!rules_is_ready(first)) && (rules_is_ready(second))) {
+    first = 3;
+  }
+  for (int i = 0; (i < first) && is_same == 0; i++) {
+    second = is_right ? 1 : 2;
+  }
+  rules_run((first > 2) && second == 2, second);
+  int list[2] = {(first > 2) && second == 2, 3};
+  if ((first > 0 && second > 0) || (first == 3 || second == 3)) {
+    first = 4;
+  }
+  if ((first & 2) && (second | 1) && (first << 2)) {
+    first = 5;
+  }
+  if (!(first > 0) && (first > 0) == (second > 0)) {
+    first = 6;
+  }
+  if ((first == 0 ? 1 : 2) && (first + 2) * 3 > 4) {
+    first = 7;
+  }
+  if ((int)text[0] > 3 && (unsigned)first > 3 && (first == second) != 1) {
+    first = 8;
+  }
+  if ((first > second)) {
+    first = 9;
+  }
+  if ((first == 3 != second) && ((rules_text)text)[0] == 'a') {
+    first = 10;
+  }
+  if ((*third & 2) && (first == (int)sizeof(int) & 3)) {
+    first = 11;
+  }
+  return (first > 0) && second > 0;
+}

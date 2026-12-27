@@ -263,7 +263,7 @@ int * fifth;
 enum { SIXTH };
 
 /**
- * The code starts in the first column.
+ * Start the code in the first column.
  *
  * @param int count
  *   The count.
@@ -354,7 +354,7 @@ int give_two(void);
  *   The count.
  */
 /**
- * This one belongs to the function.
+ * Take this one, which belongs to the function.
  */
 void after_two_comments(void);
 

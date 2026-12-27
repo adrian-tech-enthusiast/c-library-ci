@@ -111,3 +111,168 @@ static int rules_is_declared_early(int value) {
   // A dash — and more.
   return text[0] == 'é';
 }
+
+/**
+ * Count the values.
+ */
+static void rules_order_1(void) {
+}
+
+/**
+ * Process the values, one by one.
+ */
+static void rules_order_2(void) {
+}
+
+/**
+ * Re-read the file.
+ */
+static void rules_order_3(void) {
+}
+
+/**
+ * Forward the message to the next one.
+ */
+static void rules_order_4(void) {
+}
+
+/**
+ * Go.
+ */
+static void rules_order_5(void) {
+}
+
+/**
+ * Do it: nothing else.
+ */
+static void rules_order_6(void) {
+}
+
+/**
+ * Counts the values.
+ */
+static void rules_order_7(void) {
+}
+
+/**
+ * Computes, and compares.
+ */
+static void rules_order_8(void) {
+}
+
+/**
+ * Is it there?
+ */
+static void rules_order_9(void) {
+}
+
+/**
+ * A test of the values.
+ */
+static void rules_order_10(void) {
+}
+
+/**
+ * The number of values.
+ */
+static void rules_order_11(void) {
+}
+
+/**
+ * Whether a value is there.
+ */
+static void rules_order_12(void) {
+}
+
+/**
+ * If it is there, count it.
+ */
+static void rules_order_13(void) {
+}
+
+/**
+ * Unit test for rules_run().
+ */
+static void rules_order_14(void) {
+}
+
+/**
+ * Main function.
+ */
+static void rules_order_15(void) {
+}
+
+/**
+ * Matrix addition.
+ */
+static void rules_order_16(void) {
+}
+
+/**
+ * Forward pass: y = W * x.
+ */
+static void rules_order_17(void) {
+}
+
+/**
+ * Backward pass over the rows.
+ */
+static void rules_order_18(void) {
+}
+
+/**
+ * fstat(), failing once.
+ */
+static void rules_order_19(void) {
+}
+
+/**
+ * count the values.
+ */
+static void rules_order_20(void) {
+}
+
+/**
+ * NaN is refused.
+ */
+static void rules_order_21(void) {
+}
+
+/**
+ * 2 values are added.
+ */
+static void rules_order_22(void) {
+}
+
+/**
+ * @return int
+ *   The answer.
+ */
+static int rules_no_sentence(void) {
+  return 3;
+}
+
+/**
+ *
+ * Counts below an empty line.
+ */
+static void rules_below_an_empty_line(void) {
+}
+
+/**
+ * Counts what a caller adds.
+ */
+typedef int (*rules_counter)(int value);
+
+/**
+ * The values.
+ */
+struct rules_values {
+
+  /**
+   * Their number.
+   *
+   * @var int count.
+   */
+  int count;
+};

@@ -74,6 +74,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
+| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Five more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
@@ -161,11 +162,12 @@ The unit tests job also refuses code that is written in more than one way:
 |---|---|
 | Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
 | Pointers, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast. The `{` stands at the end of a line, except under a `#pragma omp` |
+| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Whoever opens the file knows at once whether it is the right one |
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
 | Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
-| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one |
+| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
@@ -174,6 +176,10 @@ The unit tests job also refuses code that is written in more than one way:
 | Text of a comment | a space before it, and no path cut in two at the end of a line. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
 | Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
+
+The check knows an order by its first word: a capital and small letters, not one `s` at the end, and none
+of the words in [`style.sh`](scripts/style.sh), such as "The" or "Whether". Another noun, such as "Sum of
+the values", passes, so the review reads the first line too.
 
 ### The statements
 
@@ -188,12 +194,13 @@ code that is written another way:
 | `++` and `--` | a statement of their own, or the last part of a `for` |
 | A condition | no assignment inside; `== NULL` or `== 0` instead of a `!` before a variable; at most 3 tests, and more in a function with a name |
 | A choice, `?:` | never inside another one |
-| A function | at most 50 lines of code, and at most 3 blocks inside one another |
+| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
 | The counter of a `for` | changes only in the head |
 | A variable inside a function of the library | isn't `static`, unless it is `const` |
+| A number inside a function, and a number that is a parameter | has no `const`, and neither has an enum: the word tells the reader nothing. A pointer whose target is only read keeps it, and so do a table and a constant of the file |
 | A header | declares: no variable, and no body of a function that isn't `inline`. Each parameter has a name |
 | `#include` | above the code. What a header declares needs no `extern` in a source |
 | Left out | `goto`, macros with parameters, and a pointer that walks (`*p++`) |
@@ -210,6 +217,8 @@ the code does:
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `while (1)` | `for (;;)` |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
+| `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
+| `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
 | `3ul` | `3UL` |
@@ -221,7 +230,10 @@ the code does:
 | `int print(const char *format, ...)` | a function whose parameters gcc can check |
 | `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
 
-The log lists every place with its file and line, and what to write there.
+The log lists every place with its file and line, and what to write there. A question is a function of
+`<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own with the word `is`, `are`,
+`has`, `have` or `can` in its name. The check can't see another one, such as `reader_goes_on()`. A variable
+is a number, so `is_started != 0` stays.
 
 ### The risky functions
 
@@ -391,8 +403,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 189 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 159 of 189 planted mistakes. Found means that a message is about this
+The self-test holds 196 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 166 of 196 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -400,7 +412,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 189 mistakes. To try a change on a library before it is released:
+about the 196 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

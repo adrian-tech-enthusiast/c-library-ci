@@ -1,3 +1,7 @@
+/**
+ * @file greeting_main.c
+ * @brief A program whose output is compared with a file.
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include "../include/example.h"
