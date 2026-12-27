@@ -24,7 +24,7 @@ enum example_size {
 static const char example_text[] = "aText \" MoreText %" PRIu64;
 extern int example_mark(char mark, unsigned flags);
 /**
- * Tells whether a mark is set.
+ * Tell whether a mark is set.
  *
  * @param char mark
  *   The mark.

@@ -165,7 +165,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
 | Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
-| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one |
+| Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
@@ -174,6 +174,10 @@ The unit tests job also refuses code that is written in more than one way:
 | Text of a comment | a space before it, and no path cut in two at the end of a line. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
 | Internal functions | `static`, or the library's prefix and a header in `src/`; never an underscore at the start |
+
+The check knows an order by its first word: a capital and small letters, not one `s` at the end, and none
+of the words in [`style.sh`](scripts/style.sh), such as "The" or "Whether". Another noun, such as "Sum of
+the values", passes, so the review reads the first line too.
 
 ### The statements
 
@@ -397,8 +401,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 193 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 163 of 193 planted mistakes. Found means that a message is about this
+The self-test holds 194 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 164 of 194 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -406,7 +410,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 193 mistakes. To try a change on a library before it is released:
+about the 194 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

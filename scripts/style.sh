@@ -28,6 +28,15 @@
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;
 
+# The first words of a function's comment that are no order, such as "Count". A word
+# that ends in one s is none either: "Counts" tells, and no order ends that way.
+declare -A IS_NO_ORDER=(
+  [A]=1 [An]=1 [The]=1 [This]=1 [It]=1 [One]=1
+  [Whether]=1 [If]=1 [When]=1 [How]=1 [What]=1 [Which]=1
+  [Main]=1 [Unit]=1 [Matrix]=1 [Vector]=1 [Accessor]=1
+  ['Forward pass']=1 ['Backward pass']=1
+);
+
 TYPES='(const )?(unsigned |signed )?(void|char|short|int|long|long long|long int|long double|float|double|size_t|FILE|unsigned|u?int[0-9]+_t|(struct|enum|union) [a-z_0-9]+)';
 FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
 NO_FUNCTION_PATTERN='^(return|else|typedef) ';
@@ -69,6 +78,8 @@ ISSUE_PATTERN='#[0-9]';
 # A note that is a statement: a call, a return, or a variable that is set.
 CODE_NOTE_PATTERN='^//+ *([a-z_][A-Za-z_0-9]*\([^;]*\)|return( [^;]*)?|((const|static|unsigned|struct) )*([A-Za-z_][A-Za-z_0-9]* )?\**[A-Za-z_][]A-Za-z_0-9.>[-]* *([-+*/%&|^]|<<|>>)?= [^;]*);$';
 COMMENT_MARK_PATTERN='^ *(/\*\*|\*/|\*)? ?';
+ORDER_PATTERN='^[A-Z][a-z]*[a-z](-[a-z]+)?$';
+TELLING_PATTERN='[^s]s$';
 
 INCLUDE_PATTERN='^#include "([^"]+)"';
 DEFINE_PATTERN='^# *define ';
@@ -206,6 +217,8 @@ read_texts() {
 forget_comment() {
   COMMENT_KIND='';
   IS_INHERITED=0;
+  DOC_SENTENCE='';
+  DOC_SENTENCE_LINE=0;
   DOC_PARAMETERS=();
   HAS_RETURN=0;
   DOC_RETURN='';
@@ -259,11 +272,15 @@ read_comment() {
       report 'write /** {@inheritdoc} */ on one line.';
     fi;
   fi;
-  if [[ "$LINE" != *'@'* ]]; then
+  if [[ -n "$DOC_SENTENCE" && "$LINE" != *'@'* ]]; then
     return;
   fi;
   [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
   text=${LINE:${#BASH_REMATCH[0]}};
+  if [ -z "$DOC_SENTENCE" ]; then
+    DOC_SENTENCE=$text;
+    DOC_SENTENCE_LINE=$NUMBER;
+  fi;
   case "$text" in
     '@file '*) IS_FILE_COMMENT=1 ;;
     '@param '*) DOC_PARAMETERS+=("${text#@param }") ;;
@@ -348,6 +365,21 @@ check_parameters() {
   done;
 }
 
+# Function to check that the doc comment of a function starts with an order.
+#
+# Usage:
+#   check_order;
+check_order() {
+  local words=();
+  read -r -a words <<< "${DOC_SENTENCE//[,.:;]/ }";
+  if [[ "${words[0]:-}" =~ $ORDER_PATTERN && ! "${words[0]}" =~ $TELLING_PATTERN ]]; then
+    if [[ -z "${IS_NO_ORDER[${words[0]}]:-}" && -z "${IS_NO_ORDER["${words[*]:0:2}"]:-}" ]]; then
+      return;
+    fi;
+  fi;
+  echo "$FILE:$DOC_SENTENCE_LINE: start with what the function does, as an order: \"Count the values\", not \"Counts\".";
+}
+
 # Function to check the doc comment above a function against the function's own
 # line.
 #
@@ -361,6 +393,7 @@ check_function() {
   if [[ "$COMMENT_KIND" != 'doc' || "$IS_INHERITED" -eq 1 ]]; then
     return;
   fi;
+  check_order;
   parameters=${parameters%[;\{]};
   parameters=${parameters% };
   split_parameters "${parameters%)}";
