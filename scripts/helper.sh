@@ -5,13 +5,14 @@
 #
 # Each function works on the library in $PROJECT_PATH, whose settings
 # read_settings() has read, and ends the script with a message when a step
-# fails. run.sh sets $JOB and $MARCH, the CPU to build for.
+# fails. run.sh sets $SCRIPTS_PATH, $JOB and $MARCH, the CPU to build for.
 #
 # @usage
 #   source helper.sh;
 
-# The flags every compile uses.
-BASE_FLAGS=(-O3 -march="$MARCH" -ffp-contract=off -g -fpic -save-temps);
+# The flags every compile uses. Without -fno-semantic-interposition, gcc calls each function
+# of the library that isn't static through a table, because a program could replace it.
+BASE_FLAGS=(-O3 -march="$MARCH" -ffp-contract=off -fno-semantic-interposition -g -fpic -save-temps);
 STRICT_FLAGS=(-Wall -Werror -pedantic-errors);
 # The warnings on top, unless library.conf turns them off.
 FAMILY_WARNING_FLAGS=(
@@ -42,6 +43,11 @@ NULL_FLAG='-Wzero-as-null-pointer-constant';
 #   filled when the program starts, and nothing can write to it afterwards.
 HARDENING_FLAGS=(-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection);
 HARDENING_LINK_FLAGS=(-Wl,-z,relro -Wl,-z,now);
+# What links a shared library, also that of a pin.
+# - Bsymbolic-functions: a call from one file of the library to another is a direct one.
+#   The functions of other libraries, such as malloc(), still come from the program first.
+# - version-script: only the public functions are exported.
+SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt");
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
@@ -378,7 +384,7 @@ build_pin() {
       fi;
     done;
   done;
-  "$COMPILER" -shared "$@" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
+  "$COMPILER" -shared "$@" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "$pin_name did not link.";
   fi;
@@ -431,7 +437,7 @@ prepare_pins() {
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
-  wanted_state="$compiler_version ${BASE_FLAGS[*]} -std=$C_STANDARD $* $pins_text";
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $* $pins_text";
   if [ -f "$PINS_PATH/state.txt" ]; then
     built_state=$(cat "$PINS_PATH/state.txt");
     if [ "$built_state" = "$wanted_state" ]; then
@@ -965,7 +971,7 @@ build_library() {
     fail "the library did not compile.";
   fi;
   list_files library_objects '*.o' "$build_path";
-  "$COMPILER" -shared "${HARDENING_LINK_FLAGS[@]}" -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
+  "$COMPILER" -shared "${HARDENING_LINK_FLAGS[@]}" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "the shared library did not link.";
   fi;

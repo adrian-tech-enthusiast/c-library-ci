@@ -37,6 +37,27 @@ same. They cost no more than the noise of a measurement
 ([#29](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/29)). `unit-tests` fails
 when `LINK` undoes the last one.
 
+### The calls inside a library
+
+A library is split into files so that a reader sees its parts. These flags make sure that a call
+from file to file costs nothing more. The shared library gets them, and so do its pins:
+
+| Flag | What it does |
+|---|---|
+| `-fno-semantic-interposition` | a call inside of a file goes straight to the function, and gcc can put its code in place |
+| `-Wl,-Bsymbolic-functions` | so does a call from one file to another |
+| `-Wl,--version-script` with [exports.txt](scripts/exports.txt) | a function with `_internal_` in its name isn't exported, so a program can't call it |
+
+Without them, each call of a function that isn't `static` goes through a table, because a program
+could replace the function with one of its own. A message that nobody wants took liblogger 11 ns that
+way, and takes it 5 ns now ([#62](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/62)).
+Two things are different for a program:
+
+- **It can't replace a function of the library inside of the library,** as with `LD_PRELOAD`. It can
+  still replace `malloc()`, `fopen()` and every other function that isn't the library's own.
+- **With `-no-pie`, the address of a public function can differ** from the one that the library sees.
+  So a library never compares the address of a function that a program gives with one of its own.
+
 ## Use it in a library
 
 A library has its headers in `include/`, its sources in `src/` and its tests in `tests/`,
@@ -465,6 +486,12 @@ place, and most of them change nothing in the compiled code:
 | six parameters at most, where it was nine, and no prototype of a `static` function | `src/`, `include/` and `tests/` |
 | the section `## How it is built`, lines of 100 characters, and commands that link each example | `README.md` |
 | tests that run in an empty folder and twice at the same time, with a line of its own for each check | `tests/`, or `REPEATED_TEST_LINES` for the lines |
+| a copy that asks for its length first, where gcc reports a `snprintf()` that cuts | `src/` and `tests/`, see below |
+
+**gcc looks into more functions now,** because a program can't replace them any more. So a library can
+get a warning that it didn't have before, such as `-Werror=format-truncation` for a `snprintf()`
+into a text that has no room left. Don't cast the result away. Take the smaller one of the length and
+the room, and copy that many bytes with `memcpy()`: then a reader sees where the text is cut.
 
 ## What the checks find
 
