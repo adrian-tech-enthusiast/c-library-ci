@@ -631,6 +631,49 @@ case_a_static_variable_in_a_test() {
   expect_report statements.sh "$CASE_PATH/expected.txt" src/calls.c;
 }
 
+# Function to write a C file with one function of some lines of code.
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#   $2 - The function's name.
+#   $3 - The number of lines.
+#
+# Usage:
+#   write_long_function src/long.c example_long 21;
+write_long_function() {
+  local file=$1;
+  local name=$2;
+  local line_count=$3;
+  local number=0;
+  {
+    printf '/** {@inheritdoc} */\nint %s(int value) {\n  int sum = value;\n' "$name";
+    for ((number = 3; number <= line_count; number++)); do
+      printf '  sum += %s;\n' "$number";
+    done;
+    printf '  return sum;\n}\n';
+  } >> "$file";
+}
+
+# A library can set a smaller limit for the length of its functions, and no larger
+# one. The tests keep the limit of 50.
+case_the_longest_function() {
+  local number='';
+  write_long_function src/long.c example_long 20;
+  write_long_function src/long.c example_longer 21;
+  write_long_function tests/long.c example_long_test 50;
+  write_long_function tests/long.c example_longer_test 51;
+  printf '%s\n' 'tests/long.c:55: example_longer_test() has 51 lines of code; split it, at most 50.' > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" src/long.c tests/long.c;
+  rm tests/long.c;
+  echo 'LONGEST_FUNCTION="20"' >> .github/library.conf;
+  expect fails unit-tests 'src/long.c:25: example_longer() has 21 lines of code; split it, at most 20.';
+  expect_lines unit-tests 'lines of code; split it' 1;
+  for number in 0 51 100 020 twenty ''; do
+    sed -i "s/^LONGEST_FUNCTION=.*/LONGEST_FUNCTION=\"$number\"/" .github/library.conf;
+    expect fails unit-tests 'LONGEST_FUNCTION must hold a number from 1 to 50.';
+  done;
+}
+
 # gcc 14 refuses the warning about a 0 for NULL in C. The library still compiles, and
 # with a newer gcc the 0 is found.
 case_a_compiler_without_the_warning_for_null() {
@@ -1920,6 +1963,7 @@ case_the_environment_does_not_count() {
   mkdir -p "$CASE_PATH/other";
   echo '#error "from the environment"' > "$CASE_PATH/other/limits.h";
   export CPATH="$CASE_PATH/other";
+  export LONGEST_FUNCTION=1;
   expect_failures '';
 }
 

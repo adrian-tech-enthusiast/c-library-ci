@@ -14,12 +14,14 @@
 #
 # @usage
 #   statements.sh include/*.h src/*.c
+#   LONGEST_FUNCTION=20 statements.sh include/*.h src/*.c   # a smaller limit for the library
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
 export LC_ALL=C;
 
 MAX_BODY_LINES=50;   # The code lines of a function that still fit one screen.
+LONGEST_FUNCTION=${LONGEST_FUNCTION:-$MAX_BODY_LINES};   # The same in src/ and include/.
 MAX_LEVELS=3;        # The blocks inside one another that a reader can follow.
 MAX_TESTS=3;         # The tests one condition can join without a name.
 
@@ -495,13 +497,15 @@ find_calls() {
 #   $1 - The index of its name.
 #   $2 - The index of its {.
 #   $3 - The index of its }.
+#   $4 - How many lines of code it may have.
 #
 # Usage:
-#   check_function 12 17 90;
+#   check_function 12 17 90 50;
 check_function() {
   local name=$1;
   local start=$2;
   local end=$3;
+  local most_lines=$4;
   local title="${CODE_TEXTS[name]}()";
   local last_line=${CODE_LINES[start]};
   local line_count=0;
@@ -522,19 +526,28 @@ check_function() {
       level=$((level - 1));
     fi;
   done;
-  if [ "$line_count" -gt "$MAX_BODY_LINES" ]; then
-    report "${CODE_LINES[name]}" "$title has $line_count lines of code; split it, at most $MAX_BODY_LINES.";
+  if [ "$line_count" -gt "$most_lines" ]; then
+    report "${CODE_LINES[name]}" "$title has $line_count lines of code; split it, at most $most_lines.";
   fi;
 }
 
-# Function to find what makes a function too much to read in one pass.
+# Function to find what makes a function too much to read in one pass. The limit of
+# the library isn't the one of its tests: a table of cases is long, and easy to read.
+#
+# Arguments:
+#   $1 - The file.
 #
 # Usage:
-#   find_long_functions;
+#   find_long_functions src/csv.c;
 find_long_functions() {
+  local file=$1;
   local number=0;
+  local most_lines=$MAX_BODY_LINES;
+  if [[ "$file" =~ $LIBRARY_PATH_PATTERN ]]; then
+    most_lines=$LONGEST_FUNCTION;
+  fi;
   for number in "${!FUNCTION_NAMES[@]}"; do
-    check_function "${FUNCTION_NAMES[number]}" "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}";
+    check_function "${FUNCTION_NAMES[number]}" "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}" "$most_lines";
   done;
 }
 
@@ -1120,7 +1133,7 @@ check_file() {
   find_steps;
   find_unclear_conditions;
   find_calls;
-  find_long_functions;
+  find_long_functions "$file";
   find_crowded_statements;
   find_directives;
   find_gotos;

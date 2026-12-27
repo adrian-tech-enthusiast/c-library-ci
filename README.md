@@ -74,6 +74,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
+| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Five more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
@@ -192,7 +193,7 @@ code that is written another way:
 | `++` and `--` | a statement of their own, or the last part of a `for` |
 | A condition | no assignment inside; `== NULL` or `== 0` instead of a `!` before a variable; at most 3 tests, and more in a function with a name |
 | A choice, `?:` | never inside another one |
-| A function | at most 50 lines of code, and at most 3 blocks inside one another |
+| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
