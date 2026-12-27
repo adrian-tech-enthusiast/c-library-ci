@@ -845,13 +845,21 @@ case_what_the_linters_find() {
   expect fails linters 'there is no check with the name no-recursion.';
 }
 
-# A result that nobody looks at is a mistake in the library, and none in a test.
+# A result that nobody looks at is a mistake, also in a test. There, the functions of
+# C are left out: a test closes many files that it only reads.
 case_a_result_that_nobody_looks_at() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int sum = 0;\n  example_add(1, 2, &sum);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int sum = 0;\n  (void)example_add(1, 2, &sum);\n  fclose(stdin);';
   expect passes linters;
+  replace tests/main.c '(void)example_add' 'example_add';
+  expect fails linters '[bugprone-unused-return-value]';
+  expect_lines linters 'tests/main.c:' 1;
+  replace tests/main.c '  example_add' '  (void)example_add';
   add_code src/example.c unused-result.c;
   expect fails linters '[bugprone-unused-return-value]';
-  expect_lines linters '[bugprone-unused-return-value]' 1;
+  expect_lines linters 'src/example.c:' 1;
+  # One name turns off both places.
+  echo 'CHECKS_OFF="bugprone-unused-return-value"' >> .github/library.conf;
+  expect passes linters '==> bugprone-unused-return-value is off: library.conf names it in CHECKS_OFF.';
 }
 
 # Both tools need the headers of the pins, those that only the tests have, and the

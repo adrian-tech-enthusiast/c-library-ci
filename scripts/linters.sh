@@ -38,9 +38,9 @@ PARENT_PATTERN='^(.*/|)[^/]+/\.\./(.*)$';
 COMPILER_ERROR_PATTERN='error: .* \[clang-diagnostic-[^][]+\]';
 UNREADABLE_CHECKS=' syntaxError unknownMacro internalAstError internalError ';
 
-declare -A CHECK_PLACES=();   # Where each check looks: "src" or "all".
-TIDY_CHECKS='-*';             # The first word turns off what clang-tidy has on by itself.
-TIDY_OPTIONS='';              # What its checks are told, in its own form.
+declare -A CHECK_PLACES=();   # Where each check looks: "src", "tests" or "all".
+declare -A TIDY_CHECKS=();    # The checks of clang-tidy for "src" and for "tests".
+declare -A TIDY_OPTIONS=();   # What these checks are told, in clang-tidy's form.
 CPPCHECK_CHECKS='';
 TIDY_COMMAND='';              # clang-tidy, or the name that Ubuntu gives it.
 
@@ -58,7 +58,26 @@ done;
 shift;
 TIDY_FLAGS=("$@");
 
-# Function to read linters.txt into the variables below, without the checks that
+# Function to turn on a check of clang-tidy for one part of the library.
+#
+# Arguments:
+#   $1 - The part: "src" or "tests".
+#   $2 - The check.
+#   $3 - Its options, in clang-tidy's form; empty for none.
+#
+# Usage:
+#   add_tidy_check tests misc-no-recursion '';
+add_tidy_check() {
+  local part=$1;
+  local check=$2;
+  local options=$3;
+  TIDY_CHECKS[$part]+=",$check";
+  if [ -n "$options" ]; then
+    TIDY_OPTIONS[$part]+="${TIDY_OPTIONS[$part]:+, }$options";
+  fi;
+}
+
+# Function to read linters.txt into the variables above, without the checks that
 # are off.
 #
 # Usage:
@@ -79,14 +98,18 @@ read_checks() {
     if [[ " $CHECKS_OFF " == *" $check "* ]]; then
       continue;
     fi;
-    CHECK_PLACES[$check]=$place;
+    # A check that stands there for each part, with other options, looks at all.
+    CHECK_PLACES[$check]=${CHECK_PLACES[$check]:+all};
+    CHECK_PLACES[$check]=${CHECK_PLACES[$check]:-$place};
     if [ "$tool" = 'cppcheck' ]; then
       CPPCHECK_CHECKS+=" $check";
       continue;
     fi;
-    TIDY_CHECKS+=",$check";
-    if [ -n "$options" ]; then
-      TIDY_OPTIONS+="${TIDY_OPTIONS:+, }$options";
+    if [ "$place" != 'tests' ]; then
+      add_tidy_check src "$check" "$options";
+    fi;
+    if [ "$place" != 'src' ]; then
+      add_tidy_check tests "$check" "$options";
     fi;
   done < "$SCRIPTS_PATH/linters.txt";
 
@@ -122,7 +145,7 @@ find_tools() {
 }
 
 # Function to print the findings that count: those of the checks in linters.txt, in
-# the library's own files, and where the check looks.
+# the library's own files, and where the check looks: "src" also stands for include/.
 #
 # It reads the messages of a tool.
 #
@@ -133,6 +156,7 @@ print_findings() {
   local file='';
   local check='';
   local message='';
+  local part='';
   while IFS= read -r line; do
     if [[ ! "$line" =~ $FINDING_PATTERN ]]; then
       continue;
@@ -146,11 +170,15 @@ print_findings() {
       file=${BASH_REMATCH[1]}${BASH_REMATCH[2]};
     done;
     message="$file:$message";
+    part='src';
+    if [[ "$file" == tests/* ]]; then
+      part='tests';
+    fi;
     if [[ "$line" =~ $COMPILER_ERROR_PATTERN || "$UNREADABLE_CHECKS" == *" $check "* ]]; then
       echo "$message [$check: the tool can't read this]";
     elif [[ -z "${CHECK_PLACES[$check]:-}" || ! "$file" =~ ^(include|src|tests)/ ]]; then
       continue;
-    elif [[ "${CHECK_PLACES[$check]}" == 'all' || "$file" != tests/* ]]; then
+    elif [[ "${CHECK_PLACES[$check]}" == 'all' || "${CHECK_PLACES[$check]}" == "$part" ]]; then
       echo "$message [$check]";
     fi;
   done;
@@ -168,9 +196,14 @@ print_findings() {
 #   check_file src/reader.c;
 check_file() {
   local file=$1;
+  local part='src';
   local output='';
-  if [ "$TIDY_CHECKS" != '-*' ]; then
-    output=$("$TIDY_COMMAND" --quiet --checks="$TIDY_CHECKS" --config="{CheckOptions: {$TIDY_OPTIONS}}" --header-filter='.*' "$file" -- "${TIDY_FLAGS[@]}" 2>&1);
+  if [[ "$file" == tests/* ]]; then
+    part='tests';
+  fi;
+  if [ -n "${TIDY_CHECKS[$part]:-}" ]; then
+    # The first word turns off what clang-tidy has on by itself.
+    output=$("$TIDY_COMMAND" --quiet --checks="-*${TIDY_CHECKS[$part]}" --config="{CheckOptions: {${TIDY_OPTIONS[$part]:-}}}" --header-filter='.*' "$file" -- "${TIDY_FLAGS[@]}" 2>&1);
     if [ $? -ne 0 ] && [[ ! "$output" =~ $COMPILER_ERROR_PATTERN ]]; then
       echo "$output" >&2;
       return 1;
