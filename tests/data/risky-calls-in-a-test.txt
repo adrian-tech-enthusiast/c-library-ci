@@ -1,3 +1,4 @@
+tests/risky_calls.c:27: leave rewind() out: it takes away the mark of a failed read or write, and says nothing about its own failure. Use fseek().
 tests/risky_calls.c:56: leave gets() out: it writes past the end of its block. Read with fgets().
 tests/risky_calls.c:57: leave sprintf() out: it writes past the end of its block. Use snprintf().
 tests/risky_calls.c:58: leave vsprintf() out: it writes past the end of its block. Use vsnprintf().

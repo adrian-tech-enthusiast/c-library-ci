@@ -249,7 +249,7 @@ MEMORY_CALLS="It is the one place for memory."
 |---|---|---|
 | `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
 | `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
-| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `rewind()`, `fgetpos()`, `fsetpos()` | the same |
+| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `fgetpos()`, `fsetpos()` | the same |
 | `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
 | `NUMBER_CALLS` | `strtod()`, `strtol()` and their relatives | take [libstr](https://github.com/adrian-tech-enthusiast/libstr) |
 | `RANDOM_CALLS` | `rand()`, `srand()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
@@ -259,8 +259,9 @@ MEMORY_CALLS="It is the one place for memory."
 - **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
 - **A test** may call all of these.
 - **Left out everywhere, also in the tests:** `gets()`, `sprintf()`, `strcpy()`, `strcat()`, `strtok()`,
-  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, `signal()`, `raise()`,
-  and what C11 doesn't have, such as `strdup()` and `alloca()`. The log says why, and what to do instead.
+  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, `rewind()`, `signal()`,
+  `raise()`, and what C11 doesn't have, such as `strdup()` and `alloca()`. The log says why, and what
+  to do instead.
 - **`exit()`, `abort()` and `assert()`** belong to `main()`.
 - **The check looks twice:** in the source, and in the compiled files. So it also finds a function behind
   a macro or a pointer.

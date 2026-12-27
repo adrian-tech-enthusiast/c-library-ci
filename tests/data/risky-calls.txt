@@ -22,7 +22,7 @@ src/risky_calls.c:23: fputc() has one place: take libfile. If this library is th
 src/risky_calls.c:24: putc() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
 src/risky_calls.c:25: fseek() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
 src/risky_calls.c:26: ftell() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
-src/risky_calls.c:27: rewind() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/risky_calls.c:27: leave rewind() out: it takes away the mark of a failed read or write, and says nothing about its own failure. Use fseek().
 src/risky_calls.c:28: fgetpos() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
 src/risky_calls.c:29: fsetpos() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
 src/risky_calls.c:30: printf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
