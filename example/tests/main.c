@@ -1,3 +1,7 @@
+/**
+ * @file main.c
+ * @brief The tests of both functions, also with a malloc() that fails.
+ */
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>

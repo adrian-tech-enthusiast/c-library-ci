@@ -188,6 +188,8 @@ include-in-the-middle.c | include in the middle | statements.sh | put the #inclu
 pointer-behind-a-type-name.c | pointer behind a type name | forms.sh | leave the * out of the typedef, and write it where the type is used.
 type-name-in-capitals.c | type name in capitals | names.sh | ExamplePair is the name of a type, after "struct": write it in snake_case.
 static-function-without-a-comment.c | static function without a comment | style.sh | the function has no doc comment.
+file-comment-without-a-sentence.c | file comment without a sentence | style.sh | start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
+file-comment-with-another-name.c | file comment with another name | style.sh | the block says "@file example.c": write "@file file_comment_with_another_name.c".
 comment-in-the-third-person.c | comment in the third person | style.sh | start with what the function does, as an order: "Count the values", not "Counts".
 param-missing.c | @param missing | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 param-with-a-wrong-name.c | @param with a wrong name | style.sh | the doc comment says "@param int other": write "@param int value".

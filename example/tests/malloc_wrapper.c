@@ -1,3 +1,7 @@
+/**
+ * @file malloc_wrapper.c
+ * @brief The malloc() that the linker puts in the place of the real one.
+ */
 #include <stdbool.h>
 #include "malloc_wrapper.h"
 

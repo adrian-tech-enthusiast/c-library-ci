@@ -1,3 +1,4 @@
+src/rules_for_comments.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
 src/rules_for_comments.c:3: the macro has no doc comment.
 src/rules_for_comments.c:4: the macro has no doc comment.
 src/rules_for_comments.c:13: the macro has no doc comment.
@@ -43,6 +44,7 @@ src/rules_for_comments.c:236: start with what the function does, as an order: "C
 src/rules_for_comments.c:242: start with what the function does, as an order: "Count the values", not "Counts".
 src/rules_for_comments.c:248: start with what the function does, as an order: "Count the values", not "Counts".
 src/rules_for_comments.c:257: start with what the function does, as an order: "Count the values", not "Counts".
+src/rules_for_comments.h:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.
 src/rules_for_comments.h:4: the macro has no doc comment.
 src/rules_for_comments.h:6: the type has no doc comment.
 src/rules_for_comments.h:13: the variable has no doc comment.

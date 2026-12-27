@@ -162,6 +162,7 @@ The unit tests job also refuses code that is written in more than one way:
 |---|---|
 | Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
 | Pointers, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast. The `{` stands at the end of a line, except under a `#pragma omp` |
+| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Whoever opens the file knows at once whether it is the right one |
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
@@ -402,8 +403,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 194 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 164 of 194 planted mistakes. Found means that a message is about this
+The self-test holds 196 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 166 of 196 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -411,7 +412,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 194 mistakes. To try a change on a library before it is released:
+about the 196 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

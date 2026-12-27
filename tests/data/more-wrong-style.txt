@@ -1,3 +1,4 @@
+src/more_wrong_style.c:2: the block says "@file more-wrong-style.c": write "@file more_wrong_style.c".
 src/more_wrong_style.c:8: write #include <missing.h>: quotes are for the library's own headers.
 src/more_wrong_style.c:9: the macro has no doc comment.
 src/more_wrong_style.c:10: the macro has no doc comment.
