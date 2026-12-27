@@ -13,10 +13,10 @@
  * @return size_t
  *   The number of the letters.
  */
-size_t example_count(const char *text, size_t length);
+size_t example_internal_count(const char *text, size_t length);
 
 /** {@inheritdoc} */
-size_t example_count(const char *text, size_t length) {
+size_t example_internal_count(const char *text, size_t length) {
   char copy[16] = "";
   memcpy(copy, text, length);
   return strlen(copy);

@@ -46,8 +46,10 @@ HARDENING_LINK_FLAGS=(-Wl,-z,relro -Wl,-z,now);
 # What links a shared library, also that of a pin.
 # - Bsymbolic-functions: a call from one file of the library to another is a direct one.
 #   The functions of other libraries, such as malloc(), still come from the program first.
-# - version-script: only the public functions are exported.
-SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt");
+# - version-script: what has _internal_ in its name isn't exported.
+# - as-needed: the library loads only the libraries that it uses. Ubuntu's gcc does this by
+#   itself, and another one doesn't.
+SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt" -Wl,--as-needed);
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
@@ -375,7 +377,7 @@ build_pin() {
     fail "$pin_name $pin_tag does not compile with -std=$C_STANDARD. When it needs something that this standard does not have, .github/deps.txt needs a newer release of it.";
   fi;
 
-  # Link them with the pins before it; --as-needed keeps the ones it uses.
+  # Link them with the pins before it. It loads only the ones that it uses.
   list_files pin_objects '*.o' "$clone_path/objects";
   for usable_path in "${usable_paths[@]}"; do
     for earlier_pin in "$usable_path"/lib/lib*.so; do
@@ -384,7 +386,7 @@ build_pin() {
       fi;
     done;
   done;
-  "$COMPILER" -shared "$@" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
+  "$COMPILER" -shared "$@" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "$pin_name did not link.";
   fi;
@@ -946,6 +948,55 @@ check_relro() {
   fi;
 }
 
+# Function to check that a program sees only the public functions of a shared library, which
+# are the ones that a header of include/ declares. A program can have any other name for
+# something of its own. When the library has a variable with that name, both use the one of the
+# program from then on, and the linker says nothing.
+#
+# Arguments:
+#   $1 - The shared library.
+#
+# Usage:
+#   check_visible_names "$PROJECT_PATH/bin/$NAME.so";
+check_visible_names() {
+  local library_file=$1;
+  local headers=();
+  local declarations='';
+  local declared_name='';
+  local visible_names='';
+  local name='';
+  local rest='';
+  local undeclared_count=0;
+  local -A is_public=();
+  list_files headers '*.h' "$PROJECT_PATH/include";
+  # The comments are left out: they can name a function that the header doesn't declare.
+  declarations=$("$COMPILER" -fpreprocessed -E -P -w -x c /dev/null "${headers[@]}");
+  if [ $? -ne 0 ]; then
+    fail "cannot read the headers of include/.";
+  fi;
+  # A function's name stands before a parenthesis, and a variable's one at the end of an extern line.
+  while read -r declared_name; do
+    is_public[$declared_name]=1;
+  done < <(
+    grep -oE '[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(' <<< "$declarations" | tr -d '([:blank:]';
+    sed -nE 's/^[[:space:]]*extern[[:space:]].*[^A-Za-z0-9_]([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*(\[[^]]*\])*;.*/\1/p' <<< "$declarations"
+  );
+  visible_names=$(nm --dynamic --defined-only --format=posix "$library_file");
+  if [ $? -ne 0 ]; then
+    fail "cannot read the names of $NAME.so.";
+  fi;
+  while read -r name rest; do
+    # The names that begin with an underscore are the linker's own.
+    if [[ -n "$name" && "$name" != _* && -z "${is_public[$name]:-}" ]]; then
+      echo "$NAME.so: a program sees $name, which no header of include/ declares.";
+      undeclared_count=$((undeclared_count + 1));
+    fi;
+  done <<< "$visible_names" >&2;
+  if [ "$undeclared_count" -gt 0 ]; then
+    fail "a program can have one of the names above for something of its own, and the linker doesn't say so. Make it static when one file uses it. When several files share it, write _internal_ behind the prefix, which hides it.";
+  fi;
+}
+
 # Function to create the shared and the static library.
 #
 # Arguments:
@@ -976,6 +1027,7 @@ build_library() {
     fail "the shared library did not link.";
   fi;
   check_relro "$library_path/$NAME.so";
+  check_visible_names "$library_path/$NAME.so";
   ar rcs "$library_path/$NAME.a" "${library_objects[@]}";
   if [ $? -ne 0 ]; then
     fail "cannot create the static library.";
@@ -1328,8 +1380,34 @@ check_readme() {
   echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
 }
 
+# Function to check that the README names each library that a program needs too, with the
+# version of deps.txt (see requirements.sh).
+#
+# Usage:
+#   check_requirements;
+check_requirements() {
+  local pins_file='.github/deps.txt';
+  local parts=();
+  local status=0;
+  if [[ ! -f README.md || ! -f "$pins_file" ]]; then
+    return;
+  fi;
+  list_files parts '*.h' "$PROJECT_PATH/include";
+  if [ -d "$PROJECT_PATH/src" ]; then
+    parts+=("$PROJECT_PATH/bin/$NAME.so");
+  fi;
+  "$SCRIPTS_PATH/requirements.sh" README.md "$pins_file" "$PINS_PATH" "${parts[@]}" >&2;
+  status=$?;
+  if [ "$status" -gt 1 ]; then
+    fail "cannot compare the README with $pins_file.";
+  fi;
+  if [ "$status" -ne 0 ]; then
+    fail "the README leaves out what a program needs, as the lines above say. The tests ran with the versions of $pins_file.";
+  fi;
+}
+
 # Function to check the code style, to build the library and its tests into bin/, to
-# run the tests, and to check the README's examples.
+# run the tests, and to check the README's requirements and examples.
 #
 # Usage:
 #   run_unit_tests;
@@ -1350,6 +1428,7 @@ run_unit_tests() {
   with_memory_limit run_tests "$PROJECT_PATH/bin" "$build_path";
   with_memory_limit run_tests_together "$build_path";
   check_test_lines "$build_path/run_1.txt";
+  check_requirements;
   check_readme "$build_path/readme";
 }
 

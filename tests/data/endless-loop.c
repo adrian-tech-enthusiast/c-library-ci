@@ -9,10 +9,10 @@
  * @return int
  *   The steps.
  */
-int example_count_steps(int number);
+int example_internal_count_steps(int number);
 
 /** {@inheritdoc} */
-int example_count_steps(int number) {
+int example_internal_count_steps(int number) {
   int count = 0;
   for (;;) {
     count++;

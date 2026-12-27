@@ -1,6 +1,6 @@
 #include <string.h>
 
-int count_letter(const char *text);
+int example_internal_count_letter(const char *text);
 
 /**
  * Count a letter, with 9,000 bytes from the program's stack.
@@ -11,7 +11,7 @@ int count_letter(const char *text);
  * @return int
  *   How often the text has an "e".
  */
-int count_letter(const char *text) {
+int example_internal_count_letter(const char *text) {
   char copy[9000] = "";
   size_t length = strlen(text);
   if (length >= sizeof(copy)) {

@@ -814,6 +814,8 @@ case_the_functions_that_files_share() {
   cp "$data_path/shared-functions.h" src/shared_functions.h;
   cp "$data_path/shared-functions.h" include/shared_functions.h;
   expect_report names.sh "$data_path/shared-functions.txt" '' 'word more' src/shared_functions.c src/shared_functions.h include/shared_functions.h;
+  # A library without src/ has them in its headers. The word stands behind the prefix there too.
+  expect_report names.sh "$data_path/shared-functions-of-headers.txt" '' 'word more' include/shared_functions.h;
   # Without a prefix, nobody can say where the word belongs.
   printf 'int shared_read(int count);\n' > src/shared.h;
   if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' src/shared.h > "$CASE_PATH/report.log" 2>&1; then
@@ -1994,6 +1996,126 @@ case_a_pin_that_needs_another() {
   expect_failures '';
 }
 
+# Function to let the library use a function of a pin, after add_pin().
+#
+# Arguments:
+#   $1 - The pin's name, without lib.
+#
+# Usage:
+#   use_pin word;
+use_pin() {
+  local pin=$1;
+  start_file src/label.h;
+  printf '%s\n' '#ifndef LABEL_H' '#define LABEL_H' '' '/**' ' * Give a label.' ' *' ' * @return char*' ' *   The label; the caller frees it.' ' */' 'char* example_internal_label(void);' '' '#endif // LABEL_H' >> src/label.h;
+  start_file src/label.c;
+  printf '%s\n' "#include <$pin.h>" '#include "label.h"' '' '/** {@inheritdoc} */' 'char* example_internal_label(void) {' "  return ${pin}_copy(\"label\");" '}' >> src/label.c;
+  name_source src/label.c;
+}
+
+# The README names the libraries that a program needs too, with the versions of deps.txt.
+case_the_requirements_of_a_library() {
+  local missing='README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
+  local wrong='README.md:10: write 1.0.0 for libword, and no other version on this line: .github/deps.txt names this one.';
+  local place='It repeats a text and adds two numbers.';
+  local link='[libword](https://example.invalid/libword#installation)';
+  add_pin public;
+  use_pin word;
+  expect fails unit-tests "$missing";
+  # Neither a link without a version nor the row of another library is enough.
+  replace README.md "$place" "$place"$'\n\n'"| $link |"$'\n''| [libwords](https://example.invalid/libwords) | 1.0.0 |';
+  expect fails unit-tests "$missing";
+  replace README.md "$link" "$link | 0.9.0";
+  expect fails unit-tests "$wrong";
+  # A row whose version was only changed in one of two places.
+  replace README.md '| 0.9.0' '| [1.0.0](https://example.invalid/releases/tag/v0.9.0)';
+  expect fails unit-tests "$wrong";
+  replace README.md 'v0.9.0' 'v1.0.0';
+  expect passes unit-tests;
+  # Without the file, nobody can compare the versions, and a library may have no README.
+  rm README.md;
+  expect passes unit-tests;
+}
+
+# Function to run requirements.sh alone, and to check that it says what it cannot read.
+#
+# Arguments:
+#   $1    - What the script says.
+#   $2... - Its arguments.
+#
+# Usage:
+#   expect_unread README.md README.md .github/deps.txt build/deps/unit-tests bin/libexample.so;
+expect_unread() {
+  local expected="requirements.sh: cannot read $1.";
+  local output='';
+  local status=0;
+  shift;
+  output=$("$REPOSITORY_PATH/scripts/requirements.sh" "$@" 2> /dev/null);
+  status=$?;
+  if [[ "$status" -ne 2 || "$output" != "$expected" ]]; then
+    report "requirements.sh ended with $status and said '$output' instead of '$expected'";
+  fi;
+}
+
+# A check that cannot read its files does not pass, and does not call the README wrong.
+case_the_requirements_that_nobody_can_read() {
+  local pins='build/deps/unit-tests';
+  local programs="$CASE_PATH/programs";
+  add_pin public;
+  expect passes unit-tests;
+  expect_unread 'missing.md' missing.md .github/deps.txt "$pins" bin/libexample.so;
+  expect_unread 'missing.txt' README.md missing.txt "$pins" bin/libexample.so;
+  expect_unread 'the folder of the built pins, missing' README.md .github/deps.txt missing bin/libexample.so;
+  expect_unread 'missing.so' README.md .github/deps.txt "$pins" missing.so;
+  expect_unread 'missing.h' README.md .github/deps.txt "$pins" missing.h;
+  # A file that is no library.
+  expect_unread 'what README.md loads' README.md .github/deps.txt "$pins" README.md;
+  # A readelf that cannot say what a library loads.
+  mkdir "$programs";
+  printf '%s\n' '#!/bin/bash' 'if [ "$1" = "--dynamic" ]; then' '  exit 1;' 'fi;' "exec $(command -v readelf) \"\$@\"" > "$programs/readelf";
+  chmod +x "$programs/readelf";
+  PATH="$programs:$PATH" expect_unread 'what bin/libexample.so loads' README.md .github/deps.txt "$pins" bin/libexample.so;
+  PATH="$programs:$PATH" expect fails unit-tests 'cannot compare the README with .github/deps.txt.';
+}
+
+# The library loads libline only, and libline loads libword.
+case_the_requirements_of_a_requirement() {
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  use_pin line;
+  expect fails unit-tests 'README.md: name libline on a line with a link to it and its version, 2.0.0';
+  expect_lines unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0' 1;
+  # The folder of DEV_PREFIX says which libraries are loaded too.
+  mkdir "$CASE_PATH/prefix";
+  cp -r build/deps/unit-tests/lib build/deps/unit-tests/include "$CASE_PATH/prefix/";
+  export DEV_PREFIX="$CASE_PATH/prefix";
+  expect fails unit-tests 'README.md: name libline on a line with a link to it and its version, 2.0.0';
+  expect_lines unit-tests 'README.md: name libword' 1;
+}
+
+# A program compiles what a public header includes. A header that only a source includes is
+# compiled into the library.
+case_the_requirements_of_the_headers() {
+  add_pin public;
+  replace src/example.c '#include <limits.h>' $'#include <word.h>\n#include <limits.h>';
+  expect passes unit-tests;
+  replace src/example.c $'#include <word.h>\n' '';
+  replace include/example.h '#include <stddef.h>' $'#include <word.h>\n#include <stddef.h>';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0';
+}
+
+# LINK names a library that only the tests use, and this gcc links everything that it is told
+# to, as many do. The library doesn't load it, so a program doesn't need it.
+case_a_requirement_that_nothing_uses() {
+  add_pin public;
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'exec gcc -Wl,--no-as-needed "$@"' > "$CASE_PATH/programs/compiler";
+  chmod +x "$CASE_PATH/programs/compiler";
+  export CC="$CASE_PATH/programs/compiler";
+  expect passes unit-tests;
+}
+
 # A source and a header of the tests include it. The library is built without it, and
 # a program that uses the installed library links nothing else.
 case_a_library_for_the_tests() {
@@ -2269,6 +2391,34 @@ case_the_calls_inside_a_library() {
   if ! nm bin/libexample.a | grep -q ' T example_internal_count_letters'; then
     report "a program that takes the static library in finds no internal function in it.";
   fi;
+}
+
+# A program sees what a header of include/ declares, and nothing else. A name that only a
+# comment has is no declaration.
+case_the_names_that_a_program_sees() {
+  start_file src/table.h;
+  printf '%s\n' '#ifndef TABLE_H' '#define TABLE_H' '' '/**' ' * The numbers that two files share.' ' */' 'extern const int example_table[2];' '' '#endif // TABLE_H' >> src/table.h;
+  start_file src/table.c;
+  printf '%s\n' '#include "table.h"' '' '/** {@inheritdoc} */' 'const int example_table[2] = {1, 2};' >> src/table.c;
+  name_source src/table.c;
+  sed -i '/@brief/a\ *\n * The numbers come from example_table (of src/).' include/example.h;
+  expect fails unit-tests 'libexample.so: a program sees example_table, which no header of include/ declares.';
+  expect_lines unit-tests 'a program sees' 1;
+  sed -i 's/example_table/example_internal_table/' src/table.h src/table.c;
+  expect passes unit-tests;
+  # A function that several files share is seen too.
+  replace src/table.h '#endif // TABLE_H' $'/**\n * Give the first number.\n *\n * @return int\n *   The number.\n */\nint example_first(void);\n\n#endif // TABLE_H';
+  printf '%s\n' '' '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
+  expect fails unit-tests 'libexample.so: a program sees example_first, which no header of include/ declares.';
+}
+
+# A public header declares two variables, and a program may see both.
+case_the_variables_that_a_program_sees() {
+  start_file src/limits.c;
+  printf '%s\n' '#include "../include/example.h"' '' '/** {@inheritdoc} */' 'const int example_limits[2] = {1, 2};' '' '/** {@inheritdoc} */' 'const int example_limit = 3;' >> src/limits.c;
+  name_source src/limits.c;
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * The smallest and the largest number.\n */\nextern const int example_limits[2];\n\n/**\n * The largest sum.\n */\nextern const int example_limit;';
+  expect passes unit-tests;
 }
 
 # What isn't the library's own can still be replaced, as the tests of a library do it.
