@@ -2036,6 +2036,47 @@ case_the_requirements_of_a_library() {
   expect passes unit-tests;
 }
 
+# Function to run requirements.sh alone, and to check that it says what it cannot read.
+#
+# Arguments:
+#   $1    - What the script says.
+#   $2... - Its arguments.
+#
+# Usage:
+#   expect_unread README.md README.md .github/deps.txt build/deps/unit-tests bin/libexample.so;
+expect_unread() {
+  local expected="requirements.sh: cannot read $1.";
+  local output='';
+  local status=0;
+  shift;
+  output=$("$REPOSITORY_PATH/scripts/requirements.sh" "$@" 2> /dev/null);
+  status=$?;
+  if [[ "$status" -ne 2 || "$output" != "$expected" ]]; then
+    report "requirements.sh ended with $status and said '$output' instead of '$expected'";
+  fi;
+}
+
+# A check that cannot read its files does not pass, and does not call the README wrong.
+case_the_requirements_that_nobody_can_read() {
+  local pins='build/deps/unit-tests';
+  local programs="$CASE_PATH/programs";
+  add_pin public;
+  expect passes unit-tests;
+  expect_unread 'missing.md' missing.md .github/deps.txt "$pins" bin/libexample.so;
+  expect_unread 'missing.txt' README.md missing.txt "$pins" bin/libexample.so;
+  expect_unread 'the folder of the built pins, missing' README.md .github/deps.txt missing bin/libexample.so;
+  expect_unread 'missing.so' README.md .github/deps.txt "$pins" missing.so;
+  expect_unread 'missing.h' README.md .github/deps.txt "$pins" missing.h;
+  # A file that is no library.
+  expect_unread 'what README.md loads' README.md .github/deps.txt "$pins" README.md;
+  # A readelf that cannot say what a library loads.
+  mkdir "$programs";
+  printf '%s\n' '#!/bin/bash' 'if [ "$1" = "--dynamic" ]; then' '  exit 1;' 'fi;' "exec $(command -v readelf) \"\$@\"" > "$programs/readelf";
+  chmod +x "$programs/readelf";
+  PATH="$programs:$PATH" expect_unread 'what bin/libexample.so loads' README.md .github/deps.txt "$pins" bin/libexample.so;
+  PATH="$programs:$PATH" expect fails unit-tests 'cannot compare the README with .github/deps.txt.';
+}
+
 # The library loads libline only, and libline loads libword.
 case_the_requirements_of_a_requirement() {
   add_pin public;
@@ -2369,6 +2410,15 @@ case_the_names_that_a_program_sees() {
   replace src/table.h '#endif // TABLE_H' $'/**\n * Give the first number.\n *\n * @return int\n *   The number.\n */\nint example_first(void);\n\n#endif // TABLE_H';
   printf '%s\n' '' '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
   expect fails unit-tests 'libexample.so: a program sees example_first, which no header of include/ declares.';
+}
+
+# A public header declares two variables, and a program may see both.
+case_the_variables_that_a_program_sees() {
+  start_file src/limits.c;
+  printf '%s\n' '#include "../include/example.h"' '' '/** {@inheritdoc} */' 'const int example_limits[2] = {1, 2};' '' '/** {@inheritdoc} */' 'const int example_limit = 3;' >> src/limits.c;
+  name_source src/limits.c;
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * The smallest and the largest number.\n */\nextern const int example_limits[2];\n\n/**\n * The largest sum.\n */\nextern const int example_limit;';
+  expect passes unit-tests;
 }
 
 # What isn't the library's own can still be replaced, as the tests of a library do it.

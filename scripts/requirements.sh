@@ -11,7 +11,8 @@
 #
 # A library that is only compiled into this one is no requirement. For each requirement, one line
 # of the README has a link to it and its version, and no other version. The script prints what is
-# missing, and ends with 1 when there is something.
+# missing, and ends with 1 when there is something. When it can't read one of its files, it says
+# which one and ends with 2: then nobody knows what is missing.
 #
 # @usage
 #   requirements.sh README.md .github/deps.txt build/deps/unit-tests bin/libjson.so include/*.h
@@ -30,6 +31,19 @@ export LC_ALL=C;
 VERSION_PATTERN='[0-9]+\.[0-9]+\.[0-9]+';
 INCLUDE_PATTERN='^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]([^>"]+)[>"]';
 LOADED_PATTERN='\(NEEDED\).*\[(.*)\]';
+
+# Function to end the script when it can't do its work.
+#
+# Arguments:
+#   $1 - What it can't read.
+#
+# Usage:
+#   stop README.md;
+stop() {
+  local name=$1;
+  echo "requirements.sh: cannot read $name.";
+  exit 2;
+}
 
 # Function to keep a file of the pins that a program needs, once. The files that it needs itself
 # are looked for later, because it goes to the end of the list.
@@ -56,7 +70,11 @@ keep_file() {
 #   keep_needed_files include/json.h;
 keep_needed_files() {
   local file=$1;
+  local dynamic_section='';
   local line='';
+  if [[ ! -f "$file" || ! -r "$file" ]]; then
+    stop "$file";
+  fi;
   if [[ "$file" == *.h ]]; then
     while IFS= read -r line; do
       if [[ "$line" =~ $INCLUDE_PATTERN ]]; then
@@ -65,11 +83,15 @@ keep_needed_files() {
     done < "$file";
     return;
   fi;
+  dynamic_section=$(readelf --dynamic --wide "$file");
+  if [ $? -ne 0 ]; then
+    stop "what $file loads";
+  fi;
   while IFS= read -r line; do
     if [[ "$line" =~ $LOADED_PATTERN ]]; then
       keep_file "$PINS_PATH/lib/${BASH_REMATCH[1]}";
     fi;
-  done < <(readelf --dynamic --wide "$file");
+  done <<< "$dynamic_section";
 }
 
 # Function to tell whether a program needs a pin: its shared library, or one of its headers.
@@ -134,6 +156,14 @@ PINS_FILE=$2;
 PINS_PATH=$3;
 shift 3;
 STATUS=0;
+for file in "$README" "$PINS_FILE"; do
+  if [[ ! -f "$file" || ! -r "$file" ]]; then
+    stop "$file";
+  fi;
+done;
+if [ ! -d "$PINS_PATH" ]; then
+  stop "the folder of the built pins, $PINS_PATH";
+fi;
 FILES=("$@");
 declare -A IS_KEPT=();
 for ((i = 0; i < ${#FILES[@]}; i++)); do

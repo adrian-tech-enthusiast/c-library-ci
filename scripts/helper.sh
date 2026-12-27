@@ -974,9 +974,13 @@ check_visible_names() {
   if [ $? -ne 0 ]; then
     fail "cannot read the headers of include/.";
   fi;
+  # A function's name stands before a parenthesis, and a variable's one at the end of an extern line.
   while read -r declared_name; do
     is_public[$declared_name]=1;
-  done < <(grep -oE '[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(' <<< "$declarations" | tr -d '([:blank:]');
+  done < <(
+    grep -oE '[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(' <<< "$declarations" | tr -d '([:blank:]';
+    sed -nE 's/^[[:space:]]*extern[[:space:]].*[^A-Za-z0-9_]([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*(\[[^]]*\])*;.*/\1/p' <<< "$declarations"
+  );
   visible_names=$(nm --dynamic --defined-only --format=posix "$library_file");
   if [ $? -ne 0 ]; then
     fail "cannot read the names of $NAME.so.";
@@ -1384,6 +1388,7 @@ check_readme() {
 check_requirements() {
   local pins_file='.github/deps.txt';
   local parts=();
+  local status=0;
   if [[ ! -f README.md || ! -f "$pins_file" ]]; then
     return;
   fi;
@@ -1392,7 +1397,11 @@ check_requirements() {
     parts+=("$PROJECT_PATH/bin/$NAME.so");
   fi;
   "$SCRIPTS_PATH/requirements.sh" README.md "$pins_file" "$PINS_PATH" "${parts[@]}" >&2;
-  if [ $? -ne 0 ]; then
+  status=$?;
+  if [ "$status" -gt 1 ]; then
+    fail "cannot compare the README with $pins_file.";
+  fi;
+  if [ "$status" -ne 0 ]; then
     fail "the README leaves out what a program needs, as the lines above say. The tests ran with the versions of $pins_file.";
   fi;
 }

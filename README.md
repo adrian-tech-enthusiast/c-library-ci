@@ -143,7 +143,8 @@ its version, and no other version:
 The unit tests job looks at the built library for this. A program needs each library that the shared one
 loads (`readelf -d`), and that those load. It also needs a library whose header a public header
 includes, such as one that has only headers. One that is only compiled into this library, or that only
-the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at the headers.
+the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at the headers. When it can't
+read one of the files, or the folder of the built libraries is missing, the job fails and names it.
 
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
 `TEST_LINK`:
