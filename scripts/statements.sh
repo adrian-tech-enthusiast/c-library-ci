@@ -47,6 +47,9 @@ declare -A IS_TYPE_WORD=(
   [unsigned]=1 [_Bool]=1 [bool]=1
 );
 
+# The numbers of <stdint.h>, <stddef.h>, <time.h> and <sys/types.h>.
+NUMBER_TYPE_PATTERN='^(u?int(_least|_fast)?(8|16|32|64)_t|u?int(max|ptr)_t|s?size_t|ptrdiff_t|wchar_t|(time|clock|off|mode|pid|uid|gid)_t)$';
+
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
 source "$scripts_path/side_by_side.sh" || exit 1;
@@ -758,6 +761,126 @@ is_constant() {
   done;
 }
 
+# Function to tell whether a word is part of the type of a number.
+#
+# Arguments:
+#   $1 - The word.
+#
+# Usage:
+#   if is_number_word size_t; then
+is_number_word() {
+  local word=$1;
+  # The empty word is the one before the first word of the file.
+  case "$word" in
+    '' | 'void') return 1 ;;
+  esac;
+  [[ -n "${IS_TYPE_WORD[$word]:-}" || "$word" =~ $NUMBER_TYPE_PATTERN ]];
+}
+
+# Function to find the type around a const, when it is the type of a number or of an
+# enum. It sets TYPE_START and TYPE_END to its first index and to the one after its
+# last. They are the same when there is no such type.
+#
+# Arguments:
+#   $1 - The index of the const.
+#
+# Usage:
+#   find_number_type 17;
+find_number_type() {
+  local index=$1;
+  local start=$index;
+  local end=$((index + 1));
+  local holds_number=0;
+  while true; do
+    if is_number_word "${CODE_TEXTS[start - 1]}"; then
+      start=$((start - 1));
+    elif [ "${CODE_TEXTS[start - 2]}" = 'enum' ]; then
+      start=$((start - 2));
+    else
+      break;
+    fi;
+    holds_number=1;
+  done;
+  while true; do
+    if [ "${CODE_TEXTS[end]}" = 'const' ]; then
+      end=$((end + 1));
+      continue;
+    fi;
+    if is_number_word "${CODE_TEXTS[end]}"; then
+      end=$((end + 1));
+    elif [ "${CODE_TEXTS[end]}" = 'enum' ]; then
+      end=$((end + 2));
+    else
+      break;
+    fi;
+    holds_number=1;
+  done;
+  TYPE_START=$start;
+  TYPE_END=$end;
+  if [ "$holds_number" -eq 0 ]; then
+    TYPE_END=$start;
+  fi;
+}
+
+# Function to tell whether a token is in the body of a function.
+#
+# Arguments:
+#   $1 - The index of the token.
+#
+# Usage:
+#   if is_in_function 17; then
+is_in_function() {
+  local index=$1;
+  local number=0;
+  for number in "${!FUNCTION_STARTS[@]}"; do
+    if [[ "${FUNCTION_STARTS[number]}" -lt "$index" && "$index" -lt "${FUNCTION_ENDS[number]}" ]]; then
+      return 0;
+    fi;
+  done;
+  return 1;
+}
+
+# Function to report a const that stands before a number of a function: a variable or
+# a parameter. A pointer, a table and a field aren't numbers of a function.
+#
+# Arguments:
+#   $1 - The index of the const.
+#
+# Usage:
+#   check_const 17;
+check_const() {
+  local index=$1;
+  local before='';
+  find_number_type "$index";
+  if [[ "$TYPE_END" -eq "$TYPE_START" || "${CODE_KINDS[TYPE_END]}" != 'word' ]]; then
+    return;
+  fi;
+  case "${CODE_TEXTS[TYPE_END + 1]}" in
+    '=' | ';' | ',' | ')') ;;
+    *) return ;;
+  esac;
+  before=${CODE_TEXTS[TYPE_START - 1]};
+  if [[ "$before" == ',' || ("$before" == '(' && "${CODE_TEXTS[TYPE_START - 2]}" != 'for') ]]; then
+    report "${CODE_LINES[index]}" 'leave out the const: the function has a copy of the number, so a caller loses nothing.';
+  elif [[ "$before" != 'static' && "$before" != 'extern' ]] && is_in_function "$index"; then
+    report "${CODE_LINES[index]}" 'leave out the const: a local number needs none.';
+  fi;
+}
+
+# Function to find each const before a number that is a variable or a parameter of a
+# function.
+#
+# Usage:
+#   find_needless_consts;
+find_needless_consts() {
+  local index=0;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [ "${CODE_TEXTS[index]}" = 'const' ]; then
+      check_const "$index";
+    fi;
+  done;
+}
+
 # Function to find each variable of the library that keeps its value from one call
 # of a function to the next. A test may have one, such as the counter of its blocks.
 #
@@ -1004,6 +1127,7 @@ check_file() {
   find_changed_parameters;
   find_changed_counters;
   find_static_variables "$file";
+  find_needless_consts;
   find_late_includes;
   if [[ "$file" == *.h ]]; then
     find_header_code;

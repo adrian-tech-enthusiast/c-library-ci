@@ -169,6 +169,8 @@ call-in-a-call.c | call in a call | statements.sh | call example_clean() on a li
 calloc.c | calloc | calls.sh | calloc() has one place: take liballocator.
 time.c | time | calls.sh | time() has one place: take libdatetime, or let the program give the time.
 static-state.c | static state | statements.sh | leave out the static, or make the variable const: it keeps its value from one call to the next.
+const-on-a-local-number.c | const on a local number | statements.sh | leave out the const: a local number needs none.
+const-on-a-parameter.c | const on a parameter | statements.sh | leave out the const: the function has a copy of the number, so a caller loses nothing.
 table-without-const.c | table without const | nobody | says too much: clang-tidy, cppcoreguidelines-avoid-non-const-global-variables
 global-not-static.c | global not static | gcc | [-Werror=missing-variable-declarations]
 extern-in-a-c.c | extern in a .c | statements.sh | include the header that declares it, without an extern here.

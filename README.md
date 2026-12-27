@@ -194,6 +194,7 @@ code that is written another way:
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
 | The counter of a `for` | changes only in the head |
 | A variable inside a function of the library | isn't `static`, unless it is `const` |
+| A number inside a function, and a number that is a parameter | has no `const`, and neither has an enum: the word tells the reader nothing. A pointer whose target is only read keeps it, and so do a table and a constant of the file |
 | A header | declares: no variable, and no body of a function that isn't `inline`. Each parameter has a name |
 | `#include` | above the code. What a header declares needs no `extern` in a source |
 | Left out | `goto`, macros with parameters, and a pointer that walks (`*p++`) |
@@ -396,8 +397,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 191 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 161 of 191 planted mistakes. Found means that a message is about this
+The self-test holds 193 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 163 of 193 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -405,7 +406,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 191 mistakes. To try a change on a library before it is released:
+about the 193 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
