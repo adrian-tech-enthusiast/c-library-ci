@@ -23,7 +23,7 @@ int example_isspace_of_a_char(const char *text);
 /** {@inheritdoc} */
 int example_isspace_of_a_char(const char *text) {
   // Look.
-  if (isspace(text[0]) != 0) {
+  if (isspace(text[0])) {
     return 1;
   }
   return 0;

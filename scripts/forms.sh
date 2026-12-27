@@ -37,6 +37,17 @@ for word in __attribute __attribute__ __asm __asm__ __typeof __typeof__ __extens
   LEFT_OUT[$word]='C11 does not have it.';
 done;
 
+# The functions of <math.h> and <ctype.h> that answer yes or no.
+declare -A IS_C_QUESTION=();
+for word in isfinite isinf isnan isnormal signbit isgreater isgreaterequal isless islessequal islessgreater isunordered \
+  isalnum isalpha isblank iscntrl isdigit isgraph islower isprint ispunct isspace isupper isxdigit; do
+  IS_C_QUESTION[$word]=1;
+done;
+# A question of the library's own has one of these words in its name.
+QUESTION_PATTERN='(^|_)(is|are|has|have|can)(_|$)';
+ANSWER_AFTER_PATTERN='^[!=]= (0|1|true|false)$';
+ANSWER_BEFORE_PATTERN='^(0|1|true|false) [!=]=$';
+
 # The words that stand for a type, so a pair of brackets around one is a cast.
 declare -A TYPE_WORDS=(
   [void]=1 [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [signed]=1
@@ -315,6 +326,32 @@ check_else() {
   fi;
 }
 
+# Function to report a question, a function that answers yes or no, whose answer is
+# compared with a number.
+#
+# Arguments:
+#   $1 - The index of its name, which stands before a (.
+#
+# Usage:
+#   check_question 17;
+check_question() {
+  local index=$1;
+  local name=${CODE_TEXTS[index]};
+  local after=$((PARTNERS[index + 1] + 1));
+  local start=$index;
+  if [[ -z "${IS_C_QUESTION[$name]:-}" && ! "$name" =~ $QUESTION_PATTERN ]]; then
+    return;
+  fi;
+
+  # Go to the start of reader->rules.is_ready(3).
+  while [[ "${CODE_TEXTS[start - 1]}" == '->' || "${CODE_TEXTS[start - 1]}" == '.' ]]; do
+    start=$((start - 2));
+  done;
+  if [[ "${CODE_TEXTS[*]:after:2}" =~ $ANSWER_AFTER_PATTERN || "${CODE_TEXTS[*]:start - 2:2}" =~ $ANSWER_BEFORE_PATTERN ]]; then
+    report "${CODE_LINES[index]}" "$name() answers yes or no: write $name(...) or !$name(...), without a comparison.";
+  fi;
+}
+
 # Function to add what an open bracket holds to PLACES: the values of a call or
 # the parameters of a function (call), those of mkdir() (mode), the head of a for
 # (for), an index, a list of values, or a part of an expression (group).
@@ -488,7 +525,12 @@ check_statement() {
           check_number "$text" "${CODE_LINES[index]}";
         fi;
         ;;
-      [A-Za-z_]*) check_word "$text" "${CODE_LINES[index]}" ;;
+      [A-Za-z_]*)
+        check_word "$text" "${CODE_LINES[index]}";
+        if [ "${CODE_TEXTS[index + 1]}" = '(' ]; then
+          check_question "$index";
+        fi;
+        ;;
     esac;
   done;
 }

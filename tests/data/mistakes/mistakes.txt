@@ -55,6 +55,7 @@ not-pointer.c | !pointer | statements.sh | compare with == NULL or == 0, not wit
 bare-pointer.c | bare pointer | nobody | no tool sees it: clang-tidy looks for it only in C++
 bare-count.c | bare count | nobody | no tool sees it: clang-tidy looks for it only in C++
 bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
+question-with-a-comparison.c | isnan() != 0 | forms.sh | isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
 and-with-or.c | && mixed with or | gcc | [-Werror=parentheses]
 plus-with-shift.c | + with << | gcc | [-Werror=parentheses]
 bit-and-with-equal.c | & with == | gcc | [-Werror=parentheses]

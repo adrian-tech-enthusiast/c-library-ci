@@ -76,3 +76,33 @@ again:
   count = 16;
   return count;
 }
+
+static int questions(double value, struct reader *reader, int count) {
+  if (isfinite(value) != 0) {
+    count = 1;
+  }
+  int is_number = 0 == isnan(value);
+  if (isdigit(count) == 0 && rules_is_ready(count) == 1) {
+    count = 2;
+  }
+  if (rules_has_room(count, rules_length("a")) != 1 || reader->rules.can_grow(3) == 0) {
+    count = 3;
+  }
+  if (0 != reader->rules.can_grow(3)) {
+    count = 4;
+  }
+  if (isfinite(value) && !isnan(value) && !rules_is_ready(count)) {
+    count = 5;
+  }
+  if (reader->is_started != 0 && is_number == 1) {
+    count = 6;
+  }
+  if (rules_compare("a", "b") == 0 && rules_island(3) == 0 && rules_history(3) == 1) {
+    count = 7;
+  }
+  if (signbit(value) == signbit(3.0) || rules_is_ready(3) == count) {
+    count = 8;
+  }
+  return isspace(count)
+    != 0;
+}

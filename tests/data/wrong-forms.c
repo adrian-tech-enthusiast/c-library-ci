@@ -23,7 +23,7 @@ static int (*const steps[2])(int, int) = {first_step, second_step};
 int allowed_forms(int first, int second) {
   double half = 0.5 + 1.5f + 1e3 + 0x1Fp3 + .25;
   unsigned long mask = 0x1FUL + 0 + 0U + 3UL + 0x0f + 0xFL;
-  int answer = (is_right(first, second) == 1) ? first : 0;
+  int answer = is_right(first, second) ? first : 0;
   answer = first && second;
   answer = steps[1](first, second);
   answer = (first + 1) * (second + 2);
