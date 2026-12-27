@@ -84,6 +84,8 @@ EXAMPLE_FLAGS=(-Wall -Wextra -Werror -pedantic-errors);
 # The lines around a C block of the README.
 CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 FENCE_END_PATTERN='^[[:blank:]]*```[[:blank:]]*$';
+# The command of the README that links a program with the library.
+LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
 CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
 CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
@@ -106,6 +108,7 @@ FAILING_EXAMPLES='';       # The README's examples that end with an error, such 
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
+REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
 CALL_SETTINGS=(
@@ -161,7 +164,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -197,6 +200,9 @@ read_settings() {
   fi;
   if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
     fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
+  fi;
+  if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
+    fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
 }
 
@@ -375,6 +381,11 @@ build_pin() {
   "$COMPILER" -shared "$@" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" -Wl,--as-needed "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "$pin_name did not link.";
+  fi;
+  # For the README's commands that name the static library.
+  ar rcs "$pins_path/lib/$pin_name.a" "${pin_objects[@]}";
+  if [ $? -ne 0 ]; then
+    fail "cannot create the static library of $pin_name.";
   fi;
   cd "$PROJECT_PATH" || exit 1;
 }
@@ -728,6 +739,87 @@ run_tests() {
   unset LD_LIBRARY_PATH;
 }
 
+# Function to print what went wrong in a run of the tests: the lines of the checks that
+# failed, or the last lines when there is none.
+#
+# Arguments:
+#   $1 - The file with its output.
+#
+# Usage:
+#   print_failures "$build_path/run_1.txt";
+print_failures() {
+  local output_file=$1;
+  if ! grep -a -m 20 '^\[Failed\]' "$output_file" >&2; then
+    tail -n 20 "$output_file" >&2;
+  fi;
+}
+
+# Function to check that each line of a passed check is there once: two checks that say
+# the same tell nobody which of them failed. REPEATED_TEST_LINES says how many are there
+# more often, and only goes down.
+#
+# Arguments:
+#   $1 - The file with the output of the tests.
+#
+# Usage:
+#   check_test_lines "$build_path/run_1.txt";
+check_test_lines() {
+  local output_file=$1;
+  local repeated_lines=();
+  local repeated_count=0;
+  mapfile -t repeated_lines < <(grep -a '^\[Passed\]' "$output_file" | LC_ALL=C sort | uniq -d);
+  repeated_count=${#repeated_lines[@]};
+  if [ "$repeated_count" -gt "$REPEATED_TEST_LINES" ]; then
+    printf '%s\n' "${repeated_lines[@]:0:20}" >&2;
+    fail "the tests print $repeated_count lines more than once, and $REPEATED_TEST_LINES are allowed. The first ones stand above: give each check a line of its own, so that a failure says which case it was.";
+  fi;
+  if [ "$repeated_count" -lt "$REPEATED_TEST_LINES" ]; then
+    fail "the tests print only $repeated_count lines more than once: set REPEATED_TEST_LINES=\"$repeated_count\" in library.conf, or leave it out for 0.";
+  fi;
+}
+
+# Function to run the tests twice at the same time, in a folder that has only an empty
+# build/ in it. So a test finds no file of the repository and none of an earlier run,
+# and two runs that share a file or a lock get in each other's way.
+#
+# Arguments:
+#   $1 - The folder of the job.
+#
+# Usage:
+#   with_memory_limit run_tests_together "$build_path";
+run_tests_together() {
+  local build_path=$1;
+  local run_path="$build_path/empty-folder";
+  local number=0;
+  local run_ids=();
+  local status=0;
+  clean_folder "$run_path";
+  mkdir "$run_path/build" || exit 1;
+  cd "$run_path" || exit 1;
+  if [ -n "$TEST_LANGUAGES" ]; then
+    export LOCPATH="$build_path/languages";
+  fi;
+  if [ -n "$PINS_PATH" ]; then
+    export LD_LIBRARY_PATH="$PINS_PATH/lib:$TEST_PINS_PATH/lib";
+  fi;
+  for number in 1 2; do
+    "$PROJECT_PATH/bin/$NAME.app" > "$build_path/run_$number.txt" 2>&1 < /dev/null &
+    run_ids+=("$!");
+  done;
+  for number in 1 2; do
+    wait "${run_ids[number - 1]}";
+    if [ $? -ne 0 ]; then
+      status=1;
+      print_failures "$build_path/run_$number.txt";
+    fi;
+  done;
+  if [ "$status" -ne 0 ]; then
+    fail "the tests passed on their own, and failed when they ran twice at the same time in an empty folder. A test makes each file that it reads, with a name that no other run has.";
+  fi;
+  cd "$PROJECT_PATH" || exit 1;
+  echo "The tests passed twice at the same time, in an empty folder.";
+}
+
 # Function to check that each header compiles on its own: a program may
 # include it first. The ones of the tests are compiled in tests/, with the headers
 # of the libraries that only the tests use.
@@ -887,8 +979,9 @@ build_library() {
 
 # Function to check that the library's C code is written one way: its names
 # (see names.sh), its layout and comments (see style.sh), its statements (see
-# statements.sh), and the forms inside them (see forms.sh). It reads every C file
-# but those a build makes, and the names in the README's C code. Then it checks that
+# statements.sh), the forms inside them (see forms.sh), and the types of pointers to
+# functions (see signatures.sh). It reads every C file but those a build makes, and
+# the names in the README's C code. Then it checks that
 # the README names each standard and paper of the library's own code (see
 # sources.sh).
 #
@@ -899,11 +992,15 @@ check_code_style() {
   local code_file='';
   local named_files=();
   local library_files=();
+  local source_files=();
   while IFS= read -r -d '' code_file; do
     code_file=${code_file#./};
     code_files+=("$code_file");
     if [[ "$code_file" == include/* || "$code_file" == src/* ]]; then
       library_files+=("$code_file");
+    fi;
+    if [[ "$code_file" == src/*.c ]]; then
+      source_files+=("$code_file");
     fi;
   done < <(find . \( -path ./build -o -path ./bin -o -name '.?*' \) -prune -o -type f -name '*.[ch]' -print0 | sort -z);
   named_files=("${code_files[@]}");
@@ -926,9 +1023,19 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
+  "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+  fi;
   "$SCRIPTS_PATH/sources.sh" README.md "${library_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
+  fi;
+  if [ -f README.md ]; then
+    "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" >&2;
+    if [ $? -ne 0 ]; then
+      fail "the README needs the changes above. README.md of c-library-ci lists the rules.";
+    fi;
   fi;
 }
 
@@ -1039,6 +1146,113 @@ run_example_program() {
   fi;
 }
 
+# Function to read the commands of the README that link a program. Each entry of
+# LINK_COMMANDS has the libraries of one, such as "-ljson -lm" or "libjson.a -lm".
+#
+# Arguments:
+#   $1 - The README.
+#
+# Usage:
+#   read_link_commands "$PROJECT_PATH/README.md";
+read_link_commands() {
+  local readme_file=$1;
+  local line='';
+  local word='';
+  local words=();
+  local libraries='';
+  while IFS= read -r line; do
+    if [[ ! "$line" =~ $LINK_COMMAND_PATTERN || " $line " == *' -c '* ]]; then
+      continue;
+    fi;
+    read -ra words <<< "$line";
+    libraries='';
+    for word in "${words[@]}"; do
+      if [[ "$word" == -l* || "$word" == *.a || "$word" == '-pthread' || "$word" == '-fopenmp' ]]; then
+        libraries+="${libraries:+ }$word";
+      fi;
+    done;
+    LINK_COMMANDS+=("$libraries");
+  done < "$readme_file";
+}
+
+# Function to find the libraries of a command: it fills LINK_WORDS, with the path of each
+# static library. It returns 1 when one isn't there: the folder in DEV_PREFIX may have
+# only the shared ones.
+#
+# Arguments:
+#   $1 - The libraries, an entry of LINK_COMMANDS.
+#
+# Usage:
+#   if find_libraries 'libjson.a libstr.a -lm'; then
+find_libraries() {
+  local libraries=$1;
+  local word='';
+  local words=();
+  LINK_WORDS=();
+  read -ra words <<< "$libraries";
+  for word in "${words[@]}"; do
+    if [[ "$word" == *.a ]]; then
+      word=${word##*/};
+      if [ -f "$PROJECT_PATH/bin/$word" ]; then
+        word="$PROJECT_PATH/bin/$word";
+      else
+        word="$PINS_PATH/lib/$word";
+      fi;
+      if [ ! -f "$word" ]; then
+        return 1;
+      fi;
+    fi;
+    LINK_WORDS+=("$word");
+  done;
+}
+
+# Function to check that a user can link each example with a command of the README, and
+# that each command links one. LINK of library.conf, which the job uses, can name a
+# library that the commands leave out.
+#
+# Arguments:
+#   $1 - The folder for the programs.
+#   $2... - The files with the examples.
+#
+# Usage:
+#   check_link_commands "$build_path" "${examples[@]}";
+check_link_commands() {
+  local build_path=$1;
+  local libraries='';
+  local example='';
+  local command_count=0;
+  local links_one=0;
+  local -A is_linked=();
+  local -A problems=();
+  shift 1;
+  for libraries in "${LINK_COMMANDS[@]}"; do
+    if ! find_libraries "$libraries"; then
+      continue;
+    fi;
+    command_count=$((command_count + 1));
+    links_one=0;
+    for example in "$@"; do
+      "$COMPILER" -std="$C_STANDARD" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" -o "$build_path/linked.app" "$example" -L"$PROJECT_PATH/bin" -L"$PINS_PATH/lib" -Wl,-rpath-link,"$PINS_PATH/lib" "${LINK_WORDS[@]}" > "$build_path/linked.txt" 2>&1;
+      if [ $? -eq 0 ]; then
+        links_one=1;
+        is_linked[$example]=1;
+      else
+        problems[$example]=$(< "$build_path/linked.txt");
+      fi;
+    done;
+    if [[ "$links_one" -eq 0 && "$#" -gt 0 ]]; then
+      cat "$build_path/linked.txt" >&2;
+      fail "README.md: the command with \"$libraries\" links none of the examples. It names each library whose functions they call.";
+    fi;
+  done;
+  for example in "$@"; do
+    if [[ "$command_count" -gt 0 && -z "${is_linked[$example]:-}" ]]; then
+      echo "${problems[$example]}" >&2;
+      fail "README.md: no gcc command links the example in ${example##*/}, whose number is its first line. A command names each library whose functions the example calls.";
+    fi;
+  done;
+}
+
 # Function to compile one example as a user would, against the built library,
 # and to run it.
 #
@@ -1083,15 +1297,19 @@ check_readme() {
   local block='';
   local example_count=0;
   local example_number='';
+  local examples=();
+  LINK_COMMANDS=();
   clean_folder "$build_path";
   if [ -f "$PROJECT_PATH/README.md" ]; then
     extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
+    read_link_commands "$PROJECT_PATH/README.md";
   fi;
   list_files blocks 'block_*.c' "$build_path";
   check_readme_includes "${blocks[@]}";
   for block in "${blocks[@]}"; do
     if grep -qE '^[[:space:]]*int[[:space:]]+main[[:space:]]*\(' "$block"; then
       example_count=$((example_count + 1));
+      examples+=("$block");
       run_readme_example "$block" "$example_count" "$build_path/example_$example_count";
     fi;
   done;
@@ -1100,6 +1318,7 @@ check_readme() {
       fail "library.conf: FAILING_EXAMPLES names example $example_number, but README.md has $example_count.";
     fi;
   done;
+  check_link_commands "$build_path" "${examples[@]}";
   echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
 }
 
@@ -1123,6 +1342,8 @@ run_unit_tests() {
   fi;
   build_languages "$build_path";
   with_memory_limit run_tests "$PROJECT_PATH/bin" "$build_path";
+  with_memory_limit run_tests_together "$build_path";
+  check_test_lines "$build_path/run_1.txt";
   check_readme "$build_path/readme";
 }
 

@@ -18,7 +18,8 @@ untagged-struct.c | untagged struct | style.sh | give the struct, union or enum 
 read-before-a-value.c | read before a value | analyzer | [-Werror=analyzer-use-of-uninitialized-value] | example_read_before_a_value(2)
 two-declarators.c | two declarators | forms.sh | declare one variable in each statement.
 pointer-and-value.c | pointer and value | forms.sh | declare one variable in each statement.
-pointer-only-read.c | pointer only read | nobody | says too much: cppcheck, constParameterPointer
+pointer-only-read.c | pointer only read | linters.sh | [constParameterPointer]
+variable-only-read.c | variable only read | linters.sh | [constVariablePointer]
 local-hides-a-parameter.c | local hides a parameter | gcc | [-Werror=shadow]
 local-hides-a-library-function.c | local hides a library function | nobody | gcc can't see it: -Wshadow says nothing about a variable with the name of a function
 octal.c | octal | forms.sh | write 0775 without the 0 in front: with it, C reads the number in base 8.
@@ -52,8 +53,9 @@ two-assignments.c | a = b = 0 | forms.sh | set one variable in each statement, a
 assignment-in-for.c | assignment in for | forms.sh | set one variable in each statement, and nothing else.
 assignment-in-return.c | assignment in return | forms.sh | set one variable in each statement, and nothing else.
 not-pointer.c | !pointer | statements.sh | compare with == NULL or == 0, not with a !.
-bare-pointer.c | bare pointer | nobody | no tool sees it: clang-tidy looks for it only in C++
-bare-count.c | bare count | nobody | no tool sees it: clang-tidy looks for it only in C++
+bare-pointer.c | bare pointer | forms.sh | with NULL when it is a pointer, and with 0 when it is a number
+bare-count.c | bare count | forms.sh | with NULL when it is a pointer, and with 0 when it is a number
+answer-compared-with-1.c | answer compared with 1 | forms.sh | compare is_ready with 0: each number but 0 is a yes.
 bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
 question-with-a-comparison.c | isnan() != 0 | forms.sh | isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
 parentheses-around-a-test.c | (a > b) && c | forms.sh | leave out the parentheses around this test
@@ -65,7 +67,8 @@ comma.c | comma | forms.sh | write two statements, without the comma between the
 nested-ternary.c | nested ?: | statements.sh | one ?: stands inside another; give the inner choice a name, or use an if.
 ternary-for-its-effect.c | ?: for its effect | forms.sh | write an if: nobody takes the value of this
 bit-and-between-tests.c | & between tests | linters.sh | [bitwiseOnBoolean]
-while-1.c | while (1) | forms.sh | write for (;;) for a loop that ends inside.
+while-1.c | while (1) | forms.sh | write the condition into the head of the loop, so that a reader sees there when it ends.
+endless-for.c | for (;;) | forms.sh | write the condition into the head of the loop, so that a reader sees there when it ends.
 if-0.c | if (0) | forms.sh | leave the condition out: 0 never changes.
 recursion.c | recursion | linters.sh | [misc-no-recursion]
 setjmp.c | setjmp | calls.sh | leave setjmp() out: it jumps over the code that frees. Return an error.
@@ -206,3 +209,13 @@ function-in-a-header.h | function in a header | statements.sh | move the body in
 variable-in-a-header.h | variable in a header | statements.sh | move the variable into a source: each file that includes the header gets one of its own.
 union.h | union | forms.sh | leave union out: reading another member than the one that was set gives a wrong value. Use a struct.
 bit-field.h | bit-field | forms.sh | use a whole field: C leaves open where the bits of this one lie.
+star-of-a-result.c | star of a result at the name | style.sh | write the * of a result next to its type: char* name(...).
+type-of-a-function-without-its-ending.c | type of a function without its ending | names.sh | example_order is the type of a function: end its name with _function.
+shared-without-internal.h | shared function without _internal_ | names.sh | example_shared_without_internal is shared by the files of src/: write _internal_ behind the prefix
+internal-in-a-static-name.c | _internal_ in a static name | names.sh | example_internal_add_one is static, so no other file calls it: leave _internal_ out of its name.
+same-function-pointer-twice.c | same pointer to a function twice | signatures.sh | give its type a name that ends in _function.
+bool.c | _Bool | forms.sh | leave _Bool out: a yes is a 1 and a no is a 0. Use int.
+dropped-without-a-reason.c | result dropped without a reason | forms.sh | write a comment on this line or above it: why nobody needs the result of this call.
+early-prototype.c | prototype of a static function | statements.sh | leave the prototype out, and write add_one() above the functions that call it.
+question-that-changes.c | question that changes a value | statements.sh | example_has_value() answers yes or no, and changes nothing: make what values points to const.
+cut-long-double.c | long double cut off | forms.sh | write 36 digits or more: with 22, the number is cut off

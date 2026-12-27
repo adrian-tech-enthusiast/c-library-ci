@@ -6,7 +6,9 @@
 # Structs, functions, members, variables and files are in snake_case. Macros
 # and the values of an enum are in capitals. No name starts with an underscore, and
 # no function with is, to, str, mem or wcs and a small letter: C keeps those for the
-# compiler and its library. It reads C files, and the C blocks of a README, and
+# compiler and its library. The type of a function ends in _function. A function that
+# the files of src/ share says so with _internal_ behind the library's prefix, and no
+# other one has that word in its name. It reads C files, and the C blocks of a README, and
 # prints each wrong name once, where it stands first. It ends with 1 when there is
 # one.
 #
@@ -19,7 +21,8 @@
 # Arguments:
 #   $1    - The names to leave out, separated by spaces.
 #   $2    - What a function in include/, and the type of one, starts with,
-#           separated by spaces; empty leaves this check out.
+#           separated by spaces; empty leaves this check out, and the one of the
+#           functions that a header in src/ declares.
 #   $3... - The files.
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
@@ -39,6 +42,7 @@ FORMAT_PATTERN='^(PRI|SCN)[a-zA-Z]';
 LIBRARY_NAME_PATTERN='^(is|to|str|mem|wcs)[a-z]';
 # The linker makes these names for a function that the tests replace.
 LINKER_NAME_PATTERN='^__(wrap|real)_';
+FUNCTION_TYPE_PATTERN='[^_]_function$';
 
 script_path=$(readlink -f "$0");
 scripts_path=$(dirname "$script_path");
@@ -180,6 +184,42 @@ check_prefix() {
   report "$name" "is a public $kind: start it with a prefix of the library, $FUNCTION_PREFIXES.";
 }
 
+# Function to check the name of a function's type.
+#
+# Arguments:
+#   $1 - The name.
+#
+# Usage:
+#   check_type_name csv_row_function;
+check_type_name() {
+  local name=$1;
+  check_prefix "$name" 'type';
+  if [[ ! "$name" =~ $FUNCTION_TYPE_PATTERN ]]; then
+    report "$name" 'is the type of a function: end its name with _function.';
+  fi;
+}
+
+# Function to check the word _internal_ in the name of a function. The one that a
+# header in src/ declares has it behind the library's prefix, and no other one has it.
+#
+# Arguments:
+#   $1 - The name.
+#
+# Usage:
+#   check_internal_name csv_internal_read_cell;
+check_internal_name() {
+  local name=$1;
+  if [[ "$FILE" == src/*.h ]]; then
+    if [[ -n "$INTERNAL_PATTERN" && ! "$name" =~ $INTERNAL_PATTERN ]]; then
+      report "$name" "is shared by the files of src/: write _internal_ behind the prefix, as in ${FUNCTION_PREFIXES%% *}_internal_read().";
+    fi;
+  elif [[ "$name" == *_internal_* && "$FILE" == include/* ]]; then
+    report "$name" 'is a public function: leave _internal_ out of its name.';
+  elif [[ "$name" == *_internal_* && "$IS_STATIC" -eq 1 ]]; then
+    report "$name" 'is static, so no other file calls it: leave _internal_ out of its name.';
+  fi;
+}
+
 # Function to find the function that a parenthesis belongs to. It is a name after
 # its type, outside every other parenthesis. After "typedef" it can be the name of
 # a type, and the token after the parenthesis tells: see follow_typedef().
@@ -195,6 +235,7 @@ check_parenthesis() {
   fi;
   if [ -z "$TYPEDEF_STEP" ]; then
     check_prefix "$PREVIOUS" 'function';
+    check_internal_name "$PREVIOUS";
     if [[ "$PREVIOUS" =~ $LIBRARY_NAME_PATTERN ]]; then
       report "$PREVIOUS" "starts with ${BASH_REMATCH[1]} and a small letter, which C keeps for its own library: start it with ${BASH_REMATCH[1]}_ or with another word.";
     fi;
@@ -229,14 +270,14 @@ follow_typedef() {
   elif [[ "$TYPEDEF_STEP" == 'start' && "$PREVIOUS" == '(' && -n "$FUNCTION_TYPE" ]]; then
     TYPEDEF_STEP='end';
     NAME_LINE=$FUNCTION_TYPE_LINE;
-    check_prefix "$FUNCTION_TYPE" 'type';
+    check_type_name "$FUNCTION_TYPE";
   elif [[ "$TYPEDEF_STEP" == 'pointer' && "$token" == [A-Za-z_]* && "$token" != 'const' ]]; then
     TYPEDEF_STEP='end';
-    check_prefix "$token" 'type';
+    check_type_name "$token";
   fi;
 }
 
-# Function to follow the values of an enum, and the depth of the code.
+# Function to follow the values of an enum, the word static, and the depth of the code.
 #
 # Arguments:
 #   $1 - The token.
@@ -256,6 +297,11 @@ follow() {
     ENUM_STEP='value';
   elif [ "$token" = '}' ]; then
     ENUM_STEP='';
+  fi;
+  if [[ "$BRACES" -eq 0 && "$token" == 'static' ]]; then
+    IS_STATIC=1;
+  elif [[ "$token" == ';' || "$token" == '}' ]]; then
+    IS_STATIC=0;
   fi;
   case "$token" in
     '{') BRACES=$((BRACES + 1)) ;;
@@ -337,6 +383,7 @@ check_code() {
   BEFORE_PREVIOUS='';
   ENUM_STEP='';
   TYPEDEF_STEP='';
+  IS_STATIC=0;
   BRACES=0;
   PARENTHESES=0;
   split_lines;
@@ -430,10 +477,12 @@ for name in $ALLOWED_NAMES; do
   IS_ALLOWED[$name]=1;
 done;
 PREFIX_PATTERN='';
+INTERNAL_PATTERN='';
 for prefix in $FUNCTION_PREFIXES; do
   PREFIX_PATTERN+="${PREFIX_PATTERN:+|}$prefix";
 done;
 if [ -n "$PREFIX_PATTERN" ]; then
+  INTERNAL_PATTERN="^($PREFIX_PATTERN)_internal_[a-z0-9]";
   PREFIX_PATTERN="^($PREFIX_PATTERN)_";
 fi;
 

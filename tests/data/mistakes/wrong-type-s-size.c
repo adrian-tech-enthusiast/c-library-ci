@@ -18,10 +18,10 @@
  * @return double*
  *   The answer.
  */
-double *example_wrong_type_s_size(size_t count);
+double* example_wrong_type_s_size(size_t count);
 
 /** {@inheritdoc} */
-double *example_wrong_type_s_size(size_t count) {
+double* example_wrong_type_s_size(size_t count) {
   // Allocate.
   if (count != 4) {
     return NULL;

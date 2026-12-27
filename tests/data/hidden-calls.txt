@@ -1,4 +1,4 @@
-include/planted.h:23: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+include/planted.h:42: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 include/planted.h, in planted_table: free() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 src/planted.c:49: malloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
 src/planted.c:50: realloc() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.

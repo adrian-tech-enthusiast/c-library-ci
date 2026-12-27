@@ -91,7 +91,22 @@ add_code() {
   replace "$file" 'int example_add(' "$added_code"$'\n''int example_add(';
 }
 
-# Function to start a C file with the block that says what it is. Each file needs one.
+# Function to name a source in the README, which says what each one does.
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#
+# Usage:
+#   name_source src/planted.c;
+name_source() {
+  local file=$1;
+  if [ -f README.md ]; then
+    sed -i "s|^Each file in .src/. is one part:\$|&\n\n- \`${file##*/}\` has what this case adds.|" README.md;
+  fi;
+}
+
+# Function to start a C file with the block that says what it is. Each file needs one,
+# and each source its place in the README.
 #
 # Arguments:
 #   $1 - The file, from the library's folder.
@@ -101,6 +116,9 @@ add_code() {
 start_file() {
   local file=$1;
   printf '%s\n' '/**' " * @file ${file##*/}" ' * @brief Hold what this case adds.' ' */' > "$file";
+  if [[ "$file" == src/*.c ]]; then
+    name_source "$file";
+  fi;
 }
 
 # Function to make a file of the library from C code in tests/data/.
@@ -116,6 +134,16 @@ add_file() {
   local file=$2;
   start_file "$file";
   cat "$REPOSITORY_PATH/tests/data/$added_file" >> "$file";
+}
+
+# Function to take the free() out of the program that prints the greeting. Nothing changes
+# its text any more, so it points to a const char.
+#
+# Usage:
+#   leave_free_out;
+leave_free_out() {
+  replace tests/greeting_main.c '  free(greeting);' '';
+  replace tests/greeting_main.c 'char *greeting =' 'const char *greeting =';
 }
 
 # Function to run one job, and to compare how it ends.
@@ -291,11 +319,11 @@ add_pin() {
   local pin_path="$CASE_PATH/pins/libword.git";
   mkdir -p "$pin_path/include" "$pin_path/src";
   # Its risky calls don't count either.
-  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' '#define WORD_FORMAT "s"' '#include <string.h>' 'char *word_copy(const char *word);' \
+  printf '%s\n' '#ifndef WORD_H' '#define WORD_H' '#define WORD_FORMAT "s"' '#include <string.h>' 'char* word_copy(const char *word);' \
     'static inline void word_write(char *place, const char *word) { strcpy(place, word); }' '#endif /* WORD_H */' > "$pin_path/include/word.h";
   # Its unused parameter would fail this library's flags; a pin's warnings don't count.
   printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word.h"' 'static int unused(int number) { return 0; }' \
-    'char *word_copy(const char *word) {' '  char *copy = malloc(strlen(word) + 1);' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
+    'char* word_copy(const char *word) {' '  char *copy = malloc(strlen(word) + 1);' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
   git -C "$pin_path" init --quiet;
   git -C "$pin_path" add .;
   git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
@@ -372,7 +400,7 @@ case_a_changed_output() {
 }
 
 case_a_leak() {
-  replace tests/greeting_main.c '  free(greeting);' '';
+  leave_free_out;
   expect_failures 'sanitizers valgrind';
 }
 
@@ -439,8 +467,8 @@ case_a_readme_example() {
   expect_failures '';
   expect passes unit-tests 'README.md: 1 example(s) compiled and run, 1 fragment(s) left out.';
   replace README.md '#include <stdlib.h>' '';
-  expect_failures 'unit-tests' 'README.md:23:3: error';
-  expect fails unit-tests 'README.md: example 1, on line 13, does not compile.';
+  expect_failures 'unit-tests' 'README.md:32:3: error';
+  expect fails unit-tests 'README.md: example 1, on line 22, does not compile.';
 }
 
 case_a_readme_example_of_an_old_function() {
@@ -457,13 +485,13 @@ case_a_readme_example_with_a_warning() {
 
 case_a_readme_example_that_crashes() {
   replace README.md '  free(text);' '  abort();';
-  expect fails unit-tests 'example 1, on line 13, crashed: exit code 134';
+  expect fails unit-tests 'example 1, on line 22, crashed: exit code 134';
 }
 
 case_a_readme_example_that_never_ends() {
   export EXAMPLE_SECONDS=1;
   replace README.md '  free(text);' $'  free(text);\n  for (volatile int i = 0; i < 1;) {\n  }';
-  expect fails unit-tests 'example 1, on line 13, still ran after 1 seconds';
+  expect fails unit-tests 'example 1, on line 22, still ran after 1 seconds';
 }
 
 case_a_readme_example_that_ends_with_an_error() {
@@ -477,6 +505,26 @@ case_a_readme_example_that_ends_with_an_error() {
   expect fails unit-tests 'names example 2, but README.md has 1';
   replace .github/library.conf 'FAILING_EXAMPLES="2"' 'FAILING_EXAMPLES="all"';
   expect_failures "$CHECKS" 'FAILING_EXAMPLES must hold';
+}
+
+# The job links an example with every library of LINK. A user has only the commands, one
+# with the shared libraries and one with the static ones. The one with -c links nothing.
+case_the_commands_of_a_readme() {
+  add_pin public;
+  remove_readme_code;
+  printf '%s\n' '## Example' '```bash' 'gcc -Ianalyzer -c my_program.c' 'gcc my_program.c -o my_program -lexample' 'gcc -o my_program my_program.c libexample.a libword.a' '```' '```c' \
+    '#include <stdlib.h>' '#include <word.h>' 'int main(void) {' '  char *word = word_copy("hello");' '  free(word);' '  return 0;' '}' '```' >> README.md;
+  expect fails unit-tests 'README.md: the command with "-lexample" links none of the examples.';
+  replace README.md ' -lexample' ' -lexample -lword';
+  expect passes unit-tests;
+  replace README.md ' libexample.a libword.a' ' libexample.a';
+  expect fails unit-tests 'README.md: the command with "libexample.a" links none of the examples.';
+
+  # A second example that needs less: now each command links one, and the first example has none.
+  replace README.md ' -lexample -lword' ' -lexample';
+  printf '%s\n' '```c' 'int main(void) {' '  return 0;' '}' '```' >> README.md;
+  expect fails unit-tests 'README.md: no gcc command links the example in block_';
+  expect_lines unit-tests 'word_copy' 1;
 }
 
 # Fragments too, and the headers of the pins; a user's own header is fine.
@@ -737,13 +785,147 @@ case_forms_that_brackets_break() {
   expect_report forms.sh "$CASE_PATH/expected.txt" src/open_brackets.c src/enum.c;
 }
 
-# The job runs that check too.
+# The job runs that check too: a loop says in its head when it ends.
 case_a_loop_that_is_always_true() {
+  local message='write the condition into the head of the loop, so that a reader sees there when it ends.';
   add_file endless-loop.c src/endless_loop.c;
+  expect fails unit-tests "$message";
   replace src/endless_loop.c 'for (;;)' 'while (1)';
-  expect fails unit-tests 'the forms above have a plainer one';
-  add_file endless-loop.c src/endless_loop.c;
+  expect fails unit-tests "$message";
+  replace src/endless_loop.c $'  while (1) {\n    count++;\n    if (count >= number) {\n      return count;\n    }\n  }' $'  while (count < number) {\n    count++;\n  }\n  return count;';
   expect passes unit-tests;
+}
+
+# The star of a result stands at its type, and each other one at its name. The files
+# have both, in functions, in pointers to functions and in types.
+case_the_star_of_a_result() {
+  cp "$REPOSITORY_PATH/tests/data/stars.c" "$REPOSITORY_PATH/tests/data/stars.h" src/;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/stars.txt" src/stars.c src/stars.h;
+  rm src/stars.c src/stars.h;
+  replace src/example.c 'char* example_repeat(' 'char *example_repeat(';
+  expect fails unit-tests 'write the * of a result next to its type: char* name(...).';
+}
+
+# What the files of src/ share has _internal_ in its name, and nothing else has it.
+case_the_functions_that_files_share() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/shared-functions.c" src/shared_functions.c;
+  cp "$data_path/shared-functions.h" src/shared_functions.h;
+  cp "$data_path/shared-functions.h" include/shared_functions.h;
+  expect_report names.sh "$data_path/shared-functions.txt" '' 'word more' src/shared_functions.c src/shared_functions.h include/shared_functions.h;
+  # Without a prefix, nobody can say where the word belongs.
+  printf 'int shared_read(int count);\n' > src/shared.h;
+  if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' src/shared.h > "$CASE_PATH/report.log" 2>&1; then
+    report "names.sh asks for _internal_ in a library without a prefix.";
+  fi;
+}
+
+# The type of a pointer to a function that stands in two places needs a name.
+case_a_pointer_to_a_function_in_two_places() {
+  local start='int example_add(int first, int second, int *sum) {';
+  cp "$REPOSITORY_PATH/tests/data/function-pointers.c" src/function_pointers.c;
+  cp "$REPOSITORY_PATH/tests/data/function-pointers.h" src/function_pointers.h;
+  expect_report signatures.sh "$REPOSITORY_PATH/tests/data/function-pointers.txt" src/function_pointers.c src/function_pointers.h;
+  rm src/function_pointers.c src/function_pointers.h;
+  replace src/example.c "$start" "$start"$'\n  int (*calculate)(int first, int second, int *sum) = example_add;\n  if (first == 123456) {\n    return calculate(1, second, sum);\n  }';
+  expect passes unit-tests;
+  replace src/example.c '  if (first == 123456) {' $'  int (*other)(int, int, int *) = calculate;\n  if (first == 123456 && other != NULL) {';
+  expect fails unit-tests 'has the same pointer to a function as';
+}
+
+# Conditions, answers, results that are dropped, and constants that were cut off.
+case_plain_conditions() {
+  cp "$REPOSITORY_PATH/tests/data/plain-conditions.c" src/plain_conditions.c;
+  expect_report forms.sh "$REPOSITORY_PATH/tests/data/plain-conditions.txt" src/plain_conditions.c;
+  # A test drops many results, and nobody asks there.
+  cp src/plain_conditions.c tests/plain_conditions.c;
+  grep -v 'nobody needs the result' "$REPOSITORY_PATH/tests/data/plain-conditions.txt" | sed 's/^src/tests/' > "$CASE_PATH/expected.txt";
+  expect_report forms.sh "$CASE_PATH/expected.txt" tests/plain_conditions.c;
+}
+
+# A prototype that stands in the way of the order, and a question that could change
+# something. A test may ask a question by a call that changes something.
+case_the_order_of_the_functions() {
+  cp "$REPOSITORY_PATH/tests/data/order-of-functions.c" src/order_of_functions.c;
+  expect_report statements.sh "$REPOSITORY_PATH/tests/data/order-of-functions.txt" src/order_of_functions.c;
+  cp src/order_of_functions.c tests/order_of_functions.c;
+  grep -v 'changes nothing' "$REPOSITORY_PATH/tests/data/order-of-functions.txt" | sed 's/^src/tests/' > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" tests/order_of_functions.c;
+}
+
+# What the README says about the sources, its longest line, and what a license asks for.
+case_a_readme_that_leaves_something_out() {
+  local sentence='A library reads the file, and gives each line to the function that the program has chosen for the';
+  expect passes unit-tests;
+  # A line of 100 characters, one of them with two bytes; one more; a table, a block of
+  # code and a link that nobody can split.
+  printf '%s\n' "$sentence é." "$sentence size." "| $sentence size |" '```' "$sentence size." '```' "- https://example.invalid/$(printf 'a%.0s' {1..100})" > README.md;
+  printf '%s\n' 'README.md:2: split the line: it has 103 characters, and 100 are the limit.' > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
+
+  # Each source, and no other one. What another section says doesn't count.
+  printf '%s\n' '# libexample' '- `writer.c` writes.' '## How it is built' '- `src/reader.c` reads.' '- `old.c` and `my_example.c` are gone.' '## Example' '`example.c`' > README.md;
+  printf '%s\n' 'README.md: name src/example.c in the section "## How it is built", and say what it does.' \
+    'README.md: name src/writer.c in the section "## How it is built", and say what it does.' \
+    'README.md:5: leave my_example.c out: src/ has no such file.' 'README.md:5: leave old.c out: src/ has no such file.' > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE src/example.c src/reader.c src/writer.c;
+
+  # The section itself, and the one that the GPL needs.
+  printf '%s\n' '# libexample' > README.md;
+  printf '%s\n' '                    GNU GENERAL PUBLIC LICENSE' > LICENSE;
+  expect fails unit-tests 'write the section "## How it is built"';
+  expect_lines unit-tests 'write the section "## Contributing"' 1;
+  printf '%s\n' '## How it is built' '`example.c` has both functions.' '## Contributing' 'Everybody can.' >> README.md;
+  expect passes unit-tests;
+}
+
+# A test that reads a file of the repository, and one whose file has the same name in
+# each run: both pass alone.
+case_tests_that_need_their_folder() {
+  local start='  int failures = test_example_repeat();';
+  local message='failed when they ran twice at the same time in an empty folder.';
+  replace tests/main.c "$start" "$start"$'\n  FILE *stream = fopen("README.md", "rb");\n  failures += check("the file is there", stream != NULL);\n  if (stream != NULL) {\n    fclose(stream);\n  }';
+  expect fails unit-tests "$message";
+  expect_lines unit-tests 'FAIL: the file is there' 2;
+  replace tests/main.c 'fopen("README.md", "rb")' 'fopen("build/count.txt", "wbx")';
+  replace tests/main.c '    fclose(stream);' $'    thrd_sleep(&(struct timespec){.tv_sec = 2}, NULL);\n    fclose(stream);\n    remove("build/count.txt");';
+  replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <threads.h>';
+  expect fails unit-tests "$message";
+  expect_lines unit-tests 'FAIL: the file is there' 1;
+}
+
+# Two checks that print the same line, and the number that only goes down.
+case_a_line_that_two_checks_print() {
+  replace tests/main.c '"%s: %s\n", (is_right != 0) ? "PASS" : "FAIL", description' '"[%s] %s\n", (is_right != 0) ? "Passed" : "Failed", description';
+  expect passes unit-tests;
+  replace tests/main.c '"a text is repeated"' '"no text gives NULL"';
+  replace tests/main.c '"the largest sum fits"' '"the smallest sum fits"';
+  expect fails unit-tests 'the tests print 2 lines more than once, and 0 are allowed.';
+  expect_lines unit-tests '[Passed] no text gives NULL' 3;
+  echo 'REPEATED_TEST_LINES="2"' >> .github/library.conf;
+  expect passes unit-tests;
+  sed -i 's/^REPEATED_TEST_LINES=.*/REPEATED_TEST_LINES="3"/' .github/library.conf;
+  expect fails unit-tests 'set REPEATED_TEST_LINES="2" in library.conf';
+  sed -i 's/^REPEATED_TEST_LINES=.*/REPEATED_TEST_LINES="many"/' .github/library.conf;
+  expect fails unit-tests 'REPEATED_TEST_LINES must hold a number, such as 12.';
+}
+
+# A pointer whose target is only read is const, a parameter as well as a variable.
+case_a_pointer_that_is_only_read() {
+  add_file only-read.c src/only_read.c;
+  expect passes linters;
+  sed -i 's/(const int \*numbers, size_t count)/(int *numbers, size_t count)/; s/  const int \*first = /  int *first = /' src/only_read.c;
+  expect fails linters '[constParameterPointer]';
+  expect_lines linters '[constVariablePointer]' 1;
+}
+
+# Six parameters pass, and seven don't.
+case_a_function_with_seven_parameters() {
+  start_file src/planted.c;
+  printf '%s\n' 'int example_six(int a, int b, int c, int d, int e, int f);' 'int example_six(int a, int b, int c, int d, int e, int f) {' '  return a + b + c + d + e + f;' '}' >> src/planted.c;
+  expect passes linters;
+  sed -i 's/int f)/int f, int g)/; s/ + f;/ + f + g;/' src/planted.c;
+  expect fails linters '[readability-function-size]';
 }
 
 # Each way to write a source, in the code and in the README, and what looks like one.
@@ -969,7 +1151,7 @@ case_a_file_that_cannot_be_read() {
   local script='';
   local options=();
   local expected='';
-  for script in names.sh style.sh statements.sh forms.sh; do
+  for script in names.sh style.sh statements.sh forms.sh signatures.sh; do
     options=();
     if [ "$script" = 'names.sh' ]; then
       options=('' '');
@@ -1043,7 +1225,7 @@ int example_add(';
 case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
-  expect_failures 'unit-tests' "src/example.c:11: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:10: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1104,9 +1286,10 @@ case_a_function_without_the_prefix() {
 case_the_types_of_functions() {
   cp "$REPOSITORY_PATH/tests/data/function-types.h" include/function_types.h;
   expect_report names.sh "$REPOSITORY_PATH/tests/data/function-types.txt" '' 'more' include/function_types.h;
-  if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' include/function_types.h > "$CASE_PATH/report.log" 2>&1; then
-    report "names.sh asks for a prefix that the library doesn't have.";
-  fi;
+  grep 'end its name with _function' "$REPOSITORY_PATH/tests/data/function-types.txt" > "$CASE_PATH/expected.txt";
+  echo 'include/function_types.h:28: split_call is the type of a function: end its name with _function.' >> "$CASE_PATH/expected.txt";
+  # Without a prefix of the library, nobody asks for one.
+  expect_report names.sh "$CASE_PATH/expected.txt" '' '' include/function_types.h;
 }
 
 # Function to name every job in the library's settings.
@@ -1190,11 +1373,11 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:25: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:24: malloc() has one place: take liballocator.';
 }
 
 case_a_readme_without_code() {
-  echo '# libexample' > README.md;
+  printf '%s\n' '# libexample' '' '## How it is built' '' '`example.c` has both functions.' > README.md;
   expect passes unit-tests 'README.md: 0 example(s) compiled and run, 0 fragment(s) left out.';
   rm README.md;
   expect passes unit-tests;
@@ -1271,7 +1454,7 @@ case_a_test_that_takes_all_the_memory() {
   export MEMORY_LIMIT=1;
   for file in tests/main.c tests/greeting_main.c; do
     cp "$file" "$CASE_PATH/right.c";
-    replace "$file" 'int main(void) {' $'int main(void) {\n  for (unsigned i = 0;; i++) {\n    char *block = malloc(50000000);\n    memset(block, 1, 50000000);\n    printf("%d\\n", block[i]);\n  }';
+    replace "$file" 'int main(void) {' $'int main(void) {\n  for (unsigned i = 0; i < 1000; i++) {\n    char *block = malloc(50000000);\n    memset(block, 1, 50000000);\n    printf("%d\\n", block[i]);\n  }';
     replace "$file" '#include <stdio.h>' $'#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>';
     for job in unit-tests sanitizers valgrind coverage; do
       expect fails "$job" 'It had at most 1 GB of memory. If it ran out of it, set MEMORY_LIMIT to more.';
@@ -1284,7 +1467,7 @@ case_a_test_that_takes_all_the_memory() {
 
 case_an_example_that_takes_all_the_memory() {
   export MEMORY_LIMIT=1;
-  printf '%s\n' '```c' '#include <stdio.h>' '#include <stdlib.h>' '#include <string.h>' 'int main(void) {' '  for (unsigned i = 0;; i++) {' \
+  printf '%s\n' '```c' '#include <stdio.h>' '#include <stdlib.h>' '#include <string.h>' 'int main(void) {' '  for (unsigned i = 0; i < 1000; i++) {' \
     '    char *block = malloc(50000000);' '    memset(block, 1, 50000000);' '    printf("%d\n", block[i]);' '  }' '}' '```' >> README.md;
   expect_failures 'unit-tests' 'It had at most 1 GB of memory.';
   expect fails unit-tests 'crashed: exit code';
@@ -1331,7 +1514,7 @@ case_the_languages_of_the_tests() {
 
 # Without the setting, the tests have the languages of the machine.
 case_the_languages_of_the_machine() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  bool is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  int is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
   export LOCPATH=/some/folder;
   expect passes unit-tests 'PASS: the folder of the machine';
 }
@@ -1376,6 +1559,7 @@ case_a_large_array_on_the_stack() {
   add_file warnings/stack-usage.c tests/planted.c;
   expect_failures '';
   mv tests/planted.c src/;
+  name_source src/planted.c;
   expect fails unit-tests '[-Werror=stack-usage=]';
   echo 'STRICT_WARNINGS="no"' >> .github/library.conf;
   expect passes unit-tests;
@@ -1449,7 +1633,7 @@ case_code_the_analyzer_gives_up_on() {
 }
 
 case_a_skipped_check() {
-  replace tests/greeting_main.c '  free(greeting);' '';
+  leave_free_out;
   echo 'SKIPPED_CHECKS="sanitizers analyzer"' >> .github/library.conf;
   expect_failures 'valgrind';
   expect passes analyzer 'analyzer SKIPPED';
@@ -1458,7 +1642,7 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:57: never run: return number;';
+  expect_failures 'coverage' '  src/example.c:56: never run: return number;';
   expect fails coverage '  include/example.h:48: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
@@ -1475,13 +1659,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:20: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:19: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:20: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:19: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -1500,7 +1684,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:65: never run: return 1;';
+  expect fails coverage '  src/example.c:64: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -1534,7 +1718,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:57: never run: return number;';
+  expect fails coverage '  src/example.c:56: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -1593,7 +1777,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:57: never run: return number;';
+  expect fails coverage '  src/example.c:56: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 
@@ -1792,7 +1976,7 @@ add_pin_that_needs_libword() {
   git clone --quiet "$CASE_PATH/pins/libword.git" "$pin_path" 2> /dev/null;
   rm "$pin_path"/include/word.h "$pin_path"/src/word.c;
   printf '%s\n' '#ifndef LINE_H' '#define LINE_H' 'char *line_copy(const char *line);' '#endif /* LINE_H */' > "$pin_path/include/line.h";
-  printf '%s\n' '#include <word.h>' '#include "../include/line.h"' 'char *line_copy(const char *line) {' '  return word_copy(line);' '}' > "$pin_path/src/line.c";
+  printf '%s\n' '#include <word.h>' '#include "../include/line.h"' 'char* line_copy(const char *line) {' '  return word_copy(line);' '}' > "$pin_path/src/line.c";
   git -C "$pin_path" add --all;
   git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
   git -C "$pin_path" tag v2.0.0;
@@ -1959,7 +2143,7 @@ case_an_analyzer_header_and_posix() {
 case_a_leak_behind_a_declaration() {
   add_pin public;
   add_analyzer_header word_analyzer.h;
-  lose_a_word 'char *word_copy(const char *word);';
+  lose_a_word 'char* word_copy(const char *word);';
   expect passes analyzer;
 }
 

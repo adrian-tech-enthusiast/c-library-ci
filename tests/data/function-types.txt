@@ -1,3 +1,6 @@
+include/function_types.h:4: more_run is the type of a function: end its name with _function.
+include/function_types.h:5: more_call is the type of a function: end its name with _function.
+include/function_types.h:6: more_split is the type of a function: end its name with _function.
 include/function_types.h:15: run_function is a public type: start it with a prefix of the library, more.
 include/function_types.h:16: call_function is a public type: start it with a prefix of the library, more.
 include/function_types.h:17: pointer_function is a public type: start it with a prefix of the library, more.

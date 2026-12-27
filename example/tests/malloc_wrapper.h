@@ -24,6 +24,6 @@ void fail_next_malloc(void);
  * @return void*
  *   What malloc() returns, or NULL once after fail_next_malloc().
  */
-void *__wrap_malloc(size_t size);
+void* __wrap_malloc(size_t size);
 
 #endif // MALLOC_WRAPPER_H

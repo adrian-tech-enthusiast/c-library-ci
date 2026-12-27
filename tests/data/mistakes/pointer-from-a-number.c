@@ -18,10 +18,10 @@
  * @return const char*
  *   The answer.
  */
-const char *example_pointer_from_a_number(int value);
+const char* example_pointer_from_a_number(int value);
 
 /** {@inheritdoc} */
-const char *example_pointer_from_a_number(int value) {
+const char* example_pointer_from_a_number(int value) {
   // Convert.
   if (value == 1) {
     return (const char *)(size_t)1;

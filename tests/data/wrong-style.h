@@ -22,7 +22,7 @@ struct example_box {
  * @return int
  *   The box.
  */
-struct example_box *example_open(struct example_box *box, size_t count);
+struct example_box* example_open(struct example_box *box, size_t count);
 
 /**
  * Close a box.

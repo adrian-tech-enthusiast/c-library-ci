@@ -18,10 +18,10 @@
  * @return const char*
  *   The answer.
  */
-const char *example_0_for_null(int value);
+const char* example_0_for_null(int value);
 
 /** {@inheritdoc} */
-const char *example_0_for_null(int value) {
+const char* example_0_for_null(int value) {
   // Nothing.
   const char *text = 0;
   if (value == 1) {

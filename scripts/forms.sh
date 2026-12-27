@@ -21,8 +21,16 @@ export LC_ALL=C;
 
 UNDEF_PATTERN='^[[:space:]]*#[[:space:]]*undef[^A-Za-z]';
 MACRO_LINE_PATTERN='^[[:space:]]*#[[:space:]]*(define|if|elif)[^A-Za-z]';
+BOOL_HEADER_PATTERN='^[[:space:]]*#[[:space:]]*include[[:space:]]*<stdbool\.h>';
 OCTAL_PATTERN='^0[0-9]+[uUlL]*$';
 SMALL_SUFFIX_PATTERN='^(.*[0-9a-fA-F.])([uUlL]*[ul][uUlL]*)$';
+LONG_DOUBLE_PATTERN='^([0-9]*)\.?([0-9]*)([eE][+-]?[0-9]+)?[lL]$';
+CONSTANT_PATTERN='^[A-Z][A-Z0-9_]*$';
+
+# The digits of a constant that no long double needs all of, and those of the longest
+# long double. A constant between them was cut off.
+MIN_CUT_DIGITS=19;
+MAX_CUT_DIGITS=35;
 
 # The words that the code does without, and why.
 declare -A LEFT_OUT=(
@@ -30,6 +38,10 @@ declare -A LEFT_OUT=(
   [restrict]='gcc believes it without a check, so two blocks that overlap give wrong values.'
   [register]='the compiler knows better which values it keeps at hand.'
   [union]='reading another member than the one that was set gives a wrong value. Use a struct.'
+  [bool]='a yes is a 1 and a no is a 0. Use int.'
+  [_Bool]='a yes is a 1 and a no is a 0. Use int.'
+  [true]='a yes is a 1.'
+  [false]='a no is a 0.'
 );
 # What gcc takes even when it is told to refuse everything outside C11.
 for word in __attribute __attribute__ __asm __asm__ __typeof __typeof__ __extension__ __restrict __restrict__ \
@@ -43,8 +55,6 @@ for word in isfinite isinf isnan isnormal signbit isgreater isgreaterequal isles
   isalnum isalpha isblank iscntrl isdigit isgraph islower isprint ispunct isspace isupper isxdigit; do
   IS_C_QUESTION[$word]=1;
 done;
-# A question of the library's own has one of these words in its name.
-QUESTION_PATTERN='(^|_)(is|are|has|have|can)(_|$)';
 ANSWER_AFTER_PATTERN='^[!=]= (0|1|true|false)$';
 ANSWER_BEFORE_PATTERN='^(0|1|true|false) [!=]=$';
 
@@ -99,10 +109,32 @@ check_number() {
     suffix=${BASH_REMATCH[2]};
     report "$line" "write the suffix in capitals: ${BASH_REMATCH[1]}${suffix^^}.";
   fi;
+  if [[ "$number" == *[.eE]* && "$number" =~ $LONG_DOUBLE_PATTERN ]]; then
+    check_digits "${BASH_REMATCH[1]}${BASH_REMATCH[2]}" "$line";
+  fi;
 }
 
-# Function to find each #undef, and the words and numbers of the #define and #if
-# lines. The other rules don't look there.
+# Function to report a constant for long double that has more digits than a double
+# and fewer than the longest long double: it was cut off, and is a little wrong.
+#
+# Arguments:
+#   $1 - Its digits, without the point and the exponent.
+#   $2 - Its line.
+#
+# Usage:
+#   check_digits 06931471805599453094172 12;
+check_digits() {
+  local digits=$1;
+  local line=$2;
+  # The zeros in front say only where the point is.
+  digits=${digits#"${digits%%[!0]*}"};
+  if [[ "${#digits}" -ge "$MIN_CUT_DIGITS" && "${#digits}" -le "$MAX_CUT_DIGITS" ]]; then
+    report "$line" "write $((MAX_CUT_DIGITS + 1)) digits or more: with ${#digits}, the number is cut off, and a long double can hold more.";
+  fi;
+}
+
+# Function to find each #undef and #include <stdbool.h>, and the words and numbers of
+# the #define and #if lines. The other rules don't look there.
 #
 # It splits these lines into tokens, so the tokens of the file are gone after it.
 #
@@ -116,6 +148,9 @@ find_in_macros() {
   for index in "${!DIRECTIVE_TEXTS[@]}"; do
     if [[ "${DIRECTIVE_TEXTS[index]}" =~ $UNDEF_PATTERN ]]; then
       report "${DIRECTIVE_LINES[index]}" 'leave #undef out: a macro has one meaning in the whole file.';
+    fi;
+    if [[ "${DIRECTIVE_TEXTS[index]}" =~ $BOOL_HEADER_PATTERN ]]; then
+      report "${DIRECTIVE_LINES[index]}" 'leave <stdbool.h> out: a yes is a 1 and a no is a 0.';
     fi;
     if [[ ! "${DIRECTIVE_TEXTS[index]}" =~ $MACRO_LINE_PATTERN ]]; then
       continue;
@@ -229,7 +264,206 @@ check_star() {
   done;
 }
 
-# Function to report a condition that is only a number.
+# Function to report a loop whose head doesn't say when it ends.
+#
+# Arguments:
+#   $1 - Its line.
+#
+# Usage:
+#   report_endless_loop 12;
+report_endless_loop() {
+  local line=$1;
+  report "$line" 'write the condition into the head of the loop, so that a reader sees there when it ends.';
+}
+
+# Function to report a for without a condition, such as for (;;).
+#
+# Arguments:
+#   $1 - The index of the for.
+#
+# Usage:
+#   check_for 17;
+check_for() {
+  local index=$1;
+  local open=$((index + 1));
+  split_at "$((open + 1))" "${PARTNERS[open]}" ';';
+  if [ "${PART_STARTS[1]}" -eq "${PART_ENDS[1]}" ]; then
+    report_endless_loop "${CODE_LINES[index]}";
+  fi;
+  check_whole_condition "${PART_STARTS[1]}" "${PART_ENDS[1]}";
+}
+
+# Function to read a variable from its first token: a name, and what is behind it, such
+# as list->items[2].name or *text. It sets VARIABLE_NAME to its last name, and
+# VARIABLE_END to the index after its last token. The name is empty for anything else,
+# such as a number or a call.
+#
+# Arguments:
+#   $1 - The index of the first token.
+#
+# Usage:
+#   read_variable 17;
+read_variable() {
+  local index=$1;
+  VARIABLE_NAME='';
+  while [ "${CODE_TEXTS[index]}" = '*' ]; do
+    index=$((index + 1));
+  done;
+  if [ "${CODE_KINDS[index]:-}" != 'word' ]; then
+    return;
+  fi;
+  VARIABLE_NAME=${CODE_TEXTS[index]};
+  index=$((index + 1));
+  while [[ "${CODE_TEXTS[index]:-}" == '.' || "${CODE_TEXTS[index]:-}" == '->' || "${CODE_TEXTS[index]:-}" == '[' ]]; do
+    if [ "${CODE_TEXTS[index]}" = '[' ]; then
+      index=$((PARTNERS[index] + 1));
+    else
+      VARIABLE_NAME=${CODE_TEXTS[index + 1]};
+      index=$((index + 2));
+    fi;
+  done;
+  VARIABLE_END=$index;
+  if [ "${CODE_TEXTS[index]:-}" = '(' ]; then
+    VARIABLE_NAME='';
+  fi;
+}
+
+# Function to find the first token of the variable that ends at a token. It sets
+# VARIABLE_START, which is 0 when no variable ends there.
+#
+# Arguments:
+#   $1 - The index of its last token.
+#
+# Usage:
+#   find_variable_start 17;
+find_variable_start() {
+  local index=$1;
+  VARIABLE_START=0;
+  while [ "${CODE_TEXTS[index]}" = ']' ]; do
+    index=$((PARTNERS[index] - 1));
+  done;
+  while [[ "${CODE_TEXTS[index - 1]}" == '.' || "${CODE_TEXTS[index - 1]}" == '->' ]]; do
+    index=$((index - 2));
+    while [ "${CODE_TEXTS[index]}" = ']' ]; do
+      index=$((PARTNERS[index] - 1));
+    done;
+  done;
+  if [ "${CODE_KINDS[index]}" != 'word' ]; then
+    return;
+  fi;
+  while [ "${CODE_TEXTS[index - 1]}" = '*' ] && ! is_product "$((index - 1))"; do
+    index=$((index - 1));
+  done;
+  VARIABLE_START=$index;
+}
+
+# Function to report a variable that is a condition on its own. It is a pointer or a
+# number, and a reader sees which only when it is compared. The macros say it already,
+# and a call has its name.
+#
+# Arguments:
+#   $1 - The index of the first token of a condition.
+#   $2 - The index after its last one.
+#
+# Usage:
+#   check_whole_condition 17 20;
+check_whole_condition() {
+  local start=$1;
+  local end=$2;
+  if [ "$start" -eq "$end" ]; then
+    return;
+  fi;
+  read_variable "$start";
+  if [[ -z "$VARIABLE_NAME" || "$VARIABLE_END" -ne "$end" || "$VARIABLE_NAME" =~ $CONSTANT_PATTERN ]]; then
+    return;
+  fi;
+  if [[ "$VARIABLE_NAME" == 'true' || "$VARIABLE_NAME" == 'false' ]]; then
+    return;
+  fi;
+  report "${CODE_LINES[start]}" "compare $VARIABLE_NAME with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.";
+}
+
+# Function to check the variables beside an &&, an || or a ?.
+#
+# Arguments:
+#   $1 - The index of the mark.
+#
+# Usage:
+#   check_neighbours 17;
+check_neighbours() {
+  local index=$1;
+  find_variable_start "$((index - 1))";
+  if [ "$VARIABLE_START" -gt 0 ]; then
+    case "${CODE_TEXTS[VARIABLE_START - 1]}" in
+      '' | '(' | '{' | '}' | ';' | ',' | '=' | '?' | ':' | '&&' | '||' | 'return') check_whole_condition "$VARIABLE_START" "$index" ;;
+    esac;
+  fi;
+  if [ "${CODE_TEXTS[index]}" = '?' ]; then
+    return;
+  fi;
+  read_variable "$((index + 1))";
+  if [ -z "$VARIABLE_NAME" ]; then
+    return;
+  fi;
+  case "${CODE_TEXTS[VARIABLE_END]}" in
+    ')' | '}' | ']' | ';' | ',' | '?' | ':' | '&&' | '||') check_whole_condition "$((index + 1))" "$VARIABLE_END" ;;
+  esac;
+}
+
+# Function to report an answer in a variable that is compared with 1. Each number but 0
+# is a yes, so only a comparison with 0 is always right.
+#
+# Arguments:
+#   $1 - The index of the == or !=.
+#
+# Usage:
+#   check_answer 17;
+check_answer() {
+  local index=$1;
+  if [ "${CODE_TEXTS[index + 1]}" != '1' ]; then
+    return;
+  fi;
+  find_variable_start "$((index - 1))";
+  if [ "$VARIABLE_START" -eq 0 ]; then
+    return;
+  fi;
+  read_variable "$VARIABLE_START";
+  if [[ "$VARIABLE_NAME" =~ $QUESTION_PATTERN ]]; then
+    report "${CODE_LINES[index]}" "compare $VARIABLE_NAME with 0: each number but 0 is a yes.";
+  fi;
+}
+
+# Function to report a call of the library whose result is left out with a (void), when
+# no comment says why. One comment above several of these lines counts for all of them,
+# and one beside the first call of a function counts for its other calls in the same body.
+#
+# Arguments:
+#   $1 - The index of the statement's first token.
+#   $2 - The index of the mark that ends it.
+#
+# Usage:
+#   check_dropped_result 12 20;
+check_dropped_result() {
+  local start=$1;
+  local end=$2;
+  local line=${CODE_LINES[start]};
+  local name='';
+  if [[ "${CODE_TEXTS[*]:start:3}" != '( void )' || "${CODE_TEXTS[end - 1]}" != ')' || ! "$FILE" =~ $LIBRARY_PATH_PATTERN ]]; then
+    return;
+  fi;
+  name=${CODE_TEXTS[PARTNERS[end - 1] - 1]};
+  if [[ -n "${COMMENT_LINES[line]:-}" || -n "${COMMENT_LINES[line - 1]:-}" || "$REASON_LINE" -eq "$((line - 1))" ]]; then
+    REASON_LINE=$line;
+    HAS_REASON[$name]=1;
+    return;
+  fi;
+  if [ -n "${HAS_REASON[$name]:-}" ]; then
+    return;
+  fi;
+  report "$line" 'write a comment on this line or above it: why nobody needs the result of this call.';
+}
+
+# Function to report a condition that is only a number or a variable.
 #
 # Arguments:
 #   $1 - The index of the if or while.
@@ -239,11 +473,15 @@ check_star() {
 check_condition() {
   local index=$1;
   local value=${CODE_TEXTS[index + 2]:-};
-  if [[ "${CODE_TEXTS[index + 1]:-}" != '(' || "${CODE_TEXTS[index + 3]:-}" != ')' ]]; then
+  if [ "${CODE_TEXTS[index + 1]:-}" != '(' ]; then
+    return;
+  fi;
+  check_whole_condition "$((index + 2))" "${PARTNERS[index + 1]}";
+  if [ "${CODE_TEXTS[index + 3]:-}" != ')' ]; then
     return;
   fi;
   if [[ "${CODE_TEXTS[index]}" == 'while' && ("$value" == '1' || "$value" == 'true') ]]; then
-    report "${CODE_LINES[index]}" 'write for (;;) for a loop that ends inside.';
+    report_endless_loop "${CODE_LINES[index]}";
   elif [[ "${CODE_KINDS[index + 2]}" == 'number' || "$value" == 'true' || "$value" == 'false' ]]; then
     report "${CODE_LINES[index]}" "leave the condition out: $value never changes.";
   fi;
@@ -557,6 +795,7 @@ check_statement() {
   local text='';
   PLACES=(statement);
   ASSIGNMENT_COUNT=0;
+  check_dropped_result "$start" "$end";
   for ((index = start; index < end; index++)); do
     text=${CODE_TEXTS[index]};
     case "$text" in
@@ -573,7 +812,11 @@ check_statement() {
       ',') check_comma "$index" "$start" ;;
       ';') ASSIGNMENT_COUNT=0 ;;
       '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=') count_assignment "$index" "$start" ;;
-      '?' | '&&' | '||') check_choice "$index" "$start" ;;
+      '?' | '&&' | '||')
+        check_choice "$index" "$start";
+        check_neighbours "$index";
+        ;;
+      '==' | '!=') check_answer "$index" ;;
       '*')
         check_levels "$index";
         check_star "$index";
@@ -581,6 +824,7 @@ check_statement() {
       ':') check_colon "$index" "$start" ;;
       '...') report "${CODE_LINES[index]}" 'leave the ... out: gcc does not check what a caller gives there.' ;;
       'if' | 'while') check_condition "$index" ;;
+      'for') check_for "$index" ;;
       'typedef') check_typedef "$index" "$end" ;;
       'else') check_else "$index" ;;
       [0-9]* | .[0-9]*)
@@ -607,14 +851,24 @@ check_statement() {
 # Usage:
 #   check_file src/csv.c;
 check_file() {
-  local file=$1;
   local number=0;
-  read_code "$file" || return 1;
+  FILE=$1;
+  local body_end=0;
+  # The last line with a (void) whose reason is there, and the functions of this body
+  # that have one. No line stands beside the first number.
+  REASON_LINE=-1;
+  declare -gA HAS_REASON=();
+  read_code "$FILE" || return 1;
   for number in "${!STATEMENT_STARTS[@]}"; do
+    if [ "${STATEMENT_STARTS[number]}" -gt "$body_end" ]; then
+      # This one stands outside a body, and may start the next.
+      HAS_REASON=();
+      body_end=${PARTNERS[STATEMENT_ENDS[number]]:-0};
+    fi;
     check_statement "${STATEMENT_STARTS[number]}" "${STATEMENT_ENDS[number]}";
   done;
   find_in_macros;
-  print_problems "$file";
+  print_problems "$FILE";
 }
 
 check_side_by_side check_file "$@";

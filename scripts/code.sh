@@ -8,6 +8,7 @@
 #                                          index CODE_START to before CODE_END
 #   DIRECTIVE_TEXTS, DIRECTIVE_LINES       the lines that start with #
 #   NOTE_LINES                             1 for each line with a note
+#   COMMENT_LINES                          1 for each line with a comment
 #   PARTNERS                               the partner of each bracket
 #   IS_LIST                                1 for a { that starts a list of values
 #   STATEMENT_STARTS, STATEMENT_ENDS       the indexes of each statement
@@ -23,6 +24,19 @@
 # Where the code starts in the CODE_ arrays. Two empty tokens stand before it,
 # because a rule looks up to two tokens back.
 CODE_START=2;
+
+# A file of the library, and not one of its tests.
+LIBRARY_PATH_PATTERN='(^|/)(src|include)/';
+# A function that answers yes or no, a question, has one of these words in its name.
+QUESTION_PATTERN='(^|_)(is|are|has|have|can)(_|$)';
+
+# The words beside a type that aren't one.
+declare -A IS_QUALIFIER=([const]=1 [volatile]=1 [restrict]=1 [register]=1 [static]=1);
+# The words of a type. A type can have more than one, so none of them is a name.
+declare -A IS_TYPE_WORD=(
+  [void]=1 [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [signed]=1
+  [unsigned]=1 [_Bool]=1 [bool]=1
+);
 
 code_path=$(readlink -f "${BASH_SOURCE[0]}");
 source "${code_path%/*}/tokens.sh" || exit 1;
@@ -41,12 +55,30 @@ report() {
   PROBLEMS+=("$line"$'\t'"$problem");
 }
 
+# Function to mark a line of a note.
+#
+# Arguments:
+#   $1 - The kind of the note: comment or directive.
+#   $2 - The line.
+#
+# Usage:
+#   mark_note comment 12;
+mark_note() {
+  local kind=$1;
+  local line=$2;
+  NOTE_LINES[line]=1;
+  if [ "$kind" = 'comment' ]; then
+    COMMENT_LINES[line]=1;
+  fi;
+}
+
 # Function to keep the tokens that are code apart from the notes: the comments
 # and the lines that start with #.
 #
 # It fills CODE_KINDS, CODE_TEXTS and CODE_LINES, sets CODE_END to the index
 # after the last token, fills DIRECTIVE_TEXTS and DIRECTIVE_LINES, and sets
-# NOTE_LINES[line] for each line with a note.
+# NOTE_LINES[line] for each line with a note, and COMMENT_LINES[line] for each one
+# with a comment.
 #
 # Usage:
 #   select_code;
@@ -61,6 +93,7 @@ select_code() {
   DIRECTIVE_TEXTS=();
   DIRECTIVE_LINES=();
   NOTE_LINES=();
+  COMMENT_LINES=();
   for index in "${!TOKEN_KINDS[@]}"; do
     kind=${TOKEN_KINDS[index]};
     text=${TOKEN_TEXTS[index]};
@@ -77,11 +110,11 @@ select_code() {
     fi;
 
     # A note can take several lines.
-    NOTE_LINES[line]=1;
+    mark_note "$kind" "$line";
     while [[ "$text" == *$'\n'* ]]; do
       text=${text#*$'\n'};
       line=$((line + 1));
-      NOTE_LINES[line]=1;
+      mark_note "$kind" "$line";
     done;
   done;
   CODE_END=${#CODE_TEXTS[@]};
@@ -260,6 +293,53 @@ split_at() {
     esac;
   done;
   PART_ENDS+=("$end");
+}
+
+# Function to read the name of a parameter into PARAMETER_NAME, and its index into
+# PARAMETER_INDEX. Without a name, as in "int" and in "int (*)(int)", they are empty
+# and -1.
+#
+# Arguments:
+#   $1 - The index of the parameter's first token.
+#   $2 - The index after the last one.
+#
+# Usage:
+#   read_parameter 12 15;
+read_parameter() {
+  local start=$1;
+  local end=$2;
+  local index=0;
+  local text='';
+  local has_type=0;
+  PARAMETER_NAME='';
+  PARAMETER_INDEX=-1;
+  for ((index = start; index < end; index++)); do
+    text=${CODE_TEXTS[index]};
+    case "$text" in
+      ')' | '[' | '.'*) return ;;
+      '*') ;;
+      '(')
+        # The name of a pointer to a function stands inside: int (*name)(int).
+        if [ "${CODE_TEXTS[index + 1]}" != '*' ]; then
+          index=${PARTNERS[index]};
+        fi;
+        ;;
+      'struct' | 'union' | 'enum')
+        index=$((index + 1));
+        has_type=1;
+        ;;
+      *)
+        if [[ "$has_type" -eq 1 && -z "${IS_TYPE_WORD[$text]:-}" && -z "${IS_QUALIFIER[$text]:-}" ]]; then
+          PARAMETER_NAME=$text;
+          PARAMETER_INDEX=$index;
+          return;
+        fi;
+        if [ -z "${IS_QUALIFIER[$text]:-}" ]; then
+          has_type=1;
+        fi;
+        ;;
+    esac;
+  done;
 }
 
 # Function to print the problems of a file by line, each one once.
