@@ -323,7 +323,8 @@ add_pin() {
     'static inline void word_write(char *place, const char *word) { strcpy(place, word); }' '#endif /* WORD_H */' > "$pin_path/include/word.h";
   # Its unused parameter would fail this library's flags; a pin's warnings don't count.
   printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word.h"' 'static int unused(int number) { return 0; }' \
-    'char* word_copy(const char *word) {' '  char *copy = malloc(strlen(word) + 1);' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
+    'size_t word_internal_size(const char *word) { return strlen(word) + 1; }' \
+    'char* word_copy(const char *word) {' '  char *copy = malloc(word_internal_size(word));' '  if (copy != NULL) {' '    strcpy(copy, word);' '  }' '  return copy;' '}' > "$pin_path/src/word.c";
   git -C "$pin_path" init --quiet;
   git -C "$pin_path" add .;
   git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
@@ -1948,7 +1949,7 @@ case_a_pin() {
 case_a_pin_that_is_no_plain_c11() {
   local pin_path="$CASE_PATH/pins/libword.git";
   add_pin public;
-  sed -i 's/malloc(strlen(word) + 1)/strdup(word)/' "$pin_path/src/word.c";
+  replace "$pin_path/src/word.c" 'malloc(word_internal_size(word))' 'strdup(word)';
   git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --all -m 'Copy a word with strdup()';
   git -C "$pin_path" tag --force v1.0.0 > /dev/null;
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
@@ -2227,6 +2228,58 @@ case_the_hardened_files() {
       report "$library_file is compiled without -fstack-clash-protection.";
     fi;
   done;
+}
+
+# Function to check that a shared library calls its own functions directly, and exports none
+# that is only for its own files.
+#
+# Arguments:
+#   $1 - The library.
+#   $2 - The prefix of its functions.
+#
+# Usage:
+#   expect_direct_calls bin/libexample.so example;
+expect_direct_calls() {
+  local library_file=$1;
+  local prefix=$2;
+  if ! nm -D --defined-only "$library_file" | grep -q " T ${prefix}_"; then
+    report "$library_file does not export its public functions.";
+  fi;
+  if nm -D "$library_file" | grep "_internal_"; then
+    report "$library_file exports a function that is only for its own files.";
+  fi;
+  if readelf --relocs --wide "$library_file" | grep " ${prefix}_"; then
+    report "$library_file calls a function of its own through the table.";
+  fi;
+  if ! readelf --debug-dump=info "$library_file" | grep -q 'DW_AT_producer.* -fno-semantic-interposition'; then
+    report "$library_file is compiled without -fno-semantic-interposition.";
+  fi;
+}
+
+# The functions of a library call each other directly, in one file and from file to file.
+case_the_calls_inside_a_library() {
+  add_pin public;
+  add_file internal-calls.h src/letters.h;
+  add_file internal-calls.c src/letters.c;
+  replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "letters.h"';
+  replace src/example.c 'strlen(text)' 'example_internal_count_letters(text)';
+  expect passes unit-tests;
+  expect_direct_calls bin/libexample.so example;
+  expect_direct_calls build/deps/unit-tests/lib/libword.so word;
+  if ! nm bin/libexample.a | grep -q ' T example_internal_count_letters'; then
+    report "a program that takes the static library in finds no internal function in it.";
+  fi;
+}
+
+# What isn't the library's own can still be replaced, as the tests of a library do it.
+case_a_program_with_a_malloc_of_its_own() {
+  local program="$CASE_PATH/own-malloc";
+  expect passes unit-tests;
+  if ! gcc -std=c11 -Iinclude -o "$program" "$REPOSITORY_PATH/tests/data/own-malloc.c" -Lbin -lexample; then
+    report "the program with a malloc() of its own does not build.";
+  elif ! LD_LIBRARY_PATH=bin "$program"; then
+    report "the library does not call the malloc() of the program.";
+  fi;
 }
 
 case_a_library_that_undoes_the_hardening() {

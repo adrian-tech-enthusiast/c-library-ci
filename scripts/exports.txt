@@ -1,0 +1,5 @@
+/*
+ * For the linker: what a shared library doesn't export. The files of a library share these
+ * functions with each other, and no header names them.
+ */
+{ local: *_internal_*; };
