@@ -295,7 +295,7 @@ find a mistake which no other job sees. The log shows the file, the line and the
 | `bugprone-suspicious-memory-comparison` | `memcmp()` of structs or of floating-point values: the bytes between two members can differ, and 0.0 and -0.0 do. Compare the members |
 | `bugprone-suspicious-string-compare` | `if (strcmp(a, b))`, which reads as "equal" and means the opposite. Compare with 0 |
 | `bugprone-too-small-loop-variable` | a counter whose type is smaller than the one of its end, so that the loop may never end. Use `size_t` |
-| `bugprone-unused-return-value` | a result that nobody looks at, of the library's own functions and of `remove()`, `rename()`, `fclose()`, `fseek()`, `setvbuf()` and `snprintf()`. Check it, or write `(void)` before the call and the reason above it. Only in `src/` and `include/` |
+| `bugprone-unused-return-value` | a result that nobody looks at, of the library's own functions and of `remove()`, `rename()`, `fclose()`, `fseek()`, `setvbuf()` and `snprintf()`. Check it, or write `(void)` before the call and the reason above it. In `tests/`, only for functions with a `_` in their name, so those of C such as `fclose()` pass there |
 | `clang-analyzer-core.NullDereference` | a way through the code on which a pointer is `NULL` when it is used, such as the one that `getenv()` gives. Check it first |
 | `clang-analyzer-deadcode.DeadStores` | a value that is stored and never read. Remove it, or use it |
 | `clang-analyzer-security.FloatLoopCounter` | a loop that counts with a `double`: the steps add up to another number of rounds. Count with an integer |
