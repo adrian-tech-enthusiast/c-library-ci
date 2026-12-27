@@ -24,3 +24,12 @@ src/rules_for_forms.c:88: can_grow() answers yes or no: write can_grow(...) or !
 src/rules_for_forms.c:88: rules_has_room() answers yes or no: write rules_has_room(...) or !rules_has_room(...), without a comparison.
 src/rules_for_forms.c:91: can_grow() answers yes or no: write can_grow(...) or !can_grow(...), without a comparison.
 src/rules_for_forms.c:106: isspace() answers yes or no: write isspace(...) or !isspace(...), without a comparison.
+src/rules_for_forms.c:111: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:114: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:117: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:118: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:119: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:122: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:125: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:126: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:151: leave out the parentheses around this test: && and || come after it anyway.

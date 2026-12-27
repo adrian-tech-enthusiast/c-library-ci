@@ -211,6 +211,7 @@ the code does:
 | `while (1)` | `for (;;)` |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
+| `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
 | `3ul` | `3UL` |
@@ -395,8 +396,8 @@ workflows name another commit than it does.
 
 ## What the checks find
 
-The self-test holds 190 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 160 of 190 planted mistakes. Found means that a message is about this
+The self-test holds 191 small files with one mistake in each, such as a block that is freed twice or a
+name in capitals. The checks find 161 of 191 planted mistakes. Found means that a message is about this
 mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
 each of the others the reason why no check sees it. So a library that passes still needs a reader.
 
@@ -404,7 +405,7 @@ each of the others the reason why no check sees it. So a library that passes sti
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 190 mistakes. To try a change on a library before it is released:
+about the 191 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

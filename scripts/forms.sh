@@ -352,6 +352,66 @@ check_question() {
   fi;
 }
 
+# Function to tell whether tokens are one test: at most one comparison, and nothing
+# that && and || don't come after.
+#
+# Arguments:
+#   $1 - The index of the first token.
+#   $2 - The index after the last one.
+#
+# Usage:
+#   if is_plain_test 12 15; then
+is_plain_test() {
+  local start=$1;
+  local end=$2;
+  local index=0;
+  local comparison_count=0;
+  for ((index = start; index < end; index++)); do
+    case "${CODE_TEXTS[index]}" in
+      '(' | '[' | '{') index=${PARTNERS[index]} ;;
+      '==' | '!=' | '<' | '>' | '<=' | '>=') comparison_count=$((comparison_count + 1)) ;;
+      '&&' | '||' | '?' | ',' | '|' | '^' | '<<' | '>>' | '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=') return 1 ;;
+      '&')
+        # Before the first value or behind a mark, it gives an address.
+        if [[ "$index" -gt "$start" && ("${CODE_KINDS[index - 1]}" != 'mark' || "${CODE_TEXTS[index - 1]}" == [\)\]]) ]]; then
+          return 1;
+        fi;
+        ;;
+    esac;
+  done;
+  [ "$comparison_count" -le 1 ];
+}
+
+# Function to report parentheses around one test beside an && or an ||.
+#
+# Arguments:
+#   $1 - The index of the (.
+#
+# Usage:
+#   check_parentheses 17;
+check_parentheses() {
+  local start=$1;
+  local end=${PARTNERS[start]};
+  local before=${CODE_TEXTS[start - 1]};
+  local after=${CODE_TEXTS[end + 1]:-};
+  if [[ "$before" != '&&' && "$before" != '||' && "$after" != '&&' && "$after" != '||' ]]; then
+    return;
+  fi;
+
+  # With any other neighbour, such as a ! or an ==, the expression needs them.
+  case "$before" in
+    '(' | '{' | ';' | ',' | '=' | '?' | ':' | '&&' | '||' | 'return') ;;
+    *) return ;;
+  esac;
+  case "$after" in
+    ')' | '}' | ';' | ',' | '?' | ':' | '&&' | '||') ;;
+    *) return ;;
+  esac;
+  if is_plain_test "$((start + 1))" "$end"; then
+    report "${CODE_LINES[start]}" 'leave out the parentheses around this test: && and || come after it anyway.';
+  fi;
+}
+
 # Function to add what an open bracket holds to PLACES: the values of a call or
 # the parameters of a function (call), those of mkdir() (mode), the head of a for
 # (for), an index, a list of values, or a part of an expression (group).
@@ -504,7 +564,11 @@ check_statement() {
         check_length "$index" "$start";
         add_place "$index";
         ;;
-      '(' | '{') add_place "$index" ;;
+      '(')
+        check_parentheses "$index";
+        add_place "$index";
+        ;;
+      '{') add_place "$index" ;;
       ')' | ']' | '}') unset 'PLACES[-1]' ;;
       ',') check_comma "$index" "$start" ;;
       ';') ASSIGNMENT_COUNT=0 ;;
