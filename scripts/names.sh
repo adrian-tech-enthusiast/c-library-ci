@@ -8,9 +8,9 @@
 # no function with is, to, str, mem or wcs and a small letter: C keeps those for the
 # compiler and its library. The type of a function ends in _function. A function that
 # the files of src/ share says so with _internal_ behind the library's prefix, and no
-# other one has that word in its name. It reads C files, and the C blocks of a README, and
-# prints each wrong name once, where it stands first. It ends with 1 when there is
-# one.
+# other one has that word in its name; a library without src/ has them in its headers.
+# The script reads C files, and the C blocks of a README, and prints each wrong name
+# once, where it stands first. It ends with 1 when there is one.
 #
 # What it can't tell: whether a name all in capitals is a macro or a variable,
 # when the type before it comes from a typedef.
@@ -22,7 +22,7 @@
 #   $1    - The names to leave out, separated by spaces.
 #   $2    - What a function in include/, and the type of one, starts with,
 #           separated by spaces; empty leaves this check out, and the one of the
-#           functions that a header in src/ declares.
+#           place of _internal_.
 #   $3... - The files.
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
@@ -200,7 +200,9 @@ check_type_name() {
 }
 
 # Function to check the word _internal_ in the name of a function. The one that a
-# header in src/ declares has it behind the library's prefix, and no other one has it.
+# header in src/ declares has it behind the library's prefix, and no other one has it. A
+# library without src/ can't hide a function, so one in its headers may have the word: it
+# tells a caller to leave it alone.
 #
 # Arguments:
 #   $1 - The name.
@@ -209,12 +211,17 @@ check_type_name() {
 #   check_internal_name csv_internal_read_cell;
 check_internal_name() {
   local name=$1;
+  local right_name="${FUNCTION_PREFIXES%% *}_internal_read()";
   if [[ "$FILE" == src/*.h ]]; then
     if [[ -n "$INTERNAL_PATTERN" && ! "$name" =~ $INTERNAL_PATTERN ]]; then
-      report "$name" "is shared by the files of src/: write _internal_ behind the prefix, as in ${FUNCTION_PREFIXES%% *}_internal_read().";
+      report "$name" "is shared by the files of src/: write _internal_ behind the prefix, as in $right_name.";
     fi;
-  elif [[ "$name" == *_internal_* && "$FILE" == include/* ]]; then
+  elif [[ "$name" == *_internal_* && "$FILE" == include/* && "$HAS_SOURCES" -eq 1 ]]; then
     report "$name" 'is a public function: leave _internal_ out of its name.';
+  elif [[ "$name" == *_internal_* && "$FILE" == include/* ]]; then
+    if [[ -n "$INTERNAL_PATTERN" && ! "$name" =~ $INTERNAL_PATTERN ]]; then
+      report "$name" "has _internal_ in another place: write it right behind the prefix, as in $right_name.";
+    fi;
   elif [[ "$name" == *_internal_* && "$IS_STATIC" -eq 1 ]]; then
     report "$name" 'is static, so no other file calls it: leave _internal_ out of its name.';
   fi;
@@ -485,6 +492,14 @@ if [ -n "$PREFIX_PATTERN" ]; then
   INTERNAL_PATTERN="^($PREFIX_PATTERN)_internal_[a-z0-9]";
   PREFIX_PATTERN="^($PREFIX_PATTERN)_";
 fi;
+
+# A library without src/ has only headers.
+HAS_SOURCES=0;
+for file in "$@"; do
+  if [[ "$file" == src/* ]]; then
+    HAS_SOURCES=1;
+  fi;
+done;
 
 # A directive's tokens are needed here one by one.
 SPLITS_DIRECTIVES=1;

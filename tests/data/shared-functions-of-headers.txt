@@ -1,0 +1,3 @@
+include/shared_functions.h:7: more_word_internal_copy has _internal_ in another place: write it right behind the prefix, as in word_internal_read().
+include/shared_functions.h:10: internal_read is a public function: start it with a prefix of the library, word more.
+include/shared_functions.h:12: word_internal_ has _internal_ in another place: write it right behind the prefix, as in word_internal_read().

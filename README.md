@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), and that each header compiles on its own, runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
@@ -57,6 +57,12 @@ Two things are different for a program:
   still replace `malloc()`, `fopen()` and every other function that isn't the library's own.
 - **With `-no-pie`, the address of a public function can differ** from the one that the library sees.
   So a library never compares the address of a function that a program gives with one of its own.
+
+**A program sees only what a header of `include/` declares.** After the build, `unit-tests` compares the
+names that `nm -D` shows with the headers, and each other name fails the job. A program can have the same
+name for something of its own. When it is a variable, the library then uses the one of the program, and
+the linker says nothing: a parser whose table is replaced like this refuses right texts. So a function
+or a table that one file uses is `static`, and one that several files share has `_internal_` in its name.
 
 ## Use it in a library
 
@@ -126,6 +132,19 @@ see inside them too. They are compiled as plain C11 as well, or with the library
 one. Nothing is installed on the machine. To use libraries that are built already, set
 `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
+**The README names what a program needs too,** each library with the version of `deps.txt`: whoever
+installs an older one has other libraries than the tests had. One line has a link to the library and
+its version, and no other version:
+
+```
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | 2.1.0 or later | copies the texts |
+```
+
+The unit tests job looks at the built library for this. A program needs each library that the shared one
+loads (`readelf -d`), and that those load. It also needs a library whose header a public header
+includes, such as one that has only headers. One that is only compiled into this library, or that only
+the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at the headers.
+
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
 `TEST_LINK`:
 
@@ -176,7 +195,9 @@ Two endings say what a name stands for:
 - **The type of a function ends in `_function`,** also the type of a pointer to one: `csv_visit_function`.
 - **A function that several files of the library share has `_internal_` behind the prefix:**
   `csv_internal_read_cell()`. A header in `src/` declares it. A public function and a `static` one leave
-  the word out. The check needs `FUNCTION_PREFIXES` for this one.
+  the word out. A library without `src/` can't hide a function, so there the headers in `include/` may
+  have the word: it tells a caller to leave the function alone. The check needs `FUNCTION_PREFIXES` for
+  the place of the word.
 
 A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
 
@@ -474,8 +495,16 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.17.0 to v1.18.0,** a library needs these changes in the same pull request. The log names each
-place, and most of them change nothing in the compiled code:
+**From v1.18.0 to v1.19.0,** a library needs these changes in the same pull request:
+
+| What | Where |
+|---|---|
+| `static`, or `_internal_` in the name, for each function and each variable that the shared library shows and no public header declares | `src/` |
+| the versions of `deps.txt` for the libraries that a program needs too | `README.md` |
+| in a library without `src/`, no names with `_internal_` in `ALLOWED_NAMES`: they are allowed now | `library.conf` |
+
+**From v1.17.0 to v1.18.0,** it needs these. The log names each place, and most of them change nothing in
+the compiled code:
 
 | What | Where |
 |---|---|
