@@ -52,6 +52,11 @@ NO_DECLARATION_PATTERN='^([^A-Za-z_]|_Static_assert|extern +" *\{)';
 # What a line of code must not hold.
 POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES\\*+ *[A-Za-z_]";
 SPACED_POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES \\*+ [A-Za-z_]";
+# The start of a function's line, up to its name. The * of its result stands at the
+# type, and so does the one of a pointer to a function, such as char* (*name)(int).
+HEAD_PATTERN='^([A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+)\(';
+LOOSE_STAR_PATTERN=' \*|\*[A-Za-z_]';
+LOOSE_FUNCTION_STAR_PATTERN="(^|[^A-Za-z_0-9])$TYPES( \\*+ ?|\\*+)\\(\\*[^()]*\\)\\(";
 CAST_PATTERN="(^|[^A-Za-z_0-9) ]) ?\\($TYPES( ?\\*+)?\\) [A-Za-z_0-9(&*~-]";
 SIZEOF_PATTERN='sizeof ?\(';
 ALLOCATION_CAST_PATTERN='\*\) ?(malloc|calloc|realloc)\(';
@@ -378,9 +383,13 @@ read_result() {
   done;
   trim "$text";
   RESULT=$TRIMMED;
-  if [[ "$RESULT" =~ \ +\* ]]; then
+  # Each * stands at what is before it: const char* const*.
+  while [[ "$RESULT" =~ \ +\* ]]; do
     RESULT=${RESULT/"${BASH_REMATCH[0]}"/*};
-  fi;
+  done;
+  while [[ "$RESULT" =~ \*([A-Za-z_]) ]]; do
+    RESULT=${RESULT/"${BASH_REMATCH[0]}"/"* ${BASH_REMATCH[1]}"};
+  done;
 }
 
 # Function to check the parameters of a doc comment against those in PARAMETERS.
@@ -514,6 +523,29 @@ check_field() {
   fi;
 }
 
+# Function to check on which side each * of a pointer stands: at the type of a
+# function's result, and at the name of everything else.
+#
+# Usage:
+#   check_pointers;
+check_pointers() {
+  local head='';
+  local rest=$CODE;
+  if [[ "$CODE" != *'*'* ]]; then
+    return;
+  fi;
+  if [[ "$IS_IN_FUNCTION" -eq 0 && "$CODE" =~ $HEAD_PATTERN ]]; then
+    head=${BASH_REMATCH[1]};
+    rest=${CODE:${#head}};
+  fi;
+  if [[ "$head" =~ $LOOSE_STAR_PATTERN || "$rest" =~ $LOOSE_FUNCTION_STAR_PATTERN ]]; then
+    report 'write the * of a result next to its type: char* name(...).';
+  fi;
+  if [[ "$rest" =~ $POINTER_PATTERN || "$rest" =~ $SPACED_POINTER_PATTERN ]]; then
+    report 'write the * next to the name: char *name.';
+  fi;
+}
+
 # Function to check the spaces of a line of code.
 #
 # Usage:
@@ -523,9 +555,7 @@ check_spaces() {
   if [[ "$((${#indent} % 2))" -eq 1 && "$IS_IN_COMMENT" -eq 0 ]]; then
     report 'indent with 2 spaces for each level.';
   fi;
-  if [[ "$CODE" == *'*'* ]] && [[ "$CODE" =~ $POINTER_PATTERN || "$CODE" =~ $SPACED_POINTER_PATTERN ]]; then
-    report 'write the * next to the name: char *name.';
-  fi;
+  check_pointers;
   if [[ "$CODE" == *') '* && "$CODE" =~ $CAST_PATTERN && ! "$CODE" =~ $SIZEOF_PATTERN ]]; then
     report 'write a cast without a space: (int)value.';
   fi;

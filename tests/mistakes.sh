@@ -26,8 +26,9 @@ MARCH=x86-64-v2;
 # The first line of what Valgrind says about a mistake.
 VALGRIND_PATTERN='^==[0-9]+== (Invalid|Conditional jump|Use of uninit|Source and|Process terminating|.* definitely lost)';
 # What a file can get without a word about its mistake: the function belongs to
-# another library, or nothing in this one file uses it.
-OTHER_MESSAGE_PATTERN=' has one place: |defined but not used|macro .* is not used';
+# another library, nothing in this one file uses it, its header stands in src/ here, or
+# another mistake has the same pointer to a function.
+OTHER_MESSAGE_PATTERN=' has one place: |defined but not used|macro .* is not used|is shared by the files of src/|has the same pointer to a function as';
 
 # The mistakes are the sources of a library, so the jobs' own functions work.
 PROJECT_PATH=$(mktemp -d);
@@ -248,6 +249,9 @@ build_calls;
   "$SCRIPTS_PATH/statements.sh" src/*.[ch] 2>&1 | print_messages statements.sh;
   if [ -f "$SCRIPTS_PATH/forms.sh" ]; then
     "$SCRIPTS_PATH/forms.sh" src/*.[ch] 2>&1 | print_messages forms.sh;
+  fi;
+  if [ -f "$SCRIPTS_PATH/signatures.sh" ]; then
+    "$SCRIPTS_PATH/signatures.sh" src/*.[ch] 2>&1 | print_messages signatures.sh;
   fi;
   "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
   "$SCRIPTS_PATH/linters.sh" '' src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages linters.sh;

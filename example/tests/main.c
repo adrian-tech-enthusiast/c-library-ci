@@ -3,7 +3,6 @@
  * @brief The tests of both functions, also with a malloc() that fails.
  */
 #include <limits.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,15 +15,15 @@
  *
  * @param const char *description
  *   What the check expects.
- * @param bool passed
- *   Whether it holds.
+ * @param int is_right
+ *   Anything but 0 when it holds.
  *
  * @return int
  *   0 when it holds, 1 when it doesn't.
  */
-static int check(const char *description, bool passed) {
-  printf("%s: %s\n", passed ? "PASS" : "FAIL", description);
-  return passed ? 0 : 1;
+static int check(const char *description, int is_right) {
+  printf("%s: %s\n", (is_right != 0) ? "PASS" : "FAIL", description);
+  return (is_right != 0) ? 0 : 1;
 }
 
 /**
@@ -38,15 +37,15 @@ static int test_example_repeat(void) {
 
   // The text, three times and no times.
   char *three_times = example_repeat("abcde", 3);
-  bool is_repeated = three_times != NULL && strcmp(three_times, "abcdeabcdeabcde") == 0;
+  int is_repeated = three_times != NULL && strcmp(three_times, "abcdeabcdeabcde") == 0;
   failures += check("a text is repeated", is_repeated);
   free(three_times);
   char *no_times = example_repeat("abcde", 0);
-  bool is_empty = no_times != NULL && strcmp(no_times, "") == 0;
+  int is_empty = no_times != NULL && strcmp(no_times, "") == 0;
   failures += check("no repeats give an empty text", is_empty);
   free(no_times);
   char *no_letters = example_repeat("", 3);
-  bool is_still_empty = no_letters != NULL && strcmp(no_letters, "") == 0;
+  int is_still_empty = no_letters != NULL && strcmp(no_letters, "") == 0;
   failures += check("an empty text stays empty", is_still_empty);
   free(no_letters);
 

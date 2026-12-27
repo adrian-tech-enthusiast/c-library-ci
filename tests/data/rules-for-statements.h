@@ -11,7 +11,7 @@ static inline int rules_inline_body(void) {
   return inside;
 }
 
-inline static const char *rules_other_inline_body(void) {
+inline static const char* rules_other_inline_body(void) {
   return NULL;
 }
 

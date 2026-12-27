@@ -57,7 +57,7 @@ int allowedName, ALLOWED_VALUE;
 
 int more_sum(int a);
 int most_sum(int a);
-int *star_sum(int a);
+int* star_sum(int a);
 struct pair tag_sum(int a);
 int moresum(int a);
 int old_more_sum(int a);

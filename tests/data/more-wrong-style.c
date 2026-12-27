@@ -332,7 +332,7 @@ typedef int box_call(int count);
 /**
  * Give a pointer to a pointer.
  */
-char **pointer_to(int count);
+char** pointer_to(int count);
 
 /**
  * Give one.

@@ -13,7 +13,7 @@
  * @return char*
  *   The copy, or NULL.
  */
-static inline char *word_copy(const char *word) {
+static inline char* word_copy(const char *word) {
   size_t size = strlen(word) + 1;
   char *copy = malloc(size);
   if (copy == NULL) {

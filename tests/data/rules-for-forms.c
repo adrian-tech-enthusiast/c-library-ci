@@ -23,7 +23,7 @@ typedef char *rules_text;
 typedef const struct pair *rules_pair_pointer;
 typedef struct pair rules_pair;
 typedef int (*rules_call)(int *value);
-typedef char *(*rules_maker)(void);
+typedef char* (*rules_maker)(void);
 
 int rules_print(const char *format, ...);
 

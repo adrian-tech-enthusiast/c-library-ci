@@ -1,0 +1,22 @@
+src/function_pointers.c:3: count_with() has a pointer to a function whose type has a name already: write word_order_function.
+src/function_pointers.c:4: the variable local in count_with() has a pointer to a function whose type has a name already: write word_order_function.
+src/function_pointers.c:5: the variable other in count_with() has the same pointer to a function as take_list(): give its type a name that ends in _function.
+src/function_pointers.c:9: the variable inside in count_with() has the same pointer to a function as take_short(): give its type a name that ends in _function.
+src/function_pointers.c:14: word_sort() has a pointer to a function whose type has a name already: write word_order_function.
+src/function_pointers.c:24: take_list() has the same pointer to a function as the variable other in count_with(): give its type a name that ends in _function.
+src/function_pointers.c:26: take_short() has the same pointer to a function as the variable inside in count_with(): give its type a name that ends in _function.
+src/function_pointers.c:27: the variable make in take_short() has the same pointer to a function as the variable make_other in take_short(): give its type a name that ends in _function.
+src/function_pointers.c:28: the variable make_other in take_short() has the same pointer to a function as the variable make in take_short(): give its type a name that ends in _function.
+src/function_pointers.c:30: take_letter() has the same pointer to a function as the type word_two_function: give its type a name that ends in _function.
+src/function_pointers.c:32: the variable hidden_hook has the same pointer to a function as use_hook(): give its type a name that ends in _function.
+src/function_pointers.c:33: use_hook() has the same pointer to a function as the variable hidden_hook: give its type a name that ends in _function.
+src/function_pointers.c:34: the variable last in use_hook() has the same pointer to a function as the variable hidden_hook: give its type a name that ends in _function.
+src/function_pointers.c:36: the variable fast in use_hook() has the same pointer to a function as the variable slow: give its type a name that ends in _function.
+src/function_pointers.c:40: the variable slow has the same pointer to a function as the variable fast in use_hook(): give its type a name that ends in _function.
+src/function_pointers.h:5: the type word_two_function has the same pointer to a function as take_letter(): give its type a name that ends in _function.
+src/function_pointers.h:6: word_sort() has a pointer to a function whose type has a name already: write word_order_function.
+src/function_pointers.h:10: the field start of struct word_job has the same pointer to a function as the field stop of struct word_job: give its type a name that ends in _function.
+src/function_pointers.h:11: the field stop of struct word_job has the same pointer to a function as the field start of struct word_job: give its type a name that ends in _function.
+src/function_pointers.h:12: the field measure of struct word_job has the same pointer to a function as the variable other in count_with(): give its type a name that ends in _function.
+src/function_pointers.h:15: the variable word_hook has the same pointer to a function as word_set_hook(): give its type a name that ends in _function.
+src/function_pointers.h:16: word_set_hook() has the same pointer to a function as the variable word_hook: give its type a name that ends in _function.

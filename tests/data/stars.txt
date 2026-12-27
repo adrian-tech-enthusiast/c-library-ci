@@ -1,0 +1,13 @@
+src/stars.c:33: write the * of a result next to its type: char* name(...).
+src/stars.c:41: write the * of a result next to its type: char* name(...).
+src/stars.c:51: write the * of a result next to its type: char* name(...).
+src/stars.c:56: write the * of a result next to its type: char* name(...).
+src/stars.c:73: write the * of a result next to its type: char* name(...).
+src/stars.c:75: write the * next to the name: char *name.
+src/stars.c:106: write the * of a result next to its type: char* name(...).
+src/stars.c:116: write the * of a result next to its type: char* name(...).
+src/stars.c:126: write the * of a result next to its type: char* name(...).
+src/stars.c:136: write the * of a result next to its type: char* name(...).
+src/stars.c:149: write the * next to the name: char *name.
+src/stars.c:164: write the * of a result next to its type: char* name(...).
+src/stars.h:22: write the * of a result next to its type: char* name(...).

@@ -14,8 +14,8 @@ typedef OTHER_TYPE(int) more_value;
 
 typedef int (*run_function)(int a);
 typedef int call_function(int a);
-typedef int *pointer_function(int a);
-typedef struct pair *(*pair_function)(void);
+typedef int* pointer_function(int a);
+typedef struct pair* (*pair_function)(void);
 typedef const other_type (*other_function)(int a);
 typedef int (*const const_function)(int a);
 typedef int (*(*chain_function)(int a))(char b);

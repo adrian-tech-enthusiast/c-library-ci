@@ -61,7 +61,7 @@ static void change_counters(int count) {
     total++;
 }
 
-static int *keep_values(void) {
+static int* keep_values(void) {
   static int calls = 0;
   static const char *name = "a";
   static const char *names[] = {"a", "b"};

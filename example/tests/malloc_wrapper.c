@@ -2,7 +2,6 @@
  * @file malloc_wrapper.c
  * @brief The malloc() that the linker puts in the place of the real one.
  */
-#include <stdbool.h>
 #include "malloc_wrapper.h"
 
 /**
@@ -14,22 +13,22 @@
  * @return void*
  *   The new block, or NULL when there is no memory left.
  */
-void *__real_malloc(size_t size);
+void* __real_malloc(size_t size);
 
 /**
- * Whether the next call to malloc() fails.
+ * Anything but 0 when the next call to malloc() fails.
  */
-static bool next_call_fails = false;
+static int next_call_fails = 0;
 
 /** {@inheritdoc} */
 void fail_next_malloc(void) {
-  next_call_fails = true;
+  next_call_fails = 1;
 }
 
 /** {@inheritdoc} */
-void *__wrap_malloc(size_t size) {
-  if (next_call_fails) {
-    next_call_fails = false;
+void* __wrap_malloc(size_t size) {
+  if (next_call_fails != 0) {
+    next_call_fails = 0;
     return NULL;
   }
   return __real_malloc(size);

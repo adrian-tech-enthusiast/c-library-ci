@@ -5,8 +5,8 @@
 /**
  * Lose a block on a path that ends with NULL, a macro of a system header.
  */
-int *lose_behind_null(void);
-int *lose_behind_null(void) {
+int* lose_behind_null(void);
+int* lose_behind_null(void) {
   int *first = malloc(sizeof(int));
   if (first == NULL) {
     return NULL;
@@ -61,7 +61,7 @@ int lose_file(const char *path) {
 /**
  * Copy a word with memcpy(), which hides the block at -O1 and above.
  */
-static char *copy_word(const char *word) {
+static char* copy_word(const char *word) {
   size_t size = strlen(word) + 1;
   char *copy = malloc(size);
   if (copy == NULL) {

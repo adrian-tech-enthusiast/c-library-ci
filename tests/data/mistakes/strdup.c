@@ -18,10 +18,10 @@
  * @return char*
  *   The answer.
  */
-char *example_strdup(const char *text);
+char* example_strdup(const char *text);
 
 /** {@inheritdoc} */
-char *example_strdup(const char *text) {
+char* example_strdup(const char *text) {
   // Copy.
   return strdup(text);
 }

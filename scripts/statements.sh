@@ -39,15 +39,6 @@ NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
 MACRO_WITH_PARAMETERS_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Za-z0-9_]+\(';
 INCLUDE_PATTERN='^[[:space:]]*#[[:space:]]*include';
-LIBRARY_PATH_PATTERN='(^|/)(src|include)/';
-
-# The words beside a type that aren't one.
-declare -A IS_QUALIFIER=([const]=1 [volatile]=1 [restrict]=1 [register]=1 [static]=1);
-# The words of a type. A type can have more than one, so none of them is a name.
-declare -A IS_TYPE_WORD=(
-  [void]=1 [char]=1 [short]=1 [int]=1 [long]=1 [float]=1 [double]=1 [signed]=1
-  [unsigned]=1 [_Bool]=1 [bool]=1
-);
 
 # The numbers of <stdint.h>, <stddef.h>, <time.h> and <sys/types.h>.
 NUMBER_TYPE_PATTERN='^(u?int(_least|_fast)?(8|16|32|64)_t|u?int(max|ptr)_t|s?size_t|ptrdiff_t|wchar_t|(time|clock|off|mode|pid|uid|gid)_t)$';
@@ -609,50 +600,6 @@ find_crowded_statements() {
   done;
 }
 
-# Function to read the name of a parameter into PARAMETER_NAME. It is empty when
-# there is none, as in "int" and in "int (*)(int)".
-#
-# Arguments:
-#   $1 - The index of the parameter's first token.
-#   $2 - The index after the last one.
-#
-# Usage:
-#   read_parameter 12 15;
-read_parameter() {
-  local start=$1;
-  local end=$2;
-  local index=0;
-  local text='';
-  local has_type=0;
-  PARAMETER_NAME='';
-  for ((index = start; index < end; index++)); do
-    text=${CODE_TEXTS[index]};
-    case "$text" in
-      ')' | '[' | '.'*) return ;;
-      '*') ;;
-      '(')
-        # The name of a pointer to a function stands inside: int (*name)(int).
-        if [ "${CODE_TEXTS[index + 1]}" != '*' ]; then
-          index=${PARTNERS[index]};
-        fi;
-        ;;
-      'struct' | 'union' | 'enum')
-        index=$((index + 1));
-        has_type=1;
-        ;;
-      *)
-        if [[ "$has_type" -eq 1 && -z "${IS_TYPE_WORD[$text]:-}" && -z "${IS_QUALIFIER[$text]:-}" ]]; then
-          PARAMETER_NAME=$text;
-          return;
-        fi;
-        if [ -z "${IS_QUALIFIER[$text]:-}" ]; then
-          has_type=1;
-        fi;
-        ;;
-    esac;
-  done;
-}
-
 # Function to tell whether a variable gets another value at one of its places.
 #
 # Arguments:
@@ -1026,6 +973,171 @@ find_header_code() {
   done;
 }
 
+# Function to find what each function calls among the functions of the same file. It sets
+# FUNCTION_NUMBERS[name], and CALLED_NUMBERS[number] to a list such as " 2 5 ".
+#
+# Usage:
+#   find_inner_calls;
+find_inner_calls() {
+  local number=0;
+  local index=0;
+  local called='';
+  FUNCTION_NUMBERS=();
+  CALLED_NUMBERS=();
+  for number in "${!FUNCTION_NAMES[@]}"; do
+    FUNCTION_NUMBERS[${CODE_TEXTS[FUNCTION_NAMES[number]]}]=$number;
+  done;
+  for number in "${!FUNCTION_NAMES[@]}"; do
+    CALLED_NUMBERS[number]=' ';
+    for ((index = FUNCTION_STARTS[number]; index < FUNCTION_ENDS[number]; index++)); do
+      if [ "${CODE_KINDS[index]}" = 'word' ]; then
+        called=${FUNCTION_NUMBERS[${CODE_TEXTS[index]}]:-};
+        CALLED_NUMBERS[number]+="${called:+$called }";
+      fi;
+    done;
+  done;
+}
+
+# Function to tell whether two functions call each other, on their own or through others.
+#
+# Arguments:
+#   $1 - The number of the one that comes first in the file.
+#   $2 - The number of the other one.
+#
+# Usage:
+#   if is_circle 2 5; then
+is_circle() {
+  local first=$1;
+  local second=$2;
+  local number=0;
+  local called=0;
+  local waiting=("$second");
+  local -A is_seen=();
+  if [[ "${CALLED_NUMBERS[first]}" != *" $second "* ]]; then
+    return 1;
+  fi;
+  while [ "${#waiting[@]}" -gt 0 ]; do
+    number=${waiting[-1]};
+    unset 'waiting[-1]';
+    if [ "$number" -eq "$first" ]; then
+      return 0;
+    fi;
+    for called in ${CALLED_NUMBERS[number]}; do
+      if [ -z "${is_seen[$called]:-}" ]; then
+        is_seen[$called]=1;
+        waiting+=("$called");
+      fi;
+    done;
+  done;
+  return 1;
+}
+
+# Function to check the prototype of a static function. Only two functions that call
+# each other need one: neither of them can stand above the other.
+#
+# Arguments:
+#   $1 - The index of the function's name.
+#
+# Usage:
+#   check_prototype 17;
+check_prototype() {
+  local index=$1;
+  local name=${CODE_TEXTS[index]};
+  local own_number='';
+  local number=0;
+  if [ "${#FUNCTION_NUMBERS[@]}" -eq 0 ]; then
+    find_inner_calls;
+  fi;
+  own_number=${FUNCTION_NUMBERS[$name]:-0};
+  for ((number = 0; number < own_number; number++)); do
+    if is_circle "$number" "$own_number"; then
+      return;
+    fi;
+  done;
+  report "${CODE_LINES[index]}" "leave the prototype out, and write $name() above the functions that call it.";
+}
+
+# Function to find each prototype of a static function that stands in its way.
+#
+# Usage:
+#   find_prototypes;
+find_prototypes() {
+  local number=0;
+  local index=0;
+  local end=0;
+  declare -gA FUNCTION_NUMBERS=();
+  for number in "${!STATEMENT_STARTS[@]}"; do
+    index=${STATEMENT_STARTS[number]};
+    end=${STATEMENT_ENDS[number]};
+    if [[ "${CODE_TEXTS[index]}" != 'static' || "${CODE_TEXTS[end]}" != ';' || "${CODE_TEXTS[end - 1]}" != ')' ]]; then
+      continue;
+    fi;
+    while [[ "${CODE_KINDS[index]}" == 'word' || "${CODE_TEXTS[index]}" == '*' ]]; do
+      index=$((index + 1));
+    done;
+    # A variable has an = there, or a (*.
+    if [[ "${CODE_TEXTS[index]}" == '(' && "${PARTNERS[index]}" -eq "$((end - 1))" ]]; then
+      check_prototype "$((index - 1))";
+    fi;
+  done;
+}
+
+# Function to tell whether a parameter lets the function change what it points to. A
+# FILE is left out: C has no function that takes a const one.
+#
+# Arguments:
+#   $1 - The index of the parameter's first token.
+#   $2 - The index after the last one.
+#
+# Usage:
+#   if lets_change 12 15; then
+lets_change() {
+  local start=$1;
+  local end=$2;
+  local text=" ${CODE_TEXTS[*]:start:end - start} ";
+  if [[ "$text" == *' FILE '* || "$text" == *' ( '* ]]; then
+    return 1;
+  fi;
+  if [[ "$text" != *' * '* && "$text" != *' [ '* ]]; then
+    return 1;
+  fi;
+
+  # In "int *const place", only the pointer is const.
+  text=${text%' * '*};
+  [[ "$text" != *' const'* ]];
+}
+
+# Function to find each question of the library, a function that answers yes or no, that
+# could change something: what it gets a pointer to is not const.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_changing_questions src/csv.c;
+find_changing_questions() {
+  local file=$1;
+  local index=0;
+  local name='';
+  local part=0;
+  if [[ ! "$file" =~ $LIBRARY_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for index in "${FUNCTION_NAMES[@]}"; do
+    name=${CODE_TEXTS[index]};
+    if [[ ! "$name" =~ $QUESTION_PATTERN ]]; then
+      continue;
+    fi;
+    split_at "$((index + 2))" "${PARTNERS[index + 1]}" ',';
+    for part in "${!PART_STARTS[@]}"; do
+      if lets_change "${PART_STARTS[part]}" "${PART_ENDS[part]}"; then
+        read_parameter "${PART_STARTS[part]}" "${PART_ENDS[part]}";
+        report "${CODE_LINES[index]}" "$name() answers yes or no, and changes nothing: make what $PARAMETER_NAME points to const.";
+      fi;
+    done;
+  done;
+}
+
 # Function to find each extern in a source.
 #
 # Usage:
@@ -1142,6 +1254,8 @@ check_file() {
   find_static_variables "$file";
   find_needless_consts;
   find_late_includes;
+  find_prototypes;
+  find_changing_questions "$file";
   if [[ "$file" == *.h ]]; then
     find_header_code;
   else

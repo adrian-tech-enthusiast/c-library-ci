@@ -20,7 +20,7 @@
  *   when the result would be too long for a size_t, or when there is no
  *   memory left.
  */
-char *example_repeat(const char *text, size_t count);
+char* example_repeat(const char *text, size_t count);
 
 /**
  * Add two numbers whose sum may not fit.

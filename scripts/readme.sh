@@ -1,0 +1,167 @@
+#!/bin/bash
+#
+# @file readme.sh
+# @brief Lists what a README leaves out, and its lines that are too long.
+#
+# A reader who opens a library wants to know which file does what. So the section
+# "## How it is built" names each source of src/, and none that isn't there. A library
+# under the GPL also says how somebody can contribute, in "## Contributing": the license
+# asks more of a contribution than others do.
+#
+# A line of text has at most 100 characters, so that a change shows only what changed. A
+# table, a block of code and a link that is longer on its own can't be split, so they
+# are left out. The script prints each place, and ends with 1 when there is one.
+#
+# @usage
+#   readme.sh README.md LICENSE src/*.c
+#
+# Arguments:
+#   $1    - The README.
+#   $2    - The license.
+#   $3... - The sources of src/; none for a library that has only headers.
+
+# Each byte is a character. A character outside ASCII has more than one byte, and each
+# byte behind its first one is one of these.
+export LC_ALL=C;
+MORE_BYTES=$'[\x80-\xBF]';
+
+MAX_LINE_LENGTH=100;
+DESIGN_SECTION='## How it is built';
+CONTRIBUTING_SECTION='## Contributing';
+GPL_PATTERN='GNU GENERAL PUBLIC LICENSE';
+
+# What the README looks like.
+HEADING_PATTERN='^##?[[:blank:]]';
+FENCE_PATTERN='^[[:blank:]]*(```|~~~)';
+TABLE_PATTERN='^[[:blank:]]*\|';
+LONELY_WORD_PATTERN='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)?[^[:blank:]]+$';
+SOURCE_PATTERN='([A-Za-z0-9_.-]+\.c)([^A-Za-z0-9_]|$)';
+
+# Function to print a problem of the README.
+#
+# Arguments:
+#   $1 - Its place: the file, or the file and the line.
+#   $2 - What to do there.
+#
+# Usage:
+#   report README.md:12 'split the line.';
+report() {
+  local place=$1;
+  local problem=$2;
+  echo "$place: $problem";
+  STATUS=1;
+}
+
+# Function to report a line of text that is too long.
+#
+# Arguments:
+#   $1 - The line.
+#   $2 - Its number.
+#
+# Usage:
+#   check_length 'The library reads a file.' 12;
+check_length() {
+  local line=$1;
+  local number=$2;
+  local characters=${line//$MORE_BYTES/};
+  if [[ "${#characters}" -le "$MAX_LINE_LENGTH" || "$line" =~ $TABLE_PATTERN || "$line" =~ $LONELY_WORD_PATTERN ]]; then
+    return;
+  fi;
+  report "$README:$number" "split the line: it has ${#characters} characters, and $MAX_LINE_LENGTH are the limit.";
+}
+
+# Function to keep the sources that a line of the section names, with the line.
+#
+# Arguments:
+#   $1 - The line.
+#   $2 - Its number.
+#
+# Usage:
+#   keep_sources '- `src/reader.c` reads a record.' 12;
+keep_sources() {
+  local rest=$1;
+  local number=$2;
+  while [[ "$rest" =~ $SOURCE_PATTERN ]]; do
+    NAMED_SOURCES[${BASH_REMATCH[1]}]=$number;
+    rest=${rest#*"${BASH_REMATCH[1]}"};
+  done;
+}
+
+# Function to read the README: its long lines, its sections, and the sources that the
+# section about the design names.
+#
+# Usage:
+#   read_readme;
+read_readme() {
+  local line='';
+  local number=0;
+  local section='';
+  local is_code=0;
+  while IFS= read -r line || [ -n "$line" ]; do
+    number=$((number + 1));
+    line=${line%$'\r'};
+    if [[ "$line" =~ $FENCE_PATTERN ]]; then
+      is_code=$((1 - is_code));
+      continue;
+    fi;
+    if [ "$is_code" -eq 0 ]; then
+      check_length "$line" "$number";
+      if [[ "$line" =~ $HEADING_PATTERN ]]; then
+        section=$line;
+        HAS_SECTION[$section]=1;
+      fi;
+    fi;
+    if [ "$section" = "$DESIGN_SECTION" ]; then
+      keep_sources "$line" "$number";
+    fi;
+  done < "$README";
+}
+
+# Function to compare the sources that the section names with the ones that are there.
+#
+# Arguments:
+#   $1... - The sources of src/.
+#
+# Usage:
+#   check_design src/reader.c src/writer.c;
+check_design() {
+  local file='';
+  local name='';
+  local -A is_there=();
+  if [ -z "${HAS_SECTION[$DESIGN_SECTION]:-}" ]; then
+    report "$README" "write the section \"$DESIGN_SECTION\": the parts of the library, each with its files and one line about it, and the way of one call through them.";
+    return;
+  fi;
+  for file in "$@"; do
+    name=${file##*/};
+    is_there[$name]=1;
+    if [ -z "${NAMED_SOURCES[$name]:-}" ]; then
+      report "$README" "name $file in the section \"$DESIGN_SECTION\", and say what it does.";
+    fi;
+  done;
+  while IFS= read -r name; do
+    if [[ -n "$name" && -z "${is_there[$name]:-}" ]]; then
+      report "$README:${NAMED_SOURCES[$name]}" "leave $name out: src/ has no such file.";
+    fi;
+  done < <(printf '%s\n' "${!NAMED_SOURCES[@]}" | sort);
+}
+
+README=$1;
+LICENSE=$2;
+shift 2;
+STATUS=0;
+declare -A HAS_SECTION=();
+declare -A NAMED_SOURCES=();
+
+if [ ! -r "$README" ]; then
+  echo "Error: cannot read $README." >&2;
+  exit 1;
+fi;
+read_readme;
+if [ "$#" -gt 0 ]; then
+  check_design "$@";
+fi;
+if [[ -z "${HAS_SECTION[$CONTRIBUTING_SECTION]:-}" ]] && grep -qsF "$GPL_PATTERN" "$LICENSE"; then
+  report "$README" "write the section \"$CONTRIBUTING_SECTION\": the library is under the GPL, so a contribution has to be under it too.";
+fi;
+exit "$STATUS";

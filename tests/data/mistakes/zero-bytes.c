@@ -18,10 +18,10 @@
  * @return void*
  *   The answer.
  */
-void *example_zero_bytes(size_t count);
+void* example_zero_bytes(size_t count);
 
 /** {@inheritdoc} */
-void *example_zero_bytes(size_t count) {
+void* example_zero_bytes(size_t count) {
   // Allocate.
   return malloc(count);
 }

@@ -25,7 +25,7 @@
 /**
  * Functions that a table hides.
  */
-static void (*const release)(void *block) = free;
+static const planted_free_function release = free;
 
 int hide_calls(FILE *file, char *text);
 
@@ -41,9 +41,9 @@ int hide_calls(FILE *file, char *text);
  *   A number.
  */
 int hide_calls(FILE *file, char *text) {
-  static int (*const removers[])(const char *) = {remove};
+  static const planted_text_function removers[] = {remove};
   void *block = GET_BLOCK(4);
-  void *(*resize)(void *, size_t) = realloc;
+  void* (*resize)(void *, size_t) = realloc;
   block = resize(block, 8);
   release(block);
   FILE *other = OPEN_FILE(text, "r");
@@ -65,10 +65,10 @@ int hide_calls(FILE *file, char *text) {
   clock_t (*measure)(void) = clock;
   number += (double)measure() + (double)now;
   SET_LANGUAGE(LC_ALL, "C");
-  char *(*look_up)(const char *) = getenv;
+  char* (*look_up)(const char *) = getenv;
   const char *value = look_up(text);
   READ_COUNT(value, "%d", &count);
-  int (*read_count)(const char *) = atoi;
+  planted_text_function read_count = atoi;
   count += read_count(text);
   if (count == 7) {
     STOP(1);

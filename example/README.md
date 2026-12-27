@@ -7,6 +7,15 @@
 The library that the self-test of [c-library-ci](../README.md) changes, one fault at a time.
 It repeats a text and adds two numbers.
 
+## How it is built
+
+Each file in `src/` is one part:
+
+- `example.c` has both functions. Neither needs the other.
+
+`example_repeat()` looks first whether the result has a size. Then it asks for the memory, and
+copies the text as often as the caller wants.
+
 ## Example
 
 ```c

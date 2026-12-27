@@ -18,10 +18,10 @@
  * @return int*
  *   The answer.
  */
-int *example_address_of_a_local(int value);
+int* example_address_of_a_local(int value);
 
 /** {@inheritdoc} */
-int *example_address_of_a_local(int value) {
+int* example_address_of_a_local(int value) {
   // Give.
   int local = value;
   int *address = &local;

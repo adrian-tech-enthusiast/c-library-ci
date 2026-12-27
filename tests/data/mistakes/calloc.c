@@ -18,10 +18,10 @@
  * @return void*
  *   The answer.
  */
-void *example_calloc(size_t count);
+void* example_calloc(size_t count);
 
 /** {@inheritdoc} */
-void *example_calloc(size_t count) {
+void* example_calloc(size_t count) {
   // Allocate.
   return calloc(count, 4);
 }

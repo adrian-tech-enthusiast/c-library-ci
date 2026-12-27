@@ -11,6 +11,7 @@ src/more_wrong_style.c:15: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:15: the variable has no doc comment.
 src/more_wrong_style.c:16: the variable has no doc comment.
 src/more_wrong_style.c:24: the function has no doc comment.
+src/more_wrong_style.c:41: write the * of a result next to its type: char* name(...).
 src/more_wrong_style.c:53: the doc comment has 1 @param, and the function 2 parameters.
 src/more_wrong_style.c:53: the doc comment says "@return ": write "@return int".
 src/more_wrong_style.c:66: the doc comment says "@param size_t more": write "@param int more".

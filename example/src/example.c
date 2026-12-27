@@ -3,14 +3,13 @@
  * @brief The two functions of the library, with every check of what they get.
  */
 #include <limits.h>
-#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../include/example.h"
 
 /** {@inheritdoc} */
-char *example_repeat(const char *text, size_t count) {
+char* example_repeat(const char *text, size_t count) {
   if (text == NULL) {
     return NULL;
   }
@@ -41,10 +40,10 @@ char *example_repeat(const char *text, size_t count) {
  * @param int second
  *   The second number.
  *
- * @return bool
- *   Whether it fits.
+ * @return int
+ *   1 when it fits, otherwise 0.
  */
-static bool sum_fits(int first, int second) {
+static int sum_is_in_range(int first, int second) {
   if (second > 0) {
     return first <= INT_MAX - second;
   }
@@ -58,7 +57,7 @@ int example_add(int first, int second, int *sum) {
   }
 
   // Refuse a sum that doesn't fit, before adding.
-  if (!sum_fits(first, second)) {
+  if (!sum_is_in_range(first, second)) {
     return 1;
   }
   *sum = first + second;

@@ -18,7 +18,9 @@ clang-tidy | clang-analyzer-unix.StdCLibraryFunctions | all
 clang-tidy | misc-no-recursion | all
 clang-tidy | performance-no-int-to-ptr | all
 clang-tidy | readability-avoid-unconditional-preprocessor-if | all
-clang-tidy | readability-function-size | all | readability-function-size.ParameterThreshold: 9, readability-function-size.StatementThreshold: none
+clang-tidy | readability-function-size | all | readability-function-size.ParameterThreshold: 6, readability-function-size.StatementThreshold: none
 cppcheck | bitwiseOnBoolean | all
 cppcheck | comparePointers | all
+cppcheck | constParameterPointer | all
+cppcheck | constVariablePointer | all
 cppcheck | duplicateBreak | all
