@@ -1,7 +1,7 @@
 # What clang-tidy and cppcheck look for in every library. linters.sh reads this file. A line holds:
 #   tool | check | where | the options of the check, in clang-tidy's form, if it needs some
 # "src" stands for src/ and include/, "tests" for tests/, and "all" for the three. A check whose
-# options differ stands there twice.
+# options differ stands there twice. cppcheck always looks at all.
 #
 # A check is here because it finds a planted mistake that nobody else finds: mistakes.txt in
 # tests/data/mistakes/ says which one.

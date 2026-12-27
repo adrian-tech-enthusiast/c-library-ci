@@ -38,7 +38,7 @@ PARENT_PATTERN='^(.*/|)[^/]+/\.\./(.*)$';
 COMPILER_ERROR_PATTERN='error: .* \[clang-diagnostic-[^][]+\]';
 UNREADABLE_CHECKS=' syntaxError unknownMacro internalAstError internalError ';
 
-declare -A CHECK_PLACES=();   # Where each check looks: "src", "tests" or "all".
+declare -A IS_CHECK_ON=();    # 1 for each check that is on.
 declare -A TIDY_CHECKS=();    # The checks of clang-tidy for "src" and for "tests".
 declare -A TIDY_OPTIONS=();   # What these checks are told, in clang-tidy's form.
 CPPCHECK_CHECKS='';
@@ -98,9 +98,7 @@ read_checks() {
     if [[ " $CHECKS_OFF " == *" $check "* ]]; then
       continue;
     fi;
-    # A check that stands there for each part, with other options, looks at all.
-    CHECK_PLACES[$check]=${CHECK_PLACES[$check]:+all};
-    CHECK_PLACES[$check]=${CHECK_PLACES[$check]:-$place};
+    IS_CHECK_ON[$check]=1;
     if [ "$tool" = 'cppcheck' ]; then
       CPPCHECK_CHECKS+=" $check";
       continue;
@@ -145,7 +143,7 @@ find_tools() {
 }
 
 # Function to print the findings that count: those of the checks in linters.txt, in
-# the library's own files, and where the check looks: "src" also stands for include/.
+# the library's own files.
 #
 # It reads the messages of a tool.
 #
@@ -156,7 +154,6 @@ print_findings() {
   local file='';
   local check='';
   local message='';
-  local part='';
   while IFS= read -r line; do
     if [[ ! "$line" =~ $FINDING_PATTERN ]]; then
       continue;
@@ -170,15 +167,9 @@ print_findings() {
       file=${BASH_REMATCH[1]}${BASH_REMATCH[2]};
     done;
     message="$file:$message";
-    part='src';
-    if [[ "$file" == tests/* ]]; then
-      part='tests';
-    fi;
     if [[ "$line" =~ $COMPILER_ERROR_PATTERN || "$UNREADABLE_CHECKS" == *" $check "* ]]; then
       echo "$message [$check: the tool can't read this]";
-    elif [[ -z "${CHECK_PLACES[$check]:-}" || ! "$file" =~ ^(include|src|tests)/ ]]; then
-      continue;
-    elif [[ "${CHECK_PLACES[$check]}" == 'all' || "${CHECK_PLACES[$check]}" == "$part" ]]; then
+    elif [[ -n "${IS_CHECK_ON[$check]:-}" && "$file" =~ ^(include|src|tests)/ ]]; then
       echo "$message [$check]";
     fi;
   done;

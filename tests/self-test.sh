@@ -829,10 +829,11 @@ case_the_checks_of_the_linters() {
 # the checks off.
 case_what_the_linters_find() {
   add_code src/example.c recursion.c;
-  replace tests/main.c 'int main(void) {' "$(cat "$REPOSITORY_PATH/tests/data/bit-and.c")"$'\n\nint main(void) {';
+  replace tests/main.c 'int main(void) {' "$(cat "$REPOSITORY_PATH/tests/data/bit-and.c" "$REPOSITORY_PATH/tests/data/recursion.c")"$'\n\nint main(void) {';
   expect fails linters 'example_factorial';
-  expect fails linters '[misc-no-recursion]';
   expect_lines linters 'src/example.c:' 1;
+  expect_lines linters 'tests/main.c:' 2;
+  expect_lines linters '[misc-no-recursion]' 2;
   expect_lines linters '[bitwiseOnBoolean]' 1;
 
   # Each of the two places is a failure alone.
