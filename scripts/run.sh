@@ -16,6 +16,9 @@
 #                   the default
 #   sanitizers      run the tests under the address, leak and
 #                   undefined-behavior sanitizers
+#   thread-sanitizer
+#                   look for two threads that use the same memory at once, when
+#                   library.conf sets THREADS="yes"
 #   valgrind        run the tests under Valgrind's Memcheck
 #   analyzer        compile the library and its tests with gcc's analyzer
 #   linters         look at the library and its tests with clang-tidy and cppcheck
@@ -85,12 +88,13 @@ done;
 case "$JOB" in
   unit-tests) run_unit_tests ;;
   sanitizers) run_sanitizers ;;
+  thread-sanitizer) run_thread_sanitizer ;;
   valgrind) run_valgrind ;;
   analyzer) run_analyzer ;;
   linters) run_linters ;;
   coverage) run_coverage "$JOB_ARGUMENT" ;;
   install) install_library "${PREFIX:-/usr/local}" ;;
   attach) attach_release_files "$JOB_ARGUMENT" ;;
-  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, valgrind, analyzer, linters, coverage, install or attach." ;;
+  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, thread-sanitizer, valgrind, analyzer, linters, coverage, install or attach." ;;
 esac;
 echo "$NAME: $JOB passed.";
