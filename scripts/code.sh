@@ -3,7 +3,8 @@
 # @file code.sh
 # @brief Reads the parts of a C file, for the checks of the code.
 #
-# read_code() reads a file and fills these arrays:
+# find_code() fills these arrays from the lines in FILE_LINES, and read_code() reads them
+# from a file first:
 #   CODE_KINDS, CODE_TEXTS, CODE_LINES     the tokens without the notes, from the
 #                                          index CODE_START to before CODE_END
 #   DIRECTIVE_TEXTS, DIRECTIVE_LINES       the lines that start with #
@@ -363,29 +364,23 @@ print_problems() {
     return 1;
   fi;
   while IFS=$'\t' read -r line problem; do
-    printf '%s:%s: %s\n' "$file" "$line" "$problem";
+    printf '%s:%s: %s\n' "$file" "$((line + LINES_ABOVE))" "$problem";
   done <<< "$sorted_problems";
 }
 
-# Function to read a file, and to find its parts.
-#
-# It returns 1 when it can't be read. When a bracket has no partner, it reports
-# that and sets UNPAIRED_LINE; the parts are then missing.
-#
-# Arguments:
-#   $1 - The file.
+# Function to find the parts of the code in FILE_LINES. When a bracket has no partner, it
+# reports that and sets UNPAIRED_LINE; the parts are then missing.
 #
 # Usage:
-#   read_code src/csv.c || return 1;
-read_code() {
-  local file=$1;
+#   find_code;
+find_code() {
   PROBLEMS=();
   STATEMENT_STARTS=();
   STATEMENT_ENDS=();
   FUNCTION_NAMES=();
   FUNCTION_STARTS=();
   FUNCTION_ENDS=();
-  read_tokens "$file" || return 1;
+  split_lines;
   select_code;
   pair_brackets;
   if [ "$UNPAIRED_LINE" -gt 0 ]; then
@@ -394,4 +389,17 @@ read_code() {
   fi;
   find_statements;
   find_functions;
+}
+
+# Function to read a file, and to find its parts. It returns 1 when it can't be read.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   read_code src/csv.c || return 1;
+read_code() {
+  local file=$1;
+  read_file_lines "$file" || return 1;
+  find_code;
 }

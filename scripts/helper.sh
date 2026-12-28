@@ -92,6 +92,8 @@ EXAMPLE_FLAGS=(-Wall -Wextra -Werror -pedantic-errors);
 # The lines around a C block of the README.
 CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 FENCE_END_PATTERN='^[[:blank:]]*```[[:blank:]]*$';
+# A block with a main() is an example, and the others are parts of a program.
+MAIN_PATTERN='^[[:space:]]*int[[:space:]]+main[[:space:]]*\(';
 # The command of the README that links a program with the library.
 LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
@@ -1042,7 +1044,7 @@ build_library() {
 # (see names.sh), its layout and comments (see style.sh), its statements (see
 # statements.sh), the forms inside them (see forms.sh), and the types of pointers to
 # functions (see signatures.sh). It reads every C file but those a build makes, and
-# the names in the README's C code. Each word of both has the American spelling (see
+# the README's C code. Each word of both has the American spelling (see
 # spelling.sh). Then it checks that the README names each standard and paper of the
 # library's own code (see sources.sh).
 #
@@ -1072,15 +1074,15 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
   fi;
-  "$SCRIPTS_PATH/style.sh" "${code_files[@]}" >&2;
+  "$SCRIPTS_PATH/style.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
-  LONGEST_FUNCTION="$LONGEST_FUNCTION" "$SCRIPTS_PATH/statements.sh" "${code_files[@]}" >&2;
+  LONGEST_FUNCTION="$LONGEST_FUNCTION" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
-  "$SCRIPTS_PATH/forms.sh" "${code_files[@]}" >&2;
+  "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
@@ -1372,7 +1374,7 @@ check_readme() {
   list_files blocks 'block_*.c' "$build_path";
   check_readme_includes "${blocks[@]}";
   for block in "${blocks[@]}"; do
-    if grep -qE '^[[:space:]]*int[[:space:]]+main[[:space:]]*\(' "$block"; then
+    if grep -qE "$MAIN_PATTERN" "$block"; then
       example_count=$((example_count + 1));
       examples+=("$block");
       run_readme_example "$block" "$example_count" "$build_path/example_$example_count";
@@ -1553,6 +1555,34 @@ check_includes() {
   COMPILER="$COMPILER" "$SCRIPTS_PATH/includes.sh" "${files[@]#"$PROJECT_PATH/"}" -- "$@" >&2;
 }
 
+# Function to check the headers of the README's examples in the same way.
+#
+# Arguments:
+#   $1    - The folder for the examples.
+#   $2... - The compiler's flags that say how to read a file.
+#
+# Usage:
+#   check_example_includes "$PROJECT_PATH/build/linters/readme" "${library_flags[@]}" || status=1;
+check_example_includes() {
+  local build_path=$1;
+  local examples=();
+  shift;
+  if [ ! -f "$PROJECT_PATH/README.md" ]; then
+    return 0;
+  fi;
+  clean_folder "$build_path";
+  extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
+  mapfile -t examples < <(grep -lE "$MAIN_PATTERN" "$build_path"/block_*.c 2>/dev/null);
+  if [ "${#examples[@]}" -eq 0 ]; then
+    return 0;
+  fi;
+  # The script reads the files from the folder where it runs.
+  (
+    cd "$build_path" || exit 1;
+    COMPILER="$COMPILER" "$SCRIPTS_PATH/includes.sh" "${examples[@]##*/}" -- "$@" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" >&2;
+  )
+}
+
 # Function to let clang-tidy and cppcheck look at the library and its tests (see
 # linters.sh), and to look for headers without a use.
 #
@@ -1604,6 +1634,7 @@ run_linters() {
     fi;
   done <<< "$findings";
   check_includes "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || include_status=1;
+  check_example_includes "$PROJECT_PATH/build/linters/readme" "${library_flags[@]}" || include_status=1;
   if [ "$status" -ne 0 ]; then
     fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
   fi;

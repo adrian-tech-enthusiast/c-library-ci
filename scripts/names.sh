@@ -36,8 +36,6 @@ declare -A IS_TYPE=(
   [signed]=1 [unsigned]=1 [size_t]=1
 );
 FILE_NAME_PATTERN='^[a-z0-9_]+\.[ch]$';
-FENCE_PATTERN='^[[:blank:]]*```';
-CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 # The names of the formats in <inttypes.h>, such as PRIu64.
 FORMAT_PATTERN='^(PRI|SCN)[a-zA-Z]';
 # What the functions start with that C's library may get in a later version.
@@ -397,13 +395,9 @@ check_directive_token() {
 
 # Function to check the names of the code in FILE_LINES.
 #
-# Arguments:
-#   $1 - How many lines of the file stand before it.
-#
 # Usage:
-#   check_code 0;
+#   check_code;
 check_code() {
-  local lines_before=$1;
   local index=0;
   local token='';
   local new_lines='';
@@ -418,7 +412,7 @@ check_code() {
   split_lines;
   for index in "${!TOKEN_KINDS[@]}"; do
     token=${TOKEN_TEXTS[index]};
-    NAME_LINE=$((TOKEN_LINES[index] + lines_before));
+    NAME_LINE=$((TOKEN_LINES[index] + LINES_ABOVE));
     case "${TOKEN_KINDS[index]}" in
       'comment') continue ;;
       'directive')
@@ -444,35 +438,6 @@ check_code() {
   done;
 }
 
-# Function to check the C blocks of a README. Its other lines are not code.
-#
-# Usage:
-#   check_blocks;
-check_blocks() {
-  local readme_lines=("${FILE_LINES[@]}");
-  local number=0;
-  local first_line=0;     # The number of the block's first line, or 0 outside a block.
-  FILE_LINES=();
-  for number in "${!readme_lines[@]}"; do
-    if [[ ! "${readme_lines[number]}" =~ $FENCE_PATTERN ]]; then
-      if [ "$first_line" -gt 0 ]; then
-        FILE_LINES+=("${readme_lines[number]}");
-      fi;
-      continue;
-    fi;
-    if [ "$first_line" -gt 0 ]; then
-      check_code "$((first_line - 1))";
-      first_line=0;
-      FILE_LINES=();
-    elif [[ "${readme_lines[number]}" =~ $CODE_FENCE_PATTERN ]]; then
-      first_line=$((number + 2));
-    fi;
-  done;
-  if [ "$first_line" -gt 0 ]; then
-    check_code "$((first_line - 1))";
-  fi;
-}
-
 # Function to check one file, and to print what report() and check_name() say.
 #
 # Arguments:
@@ -487,15 +452,11 @@ check_file() {
   if [ "${#FILE_LINES[@]}" -eq 0 ]; then
     return;
   fi;
-  if [[ "$FILE" == *.md ]]; then
-    check_blocks;
-    return;
-  fi;
-  if [[ ! "$file_name" =~ $FILE_NAME_PATTERN ]]; then
+  if [[ "$FILE" != *.md && ! "$file_name" =~ $FILE_NAME_PATTERN ]]; then
     NAME_LINE=1;
     report "$file_name" 'is a file: write its name in snake_case.';
   fi;
-  check_code 0;
+  check_each_block "$FILE" check_code;
 }
 
 ALLOWED_NAMES=$1;

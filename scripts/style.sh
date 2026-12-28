@@ -19,6 +19,9 @@
 # A function, its parameters and its opening brace stand on one line, so one
 # line holds all that a doc comment has to match.
 #
+# The examples of a README have the same layout. They are short, and the text around them
+# explains them, so their functions need no doc comments.
+#
 # The script reads each file line by line. For each line it has three texts:
 #   LINE        the line as it stands in the file
 #   CODE        without its comments, with a " for each text and character, and
@@ -26,7 +29,7 @@
 #   PLAIN_LINE  without a // comment, and with a 0 for each text and character
 #
 # @usage
-#   style.sh include/*.h src/*.c
+#   style.sh include/*.h src/*.c README.md
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;
@@ -117,7 +120,7 @@ source "$scripts_path/tokens.sh" || exit 1;
 #   report 'indent with spaces, not with a tab.';
 report() {
   local problem=$1;
-  echo "$FILE:$NUMBER: $problem";
+  echo "$FILE:$((NUMBER + LINES_ABOVE)): $problem";
 }
 
 # Function to remove the spaces at both ends of a text. It gives the result in
@@ -250,7 +253,7 @@ forget_comment() {
 check_comment_form() {
   local is_doc_start=0;
   if [ "$IS_IN_COMMENT" -eq 0 ]; then
-    if [[ "$LINE" =~ ^\ *// && "$IS_IN_FUNCTION" -eq 0 ]]; then
+    if [[ "$LINE" =~ ^\ *// && "$IS_IN_FUNCTION" -eq 0 && "$IS_EXAMPLE" -eq 0 ]]; then
       report 'write a comment outside a function as a doc comment, /** ... */.';
     fi;
     if [[ "$LINE" =~ $DOC_START_PATTERN ]]; then
@@ -262,7 +265,7 @@ check_comment_form() {
   if [[ "$is_doc_start" -eq 1 && "$IS_IN_FUNCTION" -eq 1 ]]; then
     report 'write the comment of a step with //.';
   fi;
-  if [[ "$LINE" == *'{@inheritdoc}'* ]]; then
+  if [[ "$LINE" == *'{@inheritdoc}'* || "$IS_EXAMPLE" -eq 1 ]]; then
     return;
   fi;
   if [[ "$is_doc_start" -eq 1 && ! "$LINE" =~ $LONELY_DOC_START_PATTERN ]]; then
@@ -298,6 +301,9 @@ check_file_block() {
     return;
   fi;
   HAS_FILE_BLOCK=1;
+  if [ "$IS_EXAMPLE" -eq 1 ]; then
+    return;
+  fi;
   if [[ "$HAS_FILE_NAME" -eq 0 || "$HAS_BRIEF" -eq 0 ]]; then
     echo "$FILE:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.";
   fi;
@@ -444,6 +450,9 @@ check_order() {
 #   check_function;
 check_function() {
   local parameters=${CODE#*'('};
+  if [ "$IS_EXAMPLE" -eq 1 ]; then
+    return;
+  fi;
   if [[ -z "$COMMENT_KIND" && "$CODE" == *'{' ]]; then
     report 'the function has no doc comment.';
   fi;
@@ -491,7 +500,7 @@ check_group() {
 #   check_doc_comment macro;
 check_doc_comment() {
   local subject=$1;
-  if [ "$COMMENT_KIND" != 'doc' ]; then
+  if [[ "$COMMENT_KIND" != 'doc' && "$IS_EXAMPLE" -eq 0 ]]; then
     report "the $subject has no doc comment.";
   fi;
 }
@@ -525,6 +534,9 @@ check_declaration() {
 check_field() {
   local field=${CODE%%;*};
   field=${field#"${field%%[! ]*}"};
+  if [ "$IS_EXAMPLE" -eq 1 ]; then
+    return;
+  fi;
   if [ "$COMMENT_KIND" != 'doc' ]; then
     report 'the field has no doc comment.';
     return;
@@ -608,7 +620,8 @@ check_braces() {
 #   check_directive;
 check_directive() {
   local folder=${FILE%"${FILE##*/}"};
-  if [[ "$LINE" =~ $INCLUDE_PATTERN && ! -r "$folder${BASH_REMATCH[1]}" ]]; then
+  # An example can have a header of its reader's program too, which nobody finds here.
+  if [[ "$IS_EXAMPLE" -eq 0 && "$LINE" =~ $INCLUDE_PATTERN && ! -r "$folder${BASH_REMATCH[1]}" ]]; then
     report "write #include <${BASH_REMATCH[1]}>: quotes are for the library's own headers.";
   fi;
   if [[ "$CODE" =~ $DEFINE_PATTERN && "$IS_IN_FUNCTION" -eq 0 && ! "$CODE" =~ $GUARD_DEFINE_PATTERN ]]; then
@@ -800,16 +813,11 @@ check_line() {
   STARTS_GROUP=0;
 }
 
-# Function to check one file, and to print its problems.
-#
-# Arguments:
-#   $1 - The file.
+# Function to check the code in FILE_LINES, and to print its problems.
 #
 # Usage:
-#   check_file src/csv.c;
-check_file() {
-  FILE=$1;
-  read_plain_lines "$FILE" || return 1;
+#   check_code;
+check_code() {
   split_lines;
   read_texts;
   GUARD='';
@@ -847,11 +855,28 @@ check_file() {
     check_line;
   done;
   if [[ "${#FILE_LINES[@]}" -gt 0 && -z "$LINE" ]]; then
-    echo "$FILE:${#FILE_LINES[@]}: remove the empty line at the end of the file.";
+    echo "$FILE:$((${#FILE_LINES[@]} + LINES_ABOVE)): remove the empty line at the end of the file.";
   fi;
   if [[ -n "$GUARD" && "${#FILE_LINES[@]}" -gt 0 && "$LINE" != "#endif // $GUARD" ]]; then
     echo "$FILE: end the header with #endif // $GUARD.";
   fi;
+}
+
+# Function to check one file, and to print its problems.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   check_file src/csv.c;
+check_file() {
+  FILE=$1;
+  read_plain_lines "$FILE" || return 1;
+  IS_EXAMPLE=0;
+  if [[ "$FILE" == *.md ]]; then
+    IS_EXAMPLE=1;
+  fi;
+  check_each_block "$FILE" check_code;
 }
 
 # The texts and comments of a directive are needed too.

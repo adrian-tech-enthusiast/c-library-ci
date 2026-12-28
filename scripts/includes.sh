@@ -26,6 +26,9 @@
 # library is likely to use. One that is usual for a variable too, such as remove, counts
 # only where it is called.
 #
+# An example of a README is a file too. Its first line is a #line that says where it stands,
+# and the script names the README's lines then.
+#
 # clang-tidy is the clang here: the linters job has it anyway (see linters.sh).
 #
 # The script prints the lines, and ends with 1 when there is one. It also ends with 1,
@@ -45,6 +48,7 @@
 export LC_ALL=C;
 
 INCLUDE_LINE_PATTERN='^[[:blank:]]*#[[:blank:]]*include[[:blank:]]*(<[^>]+>|"[^"]+")';
+PLACE_PATTERN='^#line ([0-9]+) "(.+)"$';
 # Where the compiler says which file the next lines are from. The number 3 stands
 # behind the ones of the system.
 MARKER='^# [0-9]+ "';
@@ -402,6 +406,28 @@ uses_header() {
   [ -n "$common_names" ];
 }
 
+# Function to print a problem of a line, with the place where a reader finds it: a #line at the
+# start of the file names another file, and the number of the line under it.
+#
+# Arguments:
+#   $1 - The file.
+#   $2 - The index of the line in $FILE_LINES.
+#   $3 - The problem.
+#
+# Usage:
+#   report_line src/csv.c 3 'remove this line';
+report_line() {
+  local file=$1;
+  local index=$2;
+  local problem=$3;
+  local number=$((index + 1));
+  if [[ "${FILE_LINES[0]}" =~ $PLACE_PATTERN ]]; then
+    number=$((BASH_REMATCH[1] + index - 1));
+    file=${BASH_REMATCH[2]};
+  fi;
+  echo "$file:$number: $problem";
+}
+
 # Function to put the place of a header in the order of the lines into $HEADER_PLACE: 0
 # for one of the system, 1 for one of another library, and 2 for one of this library.
 #
@@ -467,7 +493,7 @@ find_missing_headers() {
     fi;
     find_own_header "$index";
     if [[ -n "$OWN_HEADER" && "$included" != *" $OWN_HEADER "* ]]; then
-      echo "$file:${TOKEN_LINES[index]}: include $OWN_HEADER, which has ${TOKEN_TEXTS[index]}: another header may leave it out one day";
+      report_line "$file" "$((TOKEN_LINES[index] - 1))" "include $OWN_HEADER, which has ${TOKEN_TEXTS[index]}: another header may leave it out one day";
       included+="$OWN_HEADER ";
     fi;
   done;
@@ -507,7 +533,7 @@ check_file() {
     read_header "$header" "$folder" || return 1;
     find_header_place "$header";
     if [ "$HEADER_PLACE" -lt "$last_place" ]; then
-      echo "$file:$((i + 1)): move this line up: the headers of the system come first, then those of other libraries, then the ones of this library";
+      report_line "$file" "$i" "move this line up: the headers of the system come first, then those of other libraries, then the ones of this library";
     else
       last_place=$HEADER_PLACE;
     fi;
@@ -516,7 +542,7 @@ check_file() {
     fi;
     FILE_LINES[i]='';
     if compiles_with_these_lines "$file"; then
-      echo "$file:$((i + 1)): remove this line: the file uses no name of $header, and compiles without it";
+      report_line "$file" "$i" "remove this line: the file uses no name of $header, and compiles without it";
       unset 'INCLUDED_HEADERS[i]';
       continue;
     fi;
