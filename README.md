@@ -433,6 +433,8 @@ the file compiles without the line, with gcc and with clang. These lines may sta
 - **`size_t` and `NULL` need one line, and not two.** Most system headers have both names. For one other
   than `<stddef.h>` they are a use only when no other line of the file has them.
 
+A line `#include` in a comment is no line of the file, and nobody looks for its header.
+
 The check may miss a line without a use, because a word of the file can be a name of the header by
 accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it is.
 

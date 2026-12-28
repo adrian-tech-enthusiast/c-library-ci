@@ -152,6 +152,9 @@ print_part() {
 #
 # A name of the system that a library's header only passes on is no name of that one.
 #
+# What the compiler says about a header that it can't read goes to a file of its own.
+# Before the error, it has printed hundreds of lines with its macros.
+#
 # Arguments:
 #   $1 - The header, with its <> or "".
 #   $2 - The folder of the file that includes it.
@@ -162,12 +165,15 @@ list_header_names() {
   local header=$1;
   local folder=$2;
   local text='';
+  local message='';
   local system_names='';
   local library_files='';
+  local error_file="$RESULTS_PATH/error $BASHPID";
   local flags=("${FLAGS[@]}" -D_GNU_SOURCE -w -iquote "$folder");
-  text=$(printf '#include %s\n' "$header" | "$COMPILER" "${flags[@]}" -E -dD -x c - 2>&1);
+  text=$(printf '#include %s\n' "$header" | "$COMPILER" "${flags[@]}" -E -dD -x c - 2> "$error_file");
   if [ $? -ne 0 ]; then
-    echo "Error: the compiler can't read $header: $text" >&2;
+    message=$(cat "$error_file");
+    echo "Error: the compiler can't read $header: $message" >&2;
     return 1;
   fi;
   system_names=$(print_part system "$text" | list_declared_names);
@@ -208,6 +214,24 @@ read_header() {
     IFS= read -r HEADER_KIND;
     HEADER_NAMES=$(cat);
   } < "$names_file";
+}
+
+# Function to find the lines #include of a file, from the arrays of tokens.sh. So a line
+# that stands in a comment is none.
+#
+# It fills INCLUDED_HEADERS: the header of each line, with its <> or "", at the place
+# that the line has in FILE_LINES.
+#
+# Usage:
+#   find_include_lines;
+find_include_lines() {
+  local i=0;
+  INCLUDED_HEADERS=();
+  for i in "${!TOKEN_KINDS[@]}"; do
+    if [[ "${TOKEN_KINDS[i]}" = 'directive' && "${TOKEN_TEXTS[i]}" =~ $INCLUDE_LINE_PATTERN ]]; then
+      INCLUDED_HEADERS[TOKEN_LINES[i] - 1]=${BASH_REMATCH[1]};
+    fi;
+  done;
 }
 
 # Function to print the words of a file's code, without its lines #include. It reads
@@ -276,8 +300,8 @@ compiles_with_these_lines() {
   return "$status";
 }
 
-# Function to tell whether another line of $FILE_LINES includes a system header that
-# has size_t and NULL.
+# Function to tell whether another line of $INCLUDED_HEADERS has a system header with
+# size_t and NULL.
 #
 # Arguments:
 #   $1 - The header that doesn't count.
@@ -286,14 +310,10 @@ compiles_with_these_lines() {
 #   if has_shared_names '<stdio.h>'; then
 has_shared_names() {
   local left_out_header=$1;
-  local line='';
   local header='';
-  for line in "${FILE_LINES[@]}"; do
-    if [[ "$line" =~ $INCLUDE_LINE_PATTERN ]]; then
-      header=${BASH_REMATCH[1]};
-      if [ "$header" != "$left_out_header" ] && [[ "$SHARED_NAME_HEADERS" == *" $header "* ]]; then
-        return 0;
-      fi;
+  for header in "${INCLUDED_HEADERS[@]}"; do
+    if [ "$header" != "$left_out_header" ] && [[ "$SHARED_NAME_HEADERS" == *" $header "* ]]; then
+      return 0;
     fi;
   done;
   return 1;
@@ -348,13 +368,11 @@ check_file() {
     return 1;
   fi;
   read_tokens "$file" || return 1;
+  find_include_lines;
   used_names=$(list_used_names);
-  for i in "${!FILE_LINES[@]}"; do
+  for i in "${!INCLUDED_HEADERS[@]}"; do
     line=${FILE_LINES[i]};
-    if [[ ! "$line" =~ $INCLUDE_LINE_PATTERN ]]; then
-      continue;
-    fi;
-    header=${BASH_REMATCH[1]};
+    header=${INCLUDED_HEADERS[i]};
     read_header "$header" "$folder" || return 1;
     if uses_header "$file" "$header" "$used_names"; then
       continue;
@@ -362,6 +380,7 @@ check_file() {
     FILE_LINES[i]='';
     if compiles_with_these_lines "$file"; then
       echo "$file:$((i + 1)): remove this line: the file uses no name of $header, and compiles without it";
+      unset 'INCLUDED_HEADERS[i]';
       continue;
     fi;
 

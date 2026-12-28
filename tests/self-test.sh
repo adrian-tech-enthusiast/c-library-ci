@@ -988,9 +988,11 @@ case_the_job_that_looks_for_headers() {
   expect_lines linters 'the file uses no name of <locale.h>' 1;
 }
 
-# When nobody can know which headers a file needs, the check says why, and doesn't pass.
+# When nobody can know which headers a file needs, the check says why, and doesn't pass. The
+# reason is what the compiler says about the header, and not the macros that it prints before.
 case_a_file_whose_headers_nobody_can_judge() {
   local flags=(-std=c11 -I"$PWD/include");
+  local line_count=0;
   mkdir programs;
   start_file src/planted.c;
   printf '%s\n' '#include "nowhere.h"' >> src/planted.c;
@@ -998,6 +1000,11 @@ case_a_file_whose_headers_nobody_can_judge() {
   start_file src/planted.c;
   printf '%s\n' '#ifdef NO_MACHINE_SETS_THIS' '#include "nowhere.h"' '#endif' 'extern int planted;' >> src/planted.c;
   expect_reason 'the compiler can'"'"'t read "nowhere.h"' includes.sh src/planted.c -- "${flags[@]}";
+  expect_reason 'nowhere.h: No such file' includes.sh src/planted.c -- "${flags[@]}";
+  line_count=$(wc -l < "$CASE_PATH/report.log");
+  if [ "$line_count" -gt 5 ]; then
+    report "includes.sh prints $line_count lines about a header that isn't there; expected: 5 at most.";
+  fi;
   start_file src/planted.c;
   printf '%s\n' 'int planted = missing_name;' >> src/planted.c;
   expect_reason "src/planted.c doesn't compile" includes.sh src/planted.c -- "${flags[@]}";
