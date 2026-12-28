@@ -102,7 +102,7 @@ static void* run_thread(void *context) {
   struct thread_start *start = context;
   thrd_start_t function = start->function;
   void *function_context = start->context;
-  sem_post(&start->is_copied);
+  (void)sem_post(&start->is_copied); // It fails only for a wrong semaphore or a full count, and this one counts from 0 to 1.
   return (void *)(intptr_t)function(function_context);
 }
 
@@ -135,7 +135,7 @@ int thrd_create(thrd_t *thread, thrd_start_t function, void *context) {
       wait_status = sem_wait(&start.is_copied);
     }
   }
-  sem_destroy(&start.is_copied);
+  (void)sem_destroy(&start.is_copied); // It fails only for a wrong semaphore, and no thread waits for this one any more.
   return convert_status(create_status);
 }
 
@@ -173,7 +173,7 @@ int mtx_unlock(mtx_t *mutex) {
 
 /** {@inheritdoc} */
 void mtx_destroy(mtx_t *mutex) {
-  pthread_mutex_destroy((pthread_mutex_t *)mutex);
+  (void)pthread_mutex_destroy((pthread_mutex_t *)mutex); // mtx_destroy() has no answer to give, and the sanitizer names a mutex that is still locked.
 }
 
 /** {@inheritdoc} */

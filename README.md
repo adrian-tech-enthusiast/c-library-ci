@@ -358,9 +358,10 @@ Without one, a test finds the mistake only by luck, and the other jobs don't loo
 `thread-sanitizer` does. It runs the tests, notices each place where nothing orders the two threads, and
 names both with their lines, also when the result was right this time.
 
-`THREADS="yes"` in `library.conf` turns it on. A library that includes `<threads.h>` without the setting
-fails, so nobody forgets it. Set it too when a library gives its own functions to one that starts the
-threads: no check can see that. In a library without threads, the job ends at once.
+`THREADS="yes"` in `library.conf` turns it on. Without the setting, a library fails when a file includes
+`<threads.h>`, or calls one of the two functions that start threads for others: `unit_test_run_threads()` of
+libtest and `parallel_run()` of libparallel. So nobody forgets it. The check knows these two and no others:
+set it too when another library starts the threads. In a library without threads, the job ends at once.
 
 **Why the job brings functions of its own.** The sanitizer knows `pthread_create()` and its like, but not
 the functions of `<threads.h>`: with gcc 15.2, a program that calls `thrd_create()` stops at once with a
@@ -603,7 +604,7 @@ place:
 |---|---|
 | the layout, the statements and the forms of the code also in [the examples](#the-readmes-examples), without doc comments | `README.md` |
 | the headers that each example uses, in their order | `README.md` |
-| `THREADS="yes"`, when a file includes `<threads.h>`: then the job `thread-sanitizer` runs | `library.conf` |
+| `THREADS="yes"`, when a file includes `<threads.h>`, or calls `unit_test_run_threads()` or `parallel_run()`: then the job `thread-sanitizer` runs | `library.conf` |
 
 **From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
 place, and none of them changes the compiled code:

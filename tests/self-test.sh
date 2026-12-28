@@ -1724,18 +1724,22 @@ case_an_example_that_takes_all_the_memory() {
 
 # The limit of the caller for the sanitizers, 500 MB, stays, and so does a lower one
 # for the other jobs. The sanitizers look every 0.1 seconds, so the block is filled
-# more than once.
+# more than once. The last limit holds for the whole job, so the tools of the system need
+# room under it: there the test asks for 3 GB, and writes only the first 800 MB. Valgrind
+# would need more than 12 GB for such a block.
 case_a_lower_memory_limit_of_the_caller() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(800000000);\n  for (int i = 0; i < 20 && block != NULL; i++) {\n    memset(block, i, 800000000);\n    printf("%d\\n", block[i]);\n  }\n  failures += check("800 MB of memory", block != NULL);\n  free(block);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(800000000);\n  for (int i = 0; i < 20 && block != NULL; i++) {\n    memset(block, i, 800000000);\n    printf("%d\\n", block[i]);\n  }\n  failures += check("a large block", block != NULL);\n  free(block);';
   echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures '';
   export ASAN_OPTIONS='hard_rss_limit_mb=500';
   export TSAN_OPTIONS='hard_rss_limit_mb=500';
   expect_failures 'sanitizers thread-sanitizer' 'hard rss limit exhausted (500Mb';
   unset ASAN_OPTIONS TSAN_OPTIONS;
+  replace tests/main.c 'malloc(800000000)' 'malloc(3000000000)';
+  expect passes coverage 'PASS: a large block';
   (
-    ulimit -v 700000;
-    expect fails coverage 'FAIL: 800 MB of memory';
+    ulimit -v 2800000;
+    expect fails coverage 'FAIL: a large block';
   );
 }
 
@@ -1850,8 +1854,6 @@ case_the_sanitizer_options_of_the_caller() {
   expect passes sanitizers;
 }
 
-# At -O0 it finds all four leaks, and stops there. It names the open file twice: as
-# a file, and as a block.
 # Function to let the example's tests start two threads that count together with a lock.
 #
 # Usage:
@@ -1875,6 +1877,34 @@ case_two_threads_with_a_lock() {
   echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures '';
   expect_lines thread-sanitizer 'PASS: two threads count together' 1;
+}
+
+# Another library starts the threads, so no file includes <threads.h>. A comment is no call.
+case_threads_that_another_library_starts() {
+  local starter='';
+  cp tests/main.c "$CASE_PATH/main.c";
+  for starter in unit_test_run_threads parallel_run; do
+    cp "$CASE_PATH/main.c" tests/main.c;
+    replace tests/main.c '  failures += test_example_add();' "  failures += test_example_add(); // Not $starter().";
+    expect passes thread-sanitizer 'there is nothing to look at';
+    replace tests/main.c " // Not $starter()." $'\n'"  failures += $starter(2);";
+    expect fails thread-sanitizer "tests/main.c calls $starter(): set THREADS=\"yes\" in library.conf.";
+    expect fails unit-tests "tests/main.c calls $starter(): set THREADS=\"yes\" in library.conf.";
+  done;
+}
+
+# The two functions of thread_functions.c tell it when the system gives no thread.
+case_threads_that_the_system_refuses() {
+  local test_code='';
+  test_code=$(cat "$REPOSITORY_PATH/tests/data/threads-that-fail.c");
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace .github/library.conf 'TEST_WRAPS="malloc"' 'TEST_WRAPS="malloc pthread_create pthread_join"';
+  replace tests/main.c '#include <limits.h>' $'#include <errno.h>\n#include <limits.h>\n#include <pthread.h>';
+  replace tests/main.c $'/**\n * Run every check.' "$test_code"$'\n\n/**\n * Run every check.';
+  replace tests/main.c '  failures += test_threads();' $'  failures += test_threads();\n  failures += test_refused_threads();';
+  expect passes thread-sanitizer 'PASS: a thread that ended wrongly gives no result';
+  expect_lines thread-sanitizer 'PASS: no thread starts' 1;
 }
 
 # The sum can be right all the same, so no other job has to fail.
@@ -1961,6 +1991,8 @@ case_a_request_that_no_memory_can_hold() {
   expect passes thread-sanitizer 'PASS: no room for so much';
 }
 
+# At -O0 it finds all four leaks, and stops there. It names the open file twice: as
+# a file, and as a block.
 case_the_analyzer_at_its_first_level() {
   add_file leaks.c src/planted.c;
   expect fails analyzer '==> the analyzer at -O0';

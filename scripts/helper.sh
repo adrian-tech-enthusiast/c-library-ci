@@ -66,6 +66,8 @@ THREAD_SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=thread);
 # A request for more memory than there is gets NULL, as from the C library. Without this, the
 # sanitizer ends the program.
 THREAD_SANITIZER_OPTIONS='allocator_may_return_null=1';
+# The functions of other libraries that start threads: libtest's and libparallel's.
+THREAD_STARTERS='unit_test_run_threads parallel_run';
 # The functions of <threads.h> and the lock of a stream, and those that need none of
 # thread_functions.c: they start no thread, and no other one waits for them.
 THREAD_FUNCTION_PATTERN='^((thrd|mtx|cnd|tss)_[a-z]+|call_once|f(un|try)?lockfile)$';
@@ -1469,20 +1471,29 @@ check_requirements() {
 }
 
 # Function to check that a library with threads has turned on the job that looks at them.
+# A call counts only where no comment and no text can begin before it on its line.
 #
 # Usage:
 #   check_threads_setting;
 check_threads_setting() {
   local files=();
   local thread_file='';
+  local starter='';
+  local advice='set THREADS="yes" in library.conf. Then the job thread-sanitizer looks for two threads that use the same memory at once.';
   if [ "$THREADS" = 'yes' ]; then
     return 0;
   fi;
   list_files files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
   thread_file=$(grep -lE '^[[:blank:]]*#[[:blank:]]*include[[:blank:]]*<threads\.h>' "${files[@]}" < /dev/null | head -n 1);
   if [ -n "$thread_file" ]; then
-    fail "${thread_file#"$PROJECT_PATH/"} includes <threads.h>: set THREADS=\"yes\" in library.conf. Then the job thread-sanitizer looks for two threads that use the same memory at once.";
+    fail "${thread_file#"$PROJECT_PATH/"} includes <threads.h>: $advice";
   fi;
+  for starter in $THREAD_STARTERS; do
+    thread_file=$(grep -lE "^[^*/\"]*\b$starter\(" "${files[@]}" < /dev/null | head -n 1);
+    if [ -n "$thread_file" ]; then
+      fail "${thread_file#"$PROJECT_PATH/"} calls $starter(): $advice";
+    fi;
+  done;
 }
 
 # Function to check the code style, to build the library and its tests into bin/, to
