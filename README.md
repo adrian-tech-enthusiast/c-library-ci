@@ -132,6 +132,9 @@ see inside them too. They are compiled as plain C11 as well, or with the library
 one. Nothing is installed on the machine. To use libraries that are built already, set
 `DEV_PREFIX` to the folder that has them in `lib/` and `include/`.
 
+GitHub can refuse a clone when many jobs start together. So a job tries again after 5, 20 and 60
+seconds, and the log says when the next try comes. `build.sh` fetches these scripts in the same way.
+
 **The README names what a program needs too,** each library with the version of `deps.txt`: whoever
 installs an older one has other libraries than the tests had. One line has a link to the library and
 its version, and no other version:
@@ -506,7 +509,13 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.18.0 to v1.19.0,** a library needs these changes in the same pull request:
+**From v1.19.0 to v1.20.0,** a library needs one change in the same pull request:
+
+| What | Where |
+|---|---|
+| the longer pauses: `FETCH_PAUSES` and its loop, as in [the example](example/.github/build.sh) | `.github/build.sh` |
+
+**From v1.18.0 to v1.19.0,** it needs these:
 
 | What | Where |
 |---|---|
