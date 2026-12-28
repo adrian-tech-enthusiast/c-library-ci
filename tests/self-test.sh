@@ -973,6 +973,23 @@ case_a_header_without_a_use() {
   expect_report includes.sh "$data_path/includes.txt" "${files[@]}" -- -std=c11 -I"$PWD/include";
 }
 
+# The first header of another library stands before one of the system, and after the own one
+# stand one of each kind. The lines of the other file are in their order.
+case_headers_out_of_their_order() {
+  local right_lines=('#include <float.h>' '#include <limits.h>' '#include <third.h>' '#include "own.h"');
+  local use='int planted_count(void) { return DBL_DIG + CHAR_BIT + third_count() + own_count(); }';
+  local reason='move this line up: the headers of the system come first, then those of other libraries, then the ones of this library';
+  mkdir other;
+  printf '%s\n' 'int third_count(void);' > other/third.h;
+  printf '%s\n' 'int fourth_count(void);' > other/fourth.h;
+  printf '%s\n' 'int own_count(void);' > src/own.h;
+  printf '%s\n' "${right_lines[@]}" 'int planted_count(void);' "$use" > src/right_order.c;
+  printf '%s\n' '#include <third.h>' '#include <float.h>' '#include "own.h"' '#include <limits.h>' '#include <fourth.h>' \
+    'int planted_count(void);' "${use/third_count()/third_count() + fourth_count()}" > src/wrong_order.c;
+  printf "src/wrong_order.c:%s: $reason\n" 2 4 5 > "$CASE_PATH/expected.txt";
+  expect_report includes.sh "$CASE_PATH/expected.txt" src/right_order.c src/wrong_order.c -- -std=c11 -I"$PWD/other";
+}
+
 # The list of the files behind this header is longer than a pipe can hold. A tool that stops
 # reading early breaks the pipe then. GitHub's machine ignores the signal for it, as this case
 # does, and the one that writes would say so in the report.
@@ -995,7 +1012,7 @@ case_the_job_that_looks_for_headers() {
   expect passes linters;
   sed -i '0,/^#include/s//#include <float.h>\n#include/' src/example.c;
   sed -i '0,/^#include/s//#include <locale.h>\n#include/' tests/main.c;
-  expect fails linters "a file includes a header that it doesn't use";
+  expect fails linters "a line #include has no use, stands too far down, or can't be read";
   expect_lines linters 'the file uses no name of <float.h>' 1;
   expect_lines linters 'the file uses no name of <locale.h>' 1;
 }
@@ -1349,6 +1366,7 @@ case_another_librarys_header_in_quotes() {
 # In a comment, a text or the README's own words, a name is only a word.
 case_words_that_are_not_names() {
   add_code src/example.c other-words.c;
+  sed -i '0,/^#include/s//#include <inttypes.h>\n#include/' src/example.c;
   expect passes 'coverage write';
   printf '%s\n' 'The word camelCase, and `anotherOne`.' '```bash' 'export someValue=1;' '```' >> README.md;
   # What a build leaves behind isn't the library's code.

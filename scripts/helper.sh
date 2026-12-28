@@ -1608,7 +1608,7 @@ run_linters() {
     fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
   fi;
   if [ "$include_status" -ne 0 ]; then
-    fail "a file includes a header that it doesn't use, or can't be read. The lines above say which one.";
+    fail "a line #include has no use, stands too far down, or can't be read. The lines above say which one.";
   fi;
 }
 
