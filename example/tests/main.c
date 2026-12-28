@@ -2,6 +2,7 @@
  * @file main.c
  * @brief The tests of both functions, also with a malloc() that fails.
  */
+
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -98,5 +99,5 @@ static int test_example_add(void) {
 int main(void) {
   int failures = test_example_repeat();
   failures += test_example_add();
-  return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

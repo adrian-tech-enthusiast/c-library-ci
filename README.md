@@ -226,11 +226,11 @@ The unit tests job also refuses code that is written in more than one way:
 | Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
 | The `*` of a result | at its type: `char* name(void)`, `const char* const* names(void)`, `FILE* (*open_function)(const char *path)`. So a reader sees what the function gives back |
 | Every other pointer, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast. The `{` stands at the end of a line, except under a `#pragma omp` |
-| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Whoever opens the file knows at once whether it is the right one |
+| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Whoever opens the file knows at once whether it is the right one. An empty line follows, and the file ends without one |
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
-| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
+| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */` |
 | Empty lines | one above a comment that starts a new step of a function, as between two paragraphs, and one above the first field of a struct with its doc comment. A comment at the start of a block or in a list needs none. None beside another brace, and never two in a row |
 | Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
@@ -295,8 +295,11 @@ the code does:
 | `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `sizeof *name` | `sizeof(*name)`, as in `sizeof(name)` and `sizeof(int)`: a type needs the brackets, so everything has them |
+| `is_full = count == limit;`, and `is_full == 0 ? 1 : 2` | `is_full = (count == limit);`, and `(is_full == 0) ? 1 : 2`: an `=` and an `==` beside each other are easy to mix up |
+| `return (count == limit);` | `return count == limit;`: a `return` isn't a function |
+| a list over several lines that ends without a comma | `LAST_KIND,` and `{3, 4},` on the last line too. So a new line changes no other one |
 | `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
-| `3ul` | `3UL` |
+| `3ul`, `0.5f` | `3UL`, `0.5F` |
 | `volatile`, `restrict`, `register`, `union`, `#undef` | leave it out |
 | `char ***list` | at most two `*`: a struct gives the inner pointer a name |
 | `typedef char *text;` | leave out the `typedef`, so that everybody sees the pointer. The type of a pointer to a function may have a name |
@@ -562,8 +565,16 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.24.0 to v1.25.0,** a library needs these changes in the same pull request. The log names each
+**From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
 place, and none of them changes the compiled code:
+
+| What | Where |
+|---|---|
+| one space in front of a note behind the code, an empty line under the block that says what a file is, and none at the end of the file | the files in `include/`, `src/` and `tests/` |
+| [parentheses](#the-code-style) around a comparison beside an `=` and around the condition of a `?:`, and none around the whole value of a `return` | the same files |
+| a comma at the end of the last line of a list, and `0.5F` with a capital | the same files |
+
+**From v1.24.0 to v1.25.0,** it needs these, which change no compiled code either:
 
 | What | Where |
 |---|---|

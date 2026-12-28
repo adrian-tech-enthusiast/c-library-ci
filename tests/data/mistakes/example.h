@@ -17,7 +17,7 @@ enum example_color {
   /**
    * Green.
    */
-  EXAMPLE_GREEN
+  EXAMPLE_GREEN,
 };
 
 /**

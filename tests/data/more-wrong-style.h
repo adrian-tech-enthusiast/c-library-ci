@@ -4,6 +4,7 @@
  *
  *Its first line of code is right.
  */
+
 #ifndef WRONG_STYLE_H
 #define MORE_WRONG_STYLE_HH
 #include <stddef.h>

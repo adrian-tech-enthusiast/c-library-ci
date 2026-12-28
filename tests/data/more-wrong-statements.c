@@ -13,21 +13,21 @@ static const char *more_names[] = {
   "goto end;", "a = b++, c",
   "one name",
   "a name that goes \
-over the end of its line", "x"
+over the end of its line", "x",
 };
 static const struct more_pair more_pairs[] = {
   {1, 2}, {3,
     4},
-  {5, (int)sizeof(int[2])}
+  {5, (int)sizeof(int[2])},
 };
 static const int more_sums[] = {
   MORE_SUM(1,
-    2), 3
+    2), 3,
 };
 static const int more_last[] = {
   1,
   2
-    + 3
+    + 3,
 };
 static const int more_split[] = {1, 2}
   ;
@@ -57,7 +57,7 @@ static int more_calls(char *text, struct more_list *list) {
   word = realloc(part, 3);
   more_first(part, realloc(part, 3));
   calloc = 2;
-  return (more_first(status) + (int)number);
+  return more_first(status) + (int)number;
 }
 static struct more_pair more_get_pair(void) {
   return (struct more_pair){1, 2};
@@ -213,7 +213,7 @@ static void more_is_nothing(int first) {
 
 /* A statement over several lines, with a note beside a part and without. */
 static int more_lines(int first, int second) {
-  int sum = first +   // The first part.
+  int sum = first + // The first part.
     second;
   sum = first
     + second;
@@ -360,7 +360,7 @@ static const int *more_long_list = (const int[]){
   50,
   51,
   52,
-  53
+  53,
 };
 
 /* A shift that is an assignment too. */

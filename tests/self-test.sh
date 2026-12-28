@@ -115,7 +115,7 @@ name_source() {
 #   start_file src/planted.c;
 start_file() {
   local file=$1;
-  printf '%s\n' '/**' " * @file ${file##*/}" ' * @brief Hold what this case adds.' ' */' > "$file";
+  printf '%s\n' '/**' " * @file ${file##*/}" ' * @brief Hold what this case adds.' ' */' '' > "$file";
   if [[ "$file" == src/*.c ]]; then
     name_source "$file";
   fi;
@@ -687,7 +687,7 @@ case_the_layout_of_small_headers() {
   printf '%s\n' '#ifndef NESTED_H' '#ifndef OTHER_H' '#include "one.h"' '#endif // NESTED_H' > src/more/nested.h;
   printf '%s\n' '/**' ' * @brief Hold nothing.' ' */' '#ifndef NAMELESS_H' '#define NAMELESS_H' '#endif // NAMELESS_H' > src/more/nameless.h;
   printf '%s\n' '#ifndef RIGHT_H' '#define RIGHT_H' '' '/**' ' * @file right.h' ' * @brief Hold nothing.' ' */' '' '#include <stdio.h>' '' '#endif // RIGHT_H' > src/more/right.h;
-  printf '%s\n' "src/one.h:1: $block_message" 'src/one.h:4: the function has no doc comment.' 'src/one.h:6: put the include guard above all the code.' \
+  printf '%s\n' 'src/one.h:3: put an empty line under the block that says what the file is.' "src/one.h:1: $block_message" 'src/one.h:4: the function has no doc comment.' 'src/one.h:6: put the include guard above all the code.' \
     "src/more/beside.h:1: $block_message" "src/more/nested.h:1: $block_message" 'src/more/nested.h:2: write #define NESTED_H under the #ifndef.' \
     "src/more/nested.h:3: write #include <one.h>: quotes are for the library's own headers." "src/more/nameless.h:1: $block_message" > "$CASE_PATH/expected.txt";
   expect_report style.sh "$CASE_PATH/expected.txt" src/one.h src/empty.h src/more/beside.h src/more/nested.h src/more/nameless.h src/more/right.h;
@@ -751,6 +751,14 @@ case_the_brackets_of_sizeof() {
   expect_report forms.sh "$REPOSITORY_PATH/tests/data/brackets-of-sizeof.txt" src/brackets_of_sizeof.c;
 }
 
+# A note behind code, a comparison that is kept, a list over several lines, a suffix, and
+# the empty lines at both ends of a file.
+case_the_habits_of_a_line() {
+  cp "$REPOSITORY_PATH/tests/data/habits-of-a-line.c" src/habits_of_a_line.c;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/habits-of-a-line-style.txt" src/habits_of_a_line.c;
+  expect_report forms.sh "$REPOSITORY_PATH/tests/data/habits-of-a-line-forms.txt" src/habits_of_a_line.c;
+}
+
 # The rules for what a reader had to see before: a file for each script, with right
 # code beside the wrong. Two of them have a header, where other rules hold.
 case_what_only_a_reader_saw_before() {
@@ -810,11 +818,11 @@ case_the_longest_function() {
   write_long_function src/long.c example_longer 21;
   write_long_function tests/long.c example_long_test 50;
   write_long_function tests/long.c example_longer_test 51;
-  printf '%s\n' 'tests/long.c:59: example_longer_test() has 51 lines of code; split it, at most 50.' > "$CASE_PATH/expected.txt";
+  printf '%s\n' 'tests/long.c:60: example_longer_test() has 51 lines of code; split it, at most 50.' > "$CASE_PATH/expected.txt";
   expect_report statements.sh "$CASE_PATH/expected.txt" src/long.c tests/long.c;
   rm tests/long.c;
   echo 'LONGEST_FUNCTION="20"' >> .github/library.conf;
-  expect fails unit-tests 'src/long.c:29: example_longer() has 21 lines of code; split it, at most 20.';
+  expect fails unit-tests 'src/long.c:30: example_longer() has 21 lines of code; split it, at most 20.';
   expect_lines unit-tests 'lines of code; split it' 1;
   for number in 0 51 100 020 twenty ''; do
     sed -i "s/^LONGEST_FUNCTION=.*/LONGEST_FUNCTION=\"$number\"/" .github/library.conf;
@@ -842,7 +850,7 @@ case_a_compiler_without_the_warning_for_null() {
 # own ones. An enum without a name still holds a list.
 case_forms_that_brackets_break() {
   printf 'int first(void) {\n  if (second) {\n    a = b = 3;\n' > src/open_brackets.c;
-  printf 'enum {\n  FIRST = 1,\n  SECOND = 2\n};\nint third, fourth;\n' > src/enum.c;
+  printf 'enum {\n  FIRST = 1,\n  SECOND = 2,\n};\nint third, fourth;\n' > src/enum.c;
   printf '%s\n' 'src/open_brackets.c:1: a bracket has no partner; each branch of an #if must have both.' \
     'src/enum.c:5: declare one variable in each statement.' > "$CASE_PATH/expected.txt";
   expect_report forms.sh "$CASE_PATH/expected.txt" src/open_brackets.c src/enum.c;
@@ -1352,8 +1360,8 @@ case_a_bracket_without_its_partner() {
 case_a_header_with_two_guards() {
   expect_failures '';
   add_file wrong-guard.h tests/wrong_guard.h;
-  expect fails unit-tests 'tests/wrong_guard.h:11: put the include guard above all the code.';
-  expect fails unit-tests 'tests/wrong_guard.h:13: one header has one include guard.';
+  expect fails unit-tests 'tests/wrong_guard.h:12: put the include guard above all the code.';
+  expect fails unit-tests 'tests/wrong_guard.h:14: one header has one include guard.';
   expect fails unit-tests 'tests/wrong_guard.h: end the header with #endif // WRONG_GUARD_H.';
   expect_lines unit-tests 'wrong_guard' 3;
 }
@@ -1380,7 +1388,7 @@ case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
   replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
-  expect_failures 'unit-tests' "src/example.c:10: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:11: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1507,14 +1515,14 @@ case_the_calls_that_the_source_hides() {
 # A source and a test can have the same name.
 case_a_hidden_call_in_a_file_with_the_name_of_a_test() {
   add_file hidden-copy.c src/greeting_main.c;
-  expect fails unit-tests 'src/greeting_main.c:25: leave strcpy() out: it writes past the end of its block.';
+  expect fails unit-tests 'src/greeting_main.c:26: leave strcpy() out: it writes past the end of its block.';
 }
 
 # The compiled files have no trace of it.
 case_a_risky_call_behind_an_if() {
   sed -i '/_CALLS=/d' .github/library.conf;
   add_file a-call-behind-an-if.c src/planted.c;
-  expect fails unit-tests 'src/planted.c:17: free() has one place: take liballocator.';
+  expect fails unit-tests 'src/planted.c:18: free() has one place: take liballocator.';
 }
 
 # gcc would write this message with fwrite(), which belongs to another job.
@@ -1529,7 +1537,7 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:24: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:25: malloc() has one place: take liballocator.';
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
@@ -1625,7 +1633,7 @@ case_a_header_only_library() {
   start_file include/example.h;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
-  printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return example_double(2) == 4 ? 0 : 1;' '}' >> tests/main.c;
+  printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return (example_double(2) == 4) ? 0 : 1;' '}' >> tests/main.c;
   expect_failures '';
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.so;
@@ -1634,7 +1642,7 @@ case_a_header_only_library() {
 
 # The question of the README is answered with no under Valgrind, and with yes everywhere else.
 case_the_digits_of_a_long_double() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  int has_all_digits = one + LDBL_EPSILON > one;\n  failures += check("the digits of a long double", has_all_digits);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  int has_all_digits = (one + LDBL_EPSILON > one);\n  failures += check("the digits of a long double", has_all_digits);';
   sed -i '0,/^#include </s//#include <float.h>\n&/' tests/main.c;
   expect_failures 'valgrind' 'FAIL: the digits of a long double';
 }
@@ -1847,8 +1855,8 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:56: never run: return number;';
-  expect fails coverage '  include/example.h:48: never run: return 2 * number;';
+  expect_failures 'coverage' '  src/example.c:57: never run: return number;';
+  expect fails coverage '  include/example.h:49: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
   expect fails coverage 'src/example.c: lines 85.7% of 28, branches 88.8% of 18';
@@ -1864,13 +1872,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:19: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:20: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:19: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:20: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -1889,7 +1897,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:64: never run: return 1;';
+  expect fails coverage '  src/example.c:65: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -1923,7 +1931,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:56: never run: return number;';
+  expect fails coverage '  src/example.c:57: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -1970,7 +1978,7 @@ case_a_library_without_code() {
 case_a_header_that_nothing_includes() {
   start_file include/extra.h;
   printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' >> include/extra.h;
-  expect_failures 'coverage' '  include/extra.h:17: never run: return 2 * number;';
+  expect_failures 'coverage' '  include/extra.h:18: never run: return 2 * number;';
   expect fails coverage 'include/extra.h: lines 0.0% of 2, no branches';
   # What gcov says about such a header is no news.
   expect_lines coverage 'header_' 0;
@@ -1982,7 +1990,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:56: never run: return number;';
+  expect fails coverage '  src/example.c:57: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 

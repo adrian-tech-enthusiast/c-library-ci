@@ -1,0 +1,9 @@
+src/habits_of_a_line.c:12: end the last line of the list with a comma too: then a new line changes no other one.
+src/habits_of_a_line.c:28: end the last line of the list with a comma too: then a new line changes no other one.
+src/habits_of_a_line.c:33: write parentheses around the comparison: is_full = (count == limit). An = and an == beside each other are easy to mix up.
+src/habits_of_a_line.c:37: write parentheses around the comparison: is_full = (count == limit). An = and an == beside each other are easy to mix up.
+src/habits_of_a_line.c:39: write parentheses around the condition of the ?:.
+src/habits_of_a_line.c:39: write the suffix in capitals: 0.5F.
+src/habits_of_a_line.c:40: write the suffix in capitals: 1e3F.
+src/habits_of_a_line.c:43: write parentheses around the condition of the ?:.
+src/habits_of_a_line.c:46: leave out the parentheses around the whole value: return is no function.

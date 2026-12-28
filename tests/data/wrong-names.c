@@ -1,6 +1,6 @@
 enum exampleKind {
   EXAMPLE_KIND_ONE = (1),
-  kind_two
+  kind_two,
 };
 #define one_more(x) ((x) + 1)
 static const double HALF = 0.5;

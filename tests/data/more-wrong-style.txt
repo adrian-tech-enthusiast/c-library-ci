@@ -1,77 +1,76 @@
 src/more_wrong_style.c:2: the block says "@file more-wrong-style.c": write "@file more_wrong_style.c".
-src/more_wrong_style.c:8: write #include <missing.h>: quotes are for the library's own headers.
-src/more_wrong_style.c:9: the macro has no doc comment.
+src/more_wrong_style.c:9: write #include <missing.h>: quotes are for the library's own headers.
 src/more_wrong_style.c:10: the macro has no doc comment.
-src/more_wrong_style.c:12: indent with spaces, not with a tab.
-src/more_wrong_style.c:12: the variable has no doc comment.
+src/more_wrong_style.c:11: the macro has no doc comment.
+src/more_wrong_style.c:13: indent with spaces, not with a tab.
 src/more_wrong_style.c:13: the variable has no doc comment.
-src/more_wrong_style.c:14: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:14: the variable has no doc comment.
 src/more_wrong_style.c:15: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:15: the variable has no doc comment.
+src/more_wrong_style.c:16: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:16: the variable has no doc comment.
-src/more_wrong_style.c:24: the function has no doc comment.
-src/more_wrong_style.c:41: write the * of a result next to its type: char* name(...).
-src/more_wrong_style.c:53: the doc comment has 1 @param, and the function 2 parameters.
-src/more_wrong_style.c:53: the doc comment says "@return ": write "@return int".
-src/more_wrong_style.c:66: the doc comment says "@param size_t more": write "@param int more".
-src/more_wrong_style.c:66: the doc comment says "@return unsigned long": write "@return unsigned long long".
-src/more_wrong_style.c:71: leave out the cast of malloc, calloc and realloc.
-src/more_wrong_style.c:72: write a cast without a space: (int)value.
+src/more_wrong_style.c:17: the variable has no doc comment.
+src/more_wrong_style.c:25: the function has no doc comment.
+src/more_wrong_style.c:42: write the * of a result next to its type: char* name(...).
+src/more_wrong_style.c:54: the doc comment has 1 @param, and the function 2 parameters.
+src/more_wrong_style.c:54: the doc comment says "@return ": write "@return int".
+src/more_wrong_style.c:67: the doc comment says "@param size_t more": write "@param int more".
+src/more_wrong_style.c:67: the doc comment says "@return unsigned long": write "@return unsigned long long".
 src/more_wrong_style.c:72: leave out the cast of malloc, calloc and realloc.
-src/more_wrong_style.c:73: write the * next to the name: char *name.
+src/more_wrong_style.c:73: write a cast without a space: (int)value.
+src/more_wrong_style.c:73: leave out the cast of malloc, calloc and realloc.
 src/more_wrong_style.c:74: write the * next to the name: char *name.
 src/more_wrong_style.c:75: write the * next to the name: char *name.
 src/more_wrong_style.c:76: write the * next to the name: char *name.
-src/more_wrong_style.c:82: put a space before the ( and the {.
-src/more_wrong_style.c:85: put the body between { and }, on lines of its own.
+src/more_wrong_style.c:77: write the * next to the name: char *name.
+src/more_wrong_style.c:83: put a space before the ( and the {.
 src/more_wrong_style.c:86: put the body between { and }, on lines of its own.
-src/more_wrong_style.c:87: put a space before the ( and the {.
-src/more_wrong_style.c:90: put a space before the ( and the {.
-src/more_wrong_style.c:95: put a space before the ( and the {.
-src/more_wrong_style.c:98: put the body between { and }, on lines of its own.
-src/more_wrong_style.c:101: put a space before the ( and the {.
-src/more_wrong_style.c:106: put a space before the ( and the {.
-src/more_wrong_style.c:110: put the { at the end of the line before it.
-src/more_wrong_style.c:113: put else on the line of the } before it.
-src/more_wrong_style.c:128: write a list without spaces inside: {1, 2}.
-src/more_wrong_style.c:128: give the struct, union or enum a name.
+src/more_wrong_style.c:87: put the body between { and }, on lines of its own.
+src/more_wrong_style.c:88: put a space before the ( and the {.
+src/more_wrong_style.c:91: put a space before the ( and the {.
+src/more_wrong_style.c:96: put a space before the ( and the {.
+src/more_wrong_style.c:99: put the body between { and }, on lines of its own.
+src/more_wrong_style.c:102: put a space before the ( and the {.
+src/more_wrong_style.c:107: put a space before the ( and the {.
+src/more_wrong_style.c:111: put the { at the end of the line before it.
+src/more_wrong_style.c:114: put else on the line of the } before it.
+src/more_wrong_style.c:129: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:129: give the struct, union or enum a name.
 src/more_wrong_style.c:130: give the struct, union or enum a name.
-src/more_wrong_style.c:134: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:136: write */ on a line of its own.
-src/more_wrong_style.c:136: write a cast without a space: (int)value.
-src/more_wrong_style.c:137: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:138: put an empty line above this comment: a new step starts here.
-src/more_wrong_style.c:139: put a space before the text of the comment.
-src/more_wrong_style.c:140: write the path whole, on the next line.
-src/more_wrong_style.c:143: indent with 2 spaces for each level.
-src/more_wrong_style.c:144: remove the spaces at the end of the line.
-src/more_wrong_style.c:147: write /** on a line of its own, and the text under it.
-src/more_wrong_style.c:150: write /** {@inheritdoc} */ on one line.
-src/more_wrong_style.c:154: write /** {@inheritdoc} */ on one line.
-src/more_wrong_style.c:157: write a comment outside a function as a doc comment, /** ... */.
-src/more_wrong_style.c:162: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:163: write */ on a line of its own.
-src/more_wrong_style.c:164: the function has no doc comment.
-src/more_wrong_style.c:174: the doc comment has a @return, and the function returns nothing.
-src/more_wrong_style.c:183: the doc comment has 1 @param, and the function 0 parameters.
-src/more_wrong_style.c:191: write */ on a line of its own.
-src/more_wrong_style.c:193: put the { at the end of the line before it.
-src/more_wrong_style.c:201: put an empty line above this comment, as between two fields.
-src/more_wrong_style.c:205: write /** on a line of its own, and the text under it.
-src/more_wrong_style.c:206: the doc comment of the field says "@var int third. */": write "@var int third.".
-src/more_wrong_style.c:210: the doc comment of the field says "@var int fourth": write "@var int fourth.".
-src/more_wrong_style.c:211: put an empty line above this comment: a new step starts here.
-src/more_wrong_style.c:211: write a comment outside a function as a doc comment, /** ... */.
-src/more_wrong_style.c:212: the field has no doc comment.
-src/more_wrong_style.c:214: the field has no doc comment.
-src/more_wrong_style.c:217: the type has no doc comment.
-src/more_wrong_style.c:218: the field has no doc comment.
-src/more_wrong_style.c:220: the variable has no doc comment.
+src/more_wrong_style.c:131: give the struct, union or enum a name.
+src/more_wrong_style.c:135: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:137: write */ on a line of its own.
+src/more_wrong_style.c:137: write a cast without a space: (int)value.
+src/more_wrong_style.c:138: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:139: put an empty line above this comment: a new step starts here.
+src/more_wrong_style.c:140: put a space before the text of the comment.
+src/more_wrong_style.c:141: write the path whole, on the next line.
+src/more_wrong_style.c:144: indent with 2 spaces for each level.
+src/more_wrong_style.c:145: remove the spaces at the end of the line.
+src/more_wrong_style.c:148: write /** on a line of its own, and the text under it.
+src/more_wrong_style.c:151: write /** {@inheritdoc} */ on one line.
+src/more_wrong_style.c:155: write /** {@inheritdoc} */ on one line.
+src/more_wrong_style.c:158: write a comment outside a function as a doc comment, /** ... */.
+src/more_wrong_style.c:163: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:164: write */ on a line of its own.
+src/more_wrong_style.c:165: the function has no doc comment.
+src/more_wrong_style.c:175: the doc comment has a @return, and the function returns nothing.
+src/more_wrong_style.c:184: the doc comment has 1 @param, and the function 0 parameters.
+src/more_wrong_style.c:192: write */ on a line of its own.
+src/more_wrong_style.c:194: put the { at the end of the line before it.
+src/more_wrong_style.c:202: put an empty line above this comment, as between two fields.
+src/more_wrong_style.c:206: write /** on a line of its own, and the text under it.
+src/more_wrong_style.c:207: the doc comment of the field says "@var int third. */": write "@var int third.".
+src/more_wrong_style.c:211: the doc comment of the field says "@var int fourth": write "@var int fourth.".
+src/more_wrong_style.c:212: put an empty line above this comment: a new step starts here.
+src/more_wrong_style.c:212: write a comment outside a function as a doc comment, /** ... */.
+src/more_wrong_style.c:213: the field has no doc comment.
+src/more_wrong_style.c:215: the field has no doc comment.
+src/more_wrong_style.c:218: the type has no doc comment.
+src/more_wrong_style.c:219: the field has no doc comment.
 src/more_wrong_style.c:221: the variable has no doc comment.
-src/more_wrong_style.c:222: put the { at the end of the line before it.
-src/more_wrong_style.c:233: write a cast without a space: (int)value.
+src/more_wrong_style.c:222: the variable has no doc comment.
+src/more_wrong_style.c:223: put the { at the end of the line before it.
 src/more_wrong_style.c:234: write a cast without a space: (int)value.
 src/more_wrong_style.c:235: write a cast without a space: (int)value.
 src/more_wrong_style.c:236: write a cast without a space: (int)value.
@@ -92,67 +91,68 @@ src/more_wrong_style.c:250: write a cast without a space: (int)value.
 src/more_wrong_style.c:251: write a cast without a space: (int)value.
 src/more_wrong_style.c:252: write a cast without a space: (int)value.
 src/more_wrong_style.c:253: write a cast without a space: (int)value.
-src/more_wrong_style.c:256: write the * next to the name: char *name.
-src/more_wrong_style.c:256: leave out the cast of malloc, calloc and realloc.
+src/more_wrong_style.c:254: write a cast without a space: (int)value.
 src/more_wrong_style.c:257: write the * next to the name: char *name.
+src/more_wrong_style.c:257: leave out the cast of malloc, calloc and realloc.
 src/more_wrong_style.c:258: write the * next to the name: char *name.
-src/more_wrong_style.c:261: write the * next to the name: char *name.
-src/more_wrong_style.c:261: the variable has no doc comment.
+src/more_wrong_style.c:259: write the * next to the name: char *name.
 src/more_wrong_style.c:262: write the * next to the name: char *name.
 src/more_wrong_style.c:262: the variable has no doc comment.
-src/more_wrong_style.c:263: write a list without spaces inside: {1, 2}.
-src/more_wrong_style.c:263: give the struct, union or enum a name.
+src/more_wrong_style.c:263: write the * next to the name: char *name.
 src/more_wrong_style.c:263: the variable has no doc comment.
-src/more_wrong_style.c:272: write the comment of a step with //.
-src/more_wrong_style.c:272: write /** on a line of its own, and the text under it.
-src/more_wrong_style.c:274: write the comment of a step with //.
-src/more_wrong_style.c:274: write /** on a line of its own, and the text under it.
-src/more_wrong_style.c:275: put else on the line of the } before it.
-src/more_wrong_style.c:276: put a space before the ( and the {.
-src/more_wrong_style.c:278: put a space before the ( and the {.
-src/more_wrong_style.c:278: put else on the line of the } before it.
-src/more_wrong_style.c:278: the variable has no doc comment.
-src/more_wrong_style.c:280: write a cast without a space: (int)value.
-src/more_wrong_style.c:286: the doc comment says "@return ": write "@return int".
-src/more_wrong_style.c:297: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:264: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:264: give the struct, union or enum a name.
+src/more_wrong_style.c:264: the variable has no doc comment.
+src/more_wrong_style.c:273: write the comment of a step with //.
+src/more_wrong_style.c:273: write /** on a line of its own, and the text under it.
+src/more_wrong_style.c:275: write the comment of a step with //.
+src/more_wrong_style.c:275: write /** on a line of its own, and the text under it.
+src/more_wrong_style.c:276: put else on the line of the } before it.
+src/more_wrong_style.c:277: put a space before the ( and the {.
+src/more_wrong_style.c:279: put a space before the ( and the {.
+src/more_wrong_style.c:279: put else on the line of the } before it.
+src/more_wrong_style.c:279: the variable has no doc comment.
+src/more_wrong_style.c:281: write a cast without a space: (int)value.
+src/more_wrong_style.c:287: the doc comment says "@return ": write "@return int".
 src/more_wrong_style.c:298: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:299: write a list without spaces inside: {1, 2}.
-src/more_wrong_style.c:300: remove the spaces at the end of the line.
-src/more_wrong_style.c:303: give the struct, union or enum a name.
-src/more_wrong_style.c:306: put a space before the ( and the {.
-src/more_wrong_style.c:309: write a list without spaces inside: {1, 2}.
-src/more_wrong_style.c:315: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:315: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:300: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:301: remove the spaces at the end of the line.
+src/more_wrong_style.c:304: give the struct, union or enum a name.
+src/more_wrong_style.c:307: put a space before the ( and the {.
+src/more_wrong_style.c:310: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:316: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:316: write a cast without a space: (int)value.
-src/more_wrong_style.c:317: write */ on a line of its own.
-src/more_wrong_style.c:318: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:319: write */ on a line of its own.
-src/more_wrong_style.c:319: write a list without spaces inside: {1, 2}.
-src/more_wrong_style.c:335: the doc comment has 0 @param, and the function 1 parameters.
-src/more_wrong_style.c:335: the doc comment says "@return ": write "@return char**".
-src/more_wrong_style.c:348: the doc comment says "@return ": write "@return int".
-src/more_wrong_style.c:366: put a space before the text of the comment.
-src/more_wrong_style.c:373: write */ on a line of its own.
-src/more_wrong_style.c:375: write /** {@inheritdoc} */ on one line.
-src/more_wrong_style.c:376: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
-src/more_wrong_style.c:378: the variable has no doc comment.
-src/more_wrong_style.c:381: put a space before the text of the comment.
-src/more_wrong_style.c:394: the field has no doc comment.
-src/more_wrong_style.c:397: the type has no doc comment.
-src/more_wrong_style.c:402: the doc comment of the field says "@var ": write "@var int same.".
-src/more_wrong_style.c:405: the type has no doc comment.
-src/more_wrong_style.c:408: the type has no doc comment.
-src/more_wrong_style.c:411: the variable has no doc comment.
+src/more_wrong_style.c:316: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:317: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:317: write a cast without a space: (int)value.
+src/more_wrong_style.c:318: write */ on a line of its own.
+src/more_wrong_style.c:319: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:320: write */ on a line of its own.
+src/more_wrong_style.c:320: write a list without spaces inside: {1, 2}.
+src/more_wrong_style.c:336: the doc comment has 0 @param, and the function 1 parameters.
+src/more_wrong_style.c:336: the doc comment says "@return ": write "@return char**".
+src/more_wrong_style.c:349: the doc comment says "@return ": write "@return int".
+src/more_wrong_style.c:367: put a space before the text of the comment.
+src/more_wrong_style.c:374: write */ on a line of its own.
+src/more_wrong_style.c:376: write /** {@inheritdoc} */ on one line.
+src/more_wrong_style.c:377: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:379: the variable has no doc comment.
+src/more_wrong_style.c:382: put a space before the text of the comment.
+src/more_wrong_style.c:395: the field has no doc comment.
+src/more_wrong_style.c:398: the type has no doc comment.
+src/more_wrong_style.c:403: the doc comment of the field says "@var ": write "@var int same.".
+src/more_wrong_style.c:406: the type has no doc comment.
+src/more_wrong_style.c:409: the type has no doc comment.
+src/more_wrong_style.c:412: the variable has no doc comment.
 src/more_wrong_style.h:5: put a space before the text of the comment.
-src/more_wrong_style.h:7: start the header with #ifndef MORE_WRONG_STYLE_H.
-src/more_wrong_style.h:8: the macro has no doc comment.
-src/more_wrong_style.h:8: write #define MORE_WRONG_STYLE_H under the #ifndef.
-src/more_wrong_style.h:10: write #include <missing.h>: quotes are for the library's own headers.
-src/more_wrong_style.h:31: the doc comment of the field says "@var int second.": write "@var int  second.".
-src/more_wrong_style.h:42: the doc comment says "@param int first": write "@param int second".
-src/more_wrong_style.h:42: the doc comment says "@param int second": write "@param int first".
-src/more_wrong_style.h:43: the function has no doc comment.
-src/more_wrong_style.h:45: one header has one include guard.
-src/more_wrong_style.h:50: write a comment outside a function as a doc comment, /** ... */.
+src/more_wrong_style.h:8: start the header with #ifndef MORE_WRONG_STYLE_H.
+src/more_wrong_style.h:9: the macro has no doc comment.
+src/more_wrong_style.h:9: write #define MORE_WRONG_STYLE_H under the #ifndef.
+src/more_wrong_style.h:11: write #include <missing.h>: quotes are for the library's own headers.
+src/more_wrong_style.h:32: the doc comment of the field says "@var int second.": write "@var int  second.".
+src/more_wrong_style.h:43: the doc comment says "@param int first": write "@param int second".
+src/more_wrong_style.h:43: the doc comment says "@param int second": write "@param int first".
+src/more_wrong_style.h:44: the function has no doc comment.
+src/more_wrong_style.h:46: one header has one include guard.
+src/more_wrong_style.h:51: write a comment outside a function as a doc comment, /** ... */.
 src/more_wrong_style.h: end the header with #endif // MORE_WRONG_STYLE_H.

@@ -146,8 +146,8 @@ static int example_all_positive(const int *numbers) {
  */
 static int example_add_pairs(size_t (*next)(void *), int *values) {
   const int pairs[][2] = {
-    {1, 2},   // The first pair.
-    {3, 4}
+    {1, 2}, // The first pair.
+    {3, 4},
   };
   int total = (int)UINT64_C(0);
   for (size_t i = 0, j = 1; i < 2; i++, j--) {

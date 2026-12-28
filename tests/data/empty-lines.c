@@ -26,7 +26,7 @@ int count_marks(const char *text) {
 
   // With an empty line: right.
   if (count > limits[1]) {
-    return limits[1];  // At the end of a line: right.
+    return limits[1]; // At the end of a line: right.
     // Behind a statement with a note.
   }
 
@@ -79,5 +79,5 @@ struct counts {
  */
 enum mark {
   MARK_NONE,
-  MARK_HASH
+  MARK_HASH,
 };

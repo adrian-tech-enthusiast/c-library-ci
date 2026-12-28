@@ -2,6 +2,7 @@
  * @file file_comment_without_a_sentence.c
  * @brief
  */
+
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>

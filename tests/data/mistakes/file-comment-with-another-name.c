@@ -2,6 +2,7 @@
  * @file example.c
  * @brief Add 1 to a value.
  */
+
 #include <assert.h>
 #include <ctype.h>
 #include <errno.h>

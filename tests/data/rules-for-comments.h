@@ -25,7 +25,7 @@ enum rules_shade {
   RULES_DARK,
   RULES_GRAY, // Half of it is seen.
   RULES_LIGHT,
-  RULES_BRIGHT = 9
+  RULES_BRIGHT = 9,
 };
 
 /**

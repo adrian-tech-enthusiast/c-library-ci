@@ -14,4 +14,3 @@ static int example_zero(void) {
 static void example_forget(void) {
   example_zero();
 }
-

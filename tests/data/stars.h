@@ -2,6 +2,7 @@
  * @file stars.h
  * @brief Hold the stars of a header.
  */
+
 #ifndef STARS_H
 #define STARS_H
 

@@ -12,8 +12,9 @@
 # Outside a function every comment is a doc comment, /** ... */, and everything that
 # stands there has one. Macros and variables on lines without an empty one between
 # them share the one above the first. Inside a function, a // comment stands above
-# each step. A note at the end of a line is a // too. Behind a step, a comment has an
-# empty line above it, so the steps stand apart like the paragraphs of a text.
+# each step. A note at the end of a line is a // too, one space behind the code. Behind a
+# step, a comment has an empty line above it, so the steps stand apart like the
+# paragraphs of a text.
 #
 # A function, its parameters and its opening brace stand on one line, so one
 # line holds all that a doc comment has to match.
@@ -88,6 +89,7 @@ LONELY_DOC_START_PATTERN='^ */\*\*$';
 LONELY_COMMENT_END_PATTERN='^ *\*/$';
 COMMENT_START_PATTERN='^ */\*';
 INHERITED_PATTERN='^ */\*\* \{@inheritdoc\} \*/$';
+ONE_SPACE_PATTERN='[^ ] $';
 TODO_PATTERN='(^|[^A-Za-z_])TODO([^A-Za-z_]|$)';
 ISSUE_PATTERN='#[0-9]';
 # A note that is a statement: a call, a return, or a variable that is set.
@@ -629,6 +631,21 @@ check_directive() {
   fi;
 }
 
+# Function to check that a note at the end of a line of code stands one space behind it.
+#
+# Arguments:
+#   $1 - The comment, which starts on the current line.
+#
+# Usage:
+#   check_note_place '// It fits.';
+check_note_place() {
+  local text=$1;
+  local before=${LINE%"$text"};
+  if [[ "$text" == '//'* && -n "$CODE" && ! "$before" =~ $ONE_SPACE_PATTERN ]]; then
+    report 'write one space between the code and its note.';
+  fi;
+}
+
 # Function to check the text of a comment: a TODO has an issue, and a // is no code.
 #
 # Arguments:
@@ -754,6 +771,9 @@ check_line() {
     read_comment;
     if [ -z "$CODE" ]; then
       if [[ "$GOES_ON" -eq 0 && "$IS_FILE_COMMENT" -eq 1 ]]; then
+        if [ -n "${FILE_LINES[NUMBER]:-}" ]; then
+          report 'put an empty line under the block that says what the file is.';
+        fi;
         IS_FILE_COMMENT=0;
         forget_comment;
       fi;
@@ -821,10 +841,14 @@ check_file() {
     IS_IN_COMMENT=${STARTS_IN_COMMENT[NUMBER]:-0};
     GOES_ON=${STARTS_IN_COMMENT[NUMBER + 1]:-0};
     if [ -n "${COMMENT_TEXTS[NUMBER]:-}" ]; then
+      check_note_place "${COMMENT_TEXTS[NUMBER]}";
       check_comment_text "${COMMENT_TEXTS[NUMBER]}";
     fi;
     check_line;
   done;
+  if [[ "${#FILE_LINES[@]}" -gt 0 && -z "$LINE" ]]; then
+    echo "$FILE:${#FILE_LINES[@]}: remove the empty line at the end of the file.";
+  fi;
   if [[ -n "$GUARD" && "${#FILE_LINES[@]}" -gt 0 && "$LINE" != "#endif // $GUARD" ]]; then
     echo "$FILE: end the header with #endif // $GUARD.";
   fi;

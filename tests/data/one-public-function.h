@@ -44,6 +44,6 @@ int example_apply(int pick(int value), int value);
  *   The value, or NULL.
  */
 static inline int* twice(int *value) {
-  return abs(*value) > 1 ? value : NULL;
+  return (abs(*value) > 1) ? value : NULL;
 }
 /** {@inheritdoc} */

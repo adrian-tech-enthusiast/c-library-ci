@@ -10,4 +10,3 @@
 static int has_one_digit(int number) {
   return (number >= 0) & (number < 10);
 }
-
