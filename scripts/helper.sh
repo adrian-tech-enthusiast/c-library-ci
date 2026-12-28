@@ -982,7 +982,7 @@ check_visible_names() {
     is_public[$declared_name]=1;
   done < <(
     grep -oE '[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\(' <<< "$declarations" | tr -d '([:blank:]';
-    sed -nE 's/^[[:space:]]*extern[[:space:]].*[^A-Za-z0-9_]([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*(\[[^]]*\])*;.*/\1/p' <<< "$declarations"
+    sed -nE 's/^[[:space:]]*extern[[:space:]].*[^A-Za-z0-9_]([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*(\[[^]]*\])*;.*/\1/p' <<< "$declarations";
   );
   visible_names=$(nm --dynamic --defined-only --format=posix "$library_file");
   if [ $? -ne 0 ]; then
