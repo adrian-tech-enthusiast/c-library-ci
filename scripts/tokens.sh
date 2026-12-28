@@ -13,6 +13,9 @@
 # Spaces are not kept. A comment or a text that never ends is no token: its
 # first mark is one, and what follows is code.
 #
+# check_each_block() gives the code of a file to a check in FILE_LINES. A C file is one block.
+# A README has as many as it has blocks in C, so its examples get the same checks.
+#
 # With SPLITS_DIRECTIVES=1, the tokens of a directive follow it, without the #. They
 # stand on the lines that its text has.
 #
@@ -25,6 +28,14 @@
 # Whether the tokens of a directive are wanted one by one. A script sets it to 1
 # after it has loaded this file.
 SPLITS_DIRECTIVES=0;
+
+# How many lines of the file stand above FILE_LINES: some for a block of a README, and none
+# for a C file. A check adds them to the number of each line that it names.
+LINES_ABOVE=0;
+
+# The start and the end of a block in a README, and the start of one in C.
+FENCE_PATTERN='^[[:blank:]]*```';
+CODE_FENCE_PATTERN='^[[:blank:]]*```[cC][[:blank:]]*$';
 
 # What the kinds with a pattern of their own look like. A \ takes the character
 # after it along, also when that is the end of the line.
@@ -192,6 +203,52 @@ read_file_lines() {
     text=${text//$'\r\n'/$'\n'};
     text=${text//$'\r'/$'\n'};
     mapfile -t FILE_LINES <<< "$text";
+  fi;
+}
+
+# Function to give the code of a file to a check, which finds it in FILE_LINES: the whole of a
+# C file, and each C block of a README on its own. The spaces in front of a block, such as in a
+# list, aren't part of its code. The lines of the file are in FILE_LINES already.
+#
+# Arguments:
+#   $1 - The file.
+#   $2 - The function that checks one block. It gets no arguments.
+#
+# Usage:
+#   check_each_block README.md check_code;
+check_each_block() {
+  local file=$1;
+  local check=$2;
+  local file_lines=("${FILE_LINES[@]}");
+  local number=0;
+  local line='';
+  local indent='';
+  local is_code=0;
+  LINES_ABOVE=0;
+  if [[ "$file" != *.md ]]; then
+    "$check";
+    return;
+  fi;
+  FILE_LINES=();
+  for number in "${!file_lines[@]}"; do
+    line=${file_lines[number]};
+    if [[ "$is_code" -eq 1 && ! "$line" =~ $FENCE_PATTERN ]]; then
+      FILE_LINES+=("${line#"$indent"}");
+      continue;
+    fi;
+    if [ "$is_code" -eq 1 ]; then
+      "$check";
+      FILE_LINES=();
+      is_code=0;
+    elif [[ "$line" =~ $CODE_FENCE_PATTERN ]]; then
+      is_code=1;
+      indent=${line%%'`'*};
+      LINES_ABOVE=$((number + 1));
+    fi;
+  done;
+  # A block without an end goes on to the end of the file.
+  if [ "$is_code" -eq 1 ]; then
+    "$check";
   fi;
 }
 

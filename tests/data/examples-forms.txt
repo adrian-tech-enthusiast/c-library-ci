@@ -1,0 +1,6 @@
+README.md:43: compare is_ready with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
+README.md:52: write parentheses around the comparison: is_full = (count == limit). An = and an == beside each other are easy to mix up.
+README.md:55: end the last line of the list with a comma too: then a new line changes no other one.
+README.md:57: compare is_full with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
+README.md:57: write brackets behind sizeof, such as sizeof(*name): a type needs them, so everything has them.
+README.md:72: a bracket has no partner; each branch of an #if must have both.

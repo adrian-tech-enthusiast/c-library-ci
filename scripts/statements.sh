@@ -1225,6 +1225,41 @@ find_messages() {
   done;
 }
 
+# Function to check the code in FILE_LINES, and to print its problems.
+#
+# Usage:
+#   check_code;
+check_code() {
+  find_code;
+  if [ "$UNPAIRED_LINE" -gt 0 ]; then
+    print_problems "$FILE";
+    return;
+  fi;
+  find_messages "$FILE";
+  find_split_lines;
+  find_shared_lines;
+  find_steps;
+  find_unclear_conditions;
+  find_calls;
+  find_long_functions "$FILE";
+  find_crowded_statements;
+  find_directives;
+  find_gotos;
+  find_changed_parameters;
+  find_changed_counters;
+  find_static_variables "$FILE";
+  find_needless_consts;
+  find_late_includes;
+  find_prototypes;
+  find_changing_questions "$FILE";
+  if [[ "$FILE" == *.h ]]; then
+    find_header_code;
+  else
+    find_externs;
+  fi;
+  print_problems "$FILE";
+}
+
 # Function to check one file, and to print its problems.
 #
 # Arguments:
@@ -1233,35 +1268,9 @@ find_messages() {
 # Usage:
 #   check_file src/csv.c;
 check_file() {
-  local file=$1;
-  read_code "$file" || return 1;
-  if [ "$UNPAIRED_LINE" -gt 0 ]; then
-    print_problems "$file";
-    return;
-  fi;
-  find_messages "$file";
-  find_split_lines;
-  find_shared_lines;
-  find_steps;
-  find_unclear_conditions;
-  find_calls;
-  find_long_functions "$file";
-  find_crowded_statements;
-  find_directives;
-  find_gotos;
-  find_changed_parameters;
-  find_changed_counters;
-  find_static_variables "$file";
-  find_needless_consts;
-  find_late_includes;
-  find_prototypes;
-  find_changing_questions "$file";
-  if [[ "$file" == *.h ]]; then
-    find_header_code;
-  else
-    find_externs;
-  fi;
-  print_problems "$file";
+  FILE=$1;
+  read_file_lines "$FILE" || return 1;
+  check_each_block "$FILE" check_code;
 }
 
 check_side_by_side check_file "$@";

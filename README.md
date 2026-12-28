@@ -485,6 +485,8 @@ is likely to use. For `size_t` and `NULL` every header does that has them, and `
 
 A line `#include` in a comment is no line of the file, and nobody looks for its header.
 
+The job looks at the [examples of the README](#the-readmes-examples) in the same way.
+
 The check may miss a line without a use, because a word of the file can be a name of the header by
 accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it is.
 
@@ -549,6 +551,10 @@ the log says how many there are, so that you notice an example that isn't checke
 
 In both, the installed headers are included with angle brackets: `#include <json.h>`.
 
+An example is the first code of a library that most people read, and often the only one. So the C blocks
+have the same [layout](#the-code-style), statements and forms as the files, and the log names the line of
+the README. They need no doc comments, because the text around them says what they show.
+
 The job links an example with everything in `LINK`, and a user has only what the README says. So when the
 README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`, one of them has
 to link the example too, and each command has to link one of the examples.
@@ -590,11 +596,14 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.26.0 to v1.27.0,** a library needs this one, when it has threads:
+**From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names each
+place:
 
 | What | Where |
 |---|---|
-| `THREADS="yes"`, when a file includes `<threads.h>`; the log names the file | `library.conf` |
+| the layout, the statements and the forms of the code also in [the examples](#the-readmes-examples), without doc comments | `README.md` |
+| the headers that each example uses, in their order | `README.md` |
+| `THREADS="yes"`, when a file includes `<threads.h>`: then the job `thread-sanitizer` runs | `library.conf` |
 
 **From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
 place, and none of them changes the compiled code:
