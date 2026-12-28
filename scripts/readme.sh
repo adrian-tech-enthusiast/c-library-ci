@@ -8,6 +8,10 @@
 # under the GPL also says how somebody can contribute, in "## Contributing": the license
 # asks more of a contribution than others do.
 #
+# A README that tells how to install the library from its clone names both steps. In a fresh
+# clone nothing is built yet, so ".github/build.sh install" alone ends with an error. The steps
+# stand in one sentence, which is the same in every library, or in blocks of code.
+#
 # A line of text has at most 100 characters, so that a change shows only what changed. A
 # table, a block of code and a link that is longer on its own can't be split, so they
 # are left out. The script prints each place, and ends with 1 when there is one.
@@ -29,6 +33,7 @@ MAX_LINE_LENGTH=100;
 DESIGN_SECTION='## How it is built';
 CONTRIBUTING_SECTION='## Contributing';
 GPL_PATTERN='GNU GENERAL PUBLIC LICENSE';
+BUILD_SENTENCE='To build the library yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.';
 
 # What the README looks like.
 HEADING_PATTERN='^##?[[:blank:]]';
@@ -36,6 +41,8 @@ FENCE_PATTERN='^[[:blank:]]*(```|~~~)';
 TABLE_PATTERN='^[[:blank:]]*\|';
 LONELY_WORD_PATTERN='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)?[^[:blank:]]+$';
 SOURCE_PATTERN='([A-Za-z0-9_.-]+\.c)([^A-Za-z0-9_]|$)';
+BUILD_PATTERN='^[[:blank:]]*\.github/build\.sh[[:blank:]]*(#.*)?$';
+INSTALL_PATTERN='\.github/build\.sh install([^A-Za-z0-9_-]|$)';
 
 # Function to print a problem of the README.
 #
@@ -87,8 +94,51 @@ keep_sources() {
   done;
 }
 
-# Function to read the README: its long lines, its sections, and the sources that the
-# section about the design names.
+# Function to keep the text without its line breaks, and to remember where it names the install
+# step.
+#
+# Arguments:
+#   $1 - A line of text.
+#   $2 - Its number.
+#
+# Usage:
+#   keep_text 'run `.github/build.sh`, and then' 12;
+keep_text() {
+  local line=$1;
+  local number=$2;
+  local -a words=();
+  read -r -a words <<< "$line";
+  TEXT="$TEXT ${words[*]}";
+  # The step can go on from the line before.
+  if [[ -z "$INSTALL_LINE" && "$LAST_TEXT ${words[*]}" =~ $INSTALL_PATTERN ]]; then
+    INSTALL_LINE=$number;
+  fi;
+  LAST_TEXT=${words[*]};
+}
+
+# Function to look for the two steps in a line of code. The first one counts when it stands
+# before the install step, in the same section.
+#
+# Arguments:
+#   $1 - The line.
+#   $2 - Its number.
+#
+# Usage:
+#   keep_code 'sudo .github/build.sh install' 12;
+keep_code() {
+  local line=$1;
+  local number=$2;
+  if [[ "$line" =~ $BUILD_PATTERN ]]; then
+    IS_BUILT=1;
+  fi;
+  if [[ "$line" =~ $INSTALL_PATTERN ]]; then
+    INSTALL_LINE=${INSTALL_LINE:-$number};
+    HAS_BOTH_STEPS=$((HAS_BOTH_STEPS | IS_BUILT));
+  fi;
+}
+
+# Function to read the README: its long lines, its sections, the sources that the section about
+# the design names, and how to build the library.
 #
 # Usage:
 #   read_readme;
@@ -106,10 +156,14 @@ read_readme() {
     fi;
     if [ "$is_code" -eq 0 ]; then
       check_length "$line" "$number";
+      keep_text "$line" "$number";
       if [[ "$line" =~ $HEADING_PATTERN ]]; then
         section=$line;
         HAS_SECTION[$section]=1;
+        IS_BUILT=0;
       fi;
+    else
+      keep_code "$line" "$number";
     fi;
     if [ "$section" = "$DESIGN_SECTION" ]; then
       keep_sources "$line" "$number";
@@ -146,18 +200,35 @@ check_design() {
   done < <(printf '%s\n' "${!NAMED_SOURCES[@]}" | sort);
 }
 
+# Function to check that a README which names the install step names the build before it.
+#
+# Usage:
+#   check_build_steps;
+check_build_steps() {
+  if [[ -z "$INSTALL_LINE" || "$HAS_BOTH_STEPS" -eq 1 || "$TEXT" == *"$BUILD_SENTENCE"* ]]; then
+    return;
+  fi;
+  report "$README:$INSTALL_LINE" "tell both steps in these words: \"$BUILD_SENTENCE\" In a fresh clone nothing is built, so the second step alone ends with an error.";
+}
+
 README=$1;
 LICENSE=$2;
 shift 2;
 STATUS=0;
 declare -A HAS_SECTION=();
 declare -A NAMED_SOURCES=();
+TEXT='';
+LAST_TEXT='';
+INSTALL_LINE='';
+IS_BUILT=0;
+HAS_BOTH_STEPS=0;
 
 if [ ! -r "$README" ]; then
   echo "Error: cannot read $README." >&2;
   exit 1;
 fi;
 read_readme;
+check_build_steps;
 if [ "$#" -gt 0 ]; then
   check_design "$@";
 fi;

@@ -278,6 +278,22 @@ expect_report() {
   fi;
 }
 
+# Function to check that a script reports nothing on some files.
+#
+# Arguments:
+#   $1 - The script.
+#   $2... - What the script gets: the files to check, from the library's folder.
+#
+# Usage:
+#   expect_no_report readme.sh README.md LICENSE;
+expect_no_report() {
+  local script=$1;
+  shift;
+  if ! "$REPOSITORY_PATH/scripts/$script" "$@" > "$CASE_PATH/report.log" 2>&1; then
+    report "$script fails; expected: passes. $(cat "$CASE_PATH/report.log")";
+  fi;
+}
+
 # Function to take the example code out of the README, and leave its badges.
 #
 # Usage:
@@ -1377,6 +1393,36 @@ case_a_job_without_a_reason() {
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
   expect_failures 'unit-tests' 'src/example.c:24: malloc() has one place: take liballocator.';
+}
+
+# The way to install a library from its clone: both steps in the one sentence of all libraries,
+# with any line breaks, or both in blocks of code of one section. A README without the way
+# passes too.
+case_a_readme_with_the_way_to_build() {
+  local fence='```';
+  printf '%s\n' '# libexample' '## Requirements' '`.github/build.sh` fetches the header.' > README.md;
+  expect_no_report readme.sh README.md LICENSE;
+  printf '%s\n' '# libexample' '## Installation' 'It is small. To build the library yourself, clone the repository, run' '`.github/build.sh`, and then `sudo' \
+    '.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`. It is fast.' > README.md;
+  expect_no_report readme.sh README.md LICENSE;
+  printf '%s\n' '# libexample' '## Installation' "$fence" '.github/build.sh   # and its tests' "$fence" 'Then:' "$fence" 'sudo .github/build.sh install' "$fence" > README.md;
+  expect_no_report readme.sh README.md LICENSE;
+}
+
+# The install step alone; both steps in other words; and in blocks of code the build behind the
+# install step, in another section, or with a job that builds no library.
+case_a_readme_that_installs_what_nobody_built() {
+  local fence='```';
+  local problem='tell both steps in these words: "To build the library yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`." In a fresh clone nothing is built, so the second step alone ends with an error.';
+  printf '%s\n' '# libexample' '## Installation' 'Clone the repository and run `.github/build.sh install`.' > README.md;
+  printf '%s\n' "README.md:3: $problem" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
+  printf '%s\n' '# libexample' '## Installation' 'To build both yourself, run `.github/build.sh`, and then `sudo .github/build.sh' 'install`.' > README.md;
+  printf '%s\n' "README.md:4: $problem" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
+  printf '%s\n' '# libexample' '## Tests' "$fence" '.github/build.sh' '.github/build.sh linters' "$fence" '## Installation' "$fence" '.github/build.sh linters' 'sudo .github/build.sh install' '.github/build.sh' "$fence" > README.md;
+  printf '%s\n' "README.md:10: $problem" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
 }
 
 case_a_readme_without_code() {

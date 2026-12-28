@@ -312,9 +312,17 @@ the unit tests job asks the library's README for the section `## How it is built
 
 The way of one call through the parts belongs there too, but nobody can check that.
 
-The job looks at two more things. A line of the README has at most 100 characters, but for a table, a block
-of code and a link that is longer on its own. And a library under the GPL has a section
-`## Contributing`, because its license asks more of a contribution than others do.
+The job looks at three more things. A line of the README has at most 100 characters, but for a table, a
+block of code and a link that is longer on its own. A library under the GPL has a section
+`## Contributing`, because its license asks more of a contribution than others do. And a README that names
+`.github/build.sh install` tells both steps, because in a fresh clone nothing is built yet, and the second
+step alone ends with an error. The sentence is the same in every library, with any line breaks:
+
+> To build the library yourself, clone the repository, run `.github/build.sh`, and then
+> `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+
+Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own before the
+second step.
 
 ### The tests
 
@@ -509,7 +517,13 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.19.0 to v1.20.0,** a library needs one change in the same pull request:
+**From v1.20.0 to v1.21.0,** a library needs one change in the same pull request:
+
+| What | Where |
+|---|---|
+| the sentence about the two steps that build the library, as [above](#how-the-library-is-built) | `README.md` |
+
+**From v1.19.0 to v1.20.0,** it needs this one:
 
 | What | Where |
 |---|---|
