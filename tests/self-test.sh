@@ -956,6 +956,158 @@ case_a_pointer_to_a_function_in_two_places() {
   expect fails unit-tests 'has the same pointer to a function as';
 }
 
+# Function to copy the headers with functions for three types into the library, with the
+# list of what differs on purpose.
+#
+# Usage:
+#   add_three_types;
+add_three_types() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/three-types.h" include/three_types.h;
+  cp "$data_path/three-types-bounds.h" include/bounds.h;
+  cp "$data_path/three-types.txt" .github/types.txt;
+}
+
+# Function to compare what types.sh reports with the differences there are.
+#
+# Arguments:
+#   $1... - Each difference: the number of its line, and what the list would say of it.
+#
+# Usage:
+#   expect_differences '105: example_halff | return 0.25F * x; | return 0.5F * x;';
+expect_differences() {
+  {
+    echo "What differs from the function for double, and .github/types.txt doesn't name. Each line says what the function has, and what it should have:";
+    printf '  include/three_types.h:%s\n' "$@";
+  } > "$CASE_PATH/expected.txt";
+  expect_report types.sh "$CASE_PATH/expected.txt" .github/types.txt include/three_types.h;
+}
+
+# Function to change the header with the functions for three types, and to compare what
+# types.sh reports.
+#
+# Arguments:
+#   $1 - What the header holds once.
+#   $2 - What stands there instead.
+#   $3... - The differences (see expect_differences).
+#
+# Usage:
+#   expect_planted 'return 0.5F * x;' 'return 0.25F * x;' '105: example_halff | return 0.25F * x; | return 0.5F * x;';
+expect_planted() {
+  local old_text=$1;
+  local new_text=$2;
+  shift 2;
+  add_three_types;
+  replace include/three_types.h "$old_text" "$new_text";
+  expect_differences "$@";
+}
+
+# The same function for double, float and long double, with everything that is written in
+# another way for each type, and functions that only look like one of them.
+case_the_functions_for_three_types() {
+  local sum_differences=(
+    '235: example_sumf | A float would lose too much. | nothing'
+    '236: example_sumf | double sum = 0.0; | float sum = 0.0F;'
+    '238: example_sumf | sum += (double)values[i]; | sum += values[i];'
+    '240: example_sumf | return (float)sum; | return sum;'
+  );
+  add_three_types;
+  expect_no_report types.sh .github/types.txt include/bounds.h include/example.h include/three_types.h;
+  expect passes unit-tests;
+  rm .github/types.txt;
+  expect_no_report types.sh .github/types.txt include/bounds.h include/example.h;
+  expect_differences "${sum_differences[@]}";
+  expect fails unit-tests '  include/three_types.h:236: example_sumf | double sum = 0.0; | float sum = 0.0F;';
+  expect_reason 'cannot read include/none.h' types.sh .github/types.txt include/none.h;
+}
+
+# A mistake in one of the three functions.
+case_a_mistake_in_one_type() {
+  # Another number, another sign, and a number of the wrong type.
+  expect_planted 'return 0.5F * x;' 'return 0.25F * x;' '105: example_halff | return 0.25F * x; | return 0.5F * x;';
+  expect_planted '= expl(-half);' '= expl(half);' '196: example_curvel | long double value = expl(half); | long double value = expl(-half);';
+  expect_planted 'return 0.5L * x;' 'return 0.5 * x;' '118: example_halfl | return 0.5 * x; | return 0.5L * x;';
+  expect_planted '= 0x1p-3F;' '= 0x1p-3;' '168: example_curvef | float floor = 0x1p-3; // It is 0.125 here. | float floor = 0x1p-3F; // It is 0.125 here.';
+  expect_planted 'x, 1e2L)' 'x, 1e2)' '188: example_curvel | if (isnan(x) || !example_is_nearl(x, 1e2)) { | if (isnan(x) || !example_is_nearl(x, 1e2L)) {';
+
+  # A function for double, and a double.
+  expect_planted '= expl(' '= exp(' '196: example_curvel | long double value = exp(-half); | long double value = expl(-half);';
+  expect_planted '= example_halfl(' '= example_half(' '195: example_curvel | long double half = example_half(size); | long double half = example_halfl(size);';
+  expect_planted 'long double value = ' 'double value = ' '196: example_curvel | double value = expl(-half); | long double value = expl(-half);';
+  expect_planted 'return HUGE_VALF;' 'return HUGE_VAL;' '161: example_curvef | return HUGE_VAL; | return HUGE_VALF;';
+
+  # The comments.
+  expect_planted 'up to FLT_MAX.' 'up to DBL_MAX.' '98: example_halff | @param float x The number, up to DBL_MAX. | @param float x The number, up to FLT_MAX.';
+  expect_planted 'that example_is_nearf() refuses' 'that example_is_near() refuses' '151: example_curvef | The floats that example_is_near() refuses give an infinity. | The floats that example_is_nearf() refuses give an infinity.';
+  expect_planted $'It is never\n  // 0.' $'It is often\n  // 0.' '192: example_curvel | It is often 0. | It is never 0.';
+
+  expect_planted $' *   The values.\n * @param size_t count\n *   How many there are.\n *\n * @return float' $' *   The values.\n * @param size_t number\n *   How many there are.\n *\n * @return float' '228: example_sumf | @param size_t number How many there are. | @param size_t count How many there are.';
+
+  # A line too much, one that is missing, and an empty one, which is no difference.
+  expect_planted $'float value = expf(-half);\n' $'float value = expf(-half);\n\n  value += 1.0F;\n' '169: example_curvef | value += 1.0F; | nothing';
+  expect_planted $'  long double size = fabsl(x);\n' '' '194: example_curvel | nothing | long double size = fabsl(x);';
+  expect_planted $'  long double sum = 0.0L;\n' $'  // It starts at 0.\n  long double sum = 1.0L;\n' '255: example_suml | It starts at 0. | nothing' '256: example_suml | long double sum = 1.0L; | long double sum = 0.0L;';
+
+  # A mistake in the one for double is a difference of both others.
+  expect_planted 'double value = exp(-half);' 'double value = exp(half);' '167: example_curvef | float value = expf(-half); | float value = expf(half);' '196: example_curvel | long double value = expl(-half); | long double value = expl(half);';
+}
+
+# Two of the three functions, without the third one.
+case_a_function_that_misses_a_type() {
+  local line='  return x + x;';
+  printf '%s\n' 'double example_two(double x) {' "$line" '}' 'float example_twof(float x) {' "$line" '}' > include/three_types.h;
+  expect_differences '1: example_twol | nothing | example_two() for long double';
+  sed -i 's/example_twof(float/example_twol(long double/; s/^float/long double/' include/three_types.h;
+  expect_differences '1: example_twof | nothing | example_two() for float';
+  sed -i 's/example_two(double/example_twof(float/; s/^double/float/' include/three_types.h;
+  expect_differences '1: example_two | nothing | example_twof() for double';
+  mkdir -p .github;
+  echo 'include/three_types.h | example_two | nothing | example_twof() for double | nobody needs it' > .github/types.txt;
+  expect_no_report types.sh .github/types.txt include/three_types.h;
+
+  # A function for long double alone is none of the three.
+  printf '%s\n' 'long double example_two(long double x) {' "$line" '}' 'float example_twof(float x) {' "$line" '}' > include/one_type.h;
+  expect_no_report types.sh .github/types.txt include/three_types.h include/one_type.h;
+
+  # A third one with a wrong type is compared.
+  printf '%s\n' 'double example_two(double x) {' "$line" '}' >> include/three_types.h;
+  sed -i 's/^long double example_twol(long double/double example_twol(double/' include/three_types.h;
+  rm .github/types.txt;
+  expect_differences '4: example_twol | double example_twol(double x) { | long double example_twol(long double x) {';
+}
+
+# A line of the list names one difference, both sides of it, and says why.
+case_the_list_of_the_three_types() {
+  local start='include/three_types.h | example_sumf | ';
+  local wrong_line="no difference fits this line. Remove it, or write it as <file> | <function> | <what it has> | <what it should have> | <the reason>";
+  add_three_types;
+
+  # The function for double has changed, and the one for float hasn't.
+  replace include/three_types.h $'    sum += values[i];\n  }\n  return sum;\n}\n\n/**\n * Add up some values.\n *\n * @param const float' $'    sum -= values[i];\n  }\n  return sum;\n}\n\n/**\n * Add up some values.\n *\n * @param const float';
+  printf '%s\n' "What differs from the function for double, and .github/types.txt doesn't name. Each line says what the function has, and what it should have:" \
+    '  include/three_types.h:238: example_sumf | sum += (double)values[i]; | sum -= values[i];' \
+    '  include/three_types.h:257: example_suml | sum += values[i]; | sum -= values[i];' \
+    ".github/types.txt:5: $wrong_line: ${start}sum += (double)values[i]; | sum += values[i]; | the sum is a double" > "$CASE_PATH/expected.txt";
+  expect_report types.sh "$CASE_PATH/expected.txt" .github/types.txt include/three_types.h;
+
+  # A line without a reason, one that is there twice, and one with too few parts.
+  add_three_types;
+  sed -i '6s/ | the sum is a double$/ |/' .github/types.txt;
+  printf '%s\n' "${start}double sum = 0.0; | float sum = 0.0F; | the same line again" "${start}double sum" >> .github/types.txt;
+  printf '%s\n' ".github/types.txt:6: write the reason at the end, after a |: ${start}return (float)sum; | return sum; |" \
+    ".github/types.txt:7: $wrong_line: ${start}double sum = 0.0; | float sum = 0.0F; | the same line again" \
+    ".github/types.txt:8: $wrong_line: ${start}double sum" > "$CASE_PATH/expected.txt";
+  expect_report types.sh "$CASE_PATH/expected.txt" .github/types.txt include/three_types.h;
+
+  # Two equal differences need two lines.
+  add_three_types;
+  replace include/three_types.h '  float floor = 0x1p-3F; // It is 0.125 here.' $'  value += 1.0F;\n  float floor = 0x1p-3F; // It is 0.125 here.\n  value += 1.0F;';
+  echo 'include/three_types.h | example_curvef | value += 1.0F; | nothing | the first one' >> .github/types.txt;
+  expect_differences '170: example_curvef | value += 1.0F; | nothing';
+  echo 'include/three_types.h | example_curvef | value += 1.0F; | nothing | the second one' >> .github/types.txt;
+  expect_no_report types.sh .github/types.txt include/three_types.h;
+}
+
 # Conditions, answers, results that are dropped, and constants that were cut off.
 case_plain_conditions() {
   cp "$REPOSITORY_PATH/tests/data/plain-conditions.c" src/plain_conditions.c;

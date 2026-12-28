@@ -1,0 +1,6 @@
+# What the functions for float and long double have on purpose, and not as the one for double.
+
+include/three_types.h | example_sumf | A float would lose too much. | nothing | the reason for the next line
+include/three_types.h | example_sumf | double sum = 0.0; | float sum = 0.0F; | a float would lose too much
+include/three_types.h | example_sumf | sum += (double)values[i]; | sum += values[i]; | the sum is a double
+include/three_types.h | example_sumf | return (float)sum; | return sum; | the sum is a double
