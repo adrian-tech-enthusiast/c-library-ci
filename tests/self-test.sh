@@ -1432,9 +1432,11 @@ case_a_header_only_library() {
   expect_attached 'v1.2.3 include/example.h';
 }
 
-case_the_valgrind_switch() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *under_valgrind = getenv("UNDER_VALGRIND");\n  failures += check("not under Valgrind", under_valgrind == NULL);';
-  expect_failures 'valgrind' 'FAIL: not under Valgrind';
+# The question of the README is answered with no under Valgrind, and with yes everywhere else.
+case_the_digits_of_a_long_double() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  int has_all_digits = one + LDBL_EPSILON > one;\n  failures += check("the digits of a long double", has_all_digits);';
+  sed -i '0,/^#include </s//#include <float.h>\n&/' tests/main.c;
+  expect_failures 'valgrind' 'FAIL: the digits of a long double';
 }
 
 # A block that is only asked for counts, but the sanitizers count what is used.

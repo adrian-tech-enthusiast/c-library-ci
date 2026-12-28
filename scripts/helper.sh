@@ -1449,9 +1449,9 @@ run_sanitizers() {
 # Function to run the tests under Valgrind's Memcheck, which fails on any
 # error and on any lost block.
 #
-# The tests see UNDER_VALGRIND=1, so that one can leave out what Valgrind
-# can't judge: it computes a long double with a double's precision. They take
-# several times more memory here than in the other jobs.
+# Valgrind computes a long double with a double's precision. A test that needs
+# more asks for it at run time, as README.md says. The tests take several times
+# more memory here than in the other jobs.
 #
 # Usage:
 #   run_valgrind;
@@ -1464,7 +1464,6 @@ run_valgrind() {
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
-  export UNDER_VALGRIND=1;
   with_memory_limit run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
 }
 
