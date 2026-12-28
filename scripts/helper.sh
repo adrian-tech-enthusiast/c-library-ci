@@ -60,6 +60,16 @@ SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=address,undefined,float-cast-overf
 # Fill a new block to its end, and not only its first 4,096 bytes, with a byte that
 # isn't 0. Otherwise a value that nobody set often looks like a 0.
 SANITIZER_OPTIONS='max_malloc_fill_size=100000000';
+# It looks for two threads that use the same memory at once without a lock. It can't be in
+# one program with the sanitizers above, so it has a job of its own.
+THREAD_SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=thread);
+# A request for more memory than there is gets NULL, as from the C library. Without this, the
+# sanitizer ends the program.
+THREAD_SANITIZER_OPTIONS='allocator_may_return_null=1';
+# The functions of <threads.h> and the lock of a stream, and those that need none of
+# thread_functions.c: they start no thread, and no other one waits for them.
+THREAD_FUNCTION_PATTERN='^((thrd|mtx|cnd|tss)_[a-z]+|call_once|f(un|try)?lockfile)$';
+PLAIN_THREAD_FUNCTIONS='thrd_current thrd_equal thrd_sleep thrd_yield';
 # gcc is silent about a line with a macro of a system header, and NULL is one: a
 # leak on a path that ends in "return NULL;" stays hidden without
 # -Wsystem-headers. Where the analyzer gives up on a function, the log says so,
@@ -83,6 +93,7 @@ CALL_FLAGS=(
 );
 VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite,indirect --track-origins=yes);
 COMPILER=${CC:-gcc};
+JOB_SOURCES=();   # What a job adds to each program of the tests.
 MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory a program of the tests may take, in GB.
 
 # Where the pins are cloned from; the self-test clones from a local folder.
@@ -106,6 +117,7 @@ TEST_WRAPS='';             # The functions the tests replace, such as malloc.
 TEST_DEFINES='';           # The macros the tests are built with.
 TEST_LANGUAGES='';         # The languages the tests set, such as es_ES.
 OUTPUT_TESTS='';           # The programs whose output is compared with a file.
+THREADS='no';              # "yes" when the library or its tests start threads.
 STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
@@ -171,7 +183,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -192,6 +204,9 @@ read_settings() {
   fi;
   if [ "$STRICT_WARNINGS" != 'yes' ] && [ "$STRICT_WARNINGS" != 'no' ]; then
     fail "library.conf: STRICT_WARNINGS must be \"yes\" or \"no\".";
+  fi;
+  if [ "$THREADS" != 'yes' ] && [ "$THREADS" != 'no' ]; then
+    fail "library.conf: THREADS must be \"yes\" or \"no\".";
   fi;
   if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]( -O[0-3])*$ ]]; then
     fail "library.conf: ANALYZER_LEVEL must hold one or more of -O0, -O1, -O2 and -O3, such as \"-O0 -O1\".";
@@ -554,7 +569,36 @@ compile_sources() {
   "$COMPILER" "${COMPILE_FLAGS[@]}" "$@" -c "${sources_to_compile[@]}";
 }
 
-# Function to compile and link one test program.
+# Function to check that thread_functions.c has each function for threads that a program
+# calls: the thread sanitizer sees nothing of the others. The pins call some too.
+#
+# Arguments:
+#   $1... - The objects of the program, with the one of thread_functions.c.
+#
+# Usage:
+#   check_thread_functions "${objects[@]}";
+check_thread_functions() {
+  local pins=();
+  local known_functions=" $PLAIN_THREAD_FUNCTIONS ";
+  local address='';
+  local kind='';
+  local name='';
+  if [ -n "$PINS_PATH" ]; then
+    list_files pins '*.so' "$PINS_PATH/lib" "$TEST_PINS_PATH/lib";
+  fi;
+  while read -r address kind name; do
+    known_functions+="$name ";
+  done < <(nm --defined-only "$@");
+  while read -r kind name; do
+    name=${name%%@*};   # The version behind the name of a shared library's function.
+    if [[ "$name" =~ $THREAD_FUNCTION_PATTERN && "$known_functions" != *" $name "* ]]; then
+      fail "the program or a pinned library calls $name(), which scripts/thread_functions.c of c-library-ci doesn't have. The thread sanitizer sees nothing of this call, so add the function there.";
+    fi;
+  done < <(nm --undefined-only "$@"; if [ "${#pins[@]}" -gt 0 ]; then nm -D --undefined-only "${pins[@]}"; fi);
+}
+
+# Function to compile and link one test program. The job can add sources of its own, which
+# are in JOB_SOURCES.
 #
 # The library's sources are compiled without TEST_COMPILE_FLAGS, so they can't
 # include a header of a library that only the tests use.
@@ -581,7 +625,14 @@ build_test_program() {
   if [ $? -ne 0 ]; then
     fail "the tests did not compile.";
   fi;
+  compile_sources "$program" JOB_SOURCES;
+  if [ $? -ne 0 ]; then
+    fail "the sources of the job did not compile.";
+  fi;
   list_files objects '*.o' "$program";
+  if [ "$JOB" = 'thread-sanitizer' ]; then
+    check_thread_functions "${objects[@]}";
+  fi;
   "$COMPILER" "${COMPILE_FLAGS[@]}" "$@" -o "$program.app" "${objects[@]}" "${TEST_LINK_FLAGS[@]}" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "the tests did not link.";
@@ -696,6 +747,8 @@ with_memory_limit() {
       # They reserve far more than they use, so they count what is used themselves.
       # The options of the caller come last, so they win.
       export ASAN_OPTIONS="$SANITIZER_OPTIONS:hard_rss_limit_mb=$((MEMORY_LIMIT * 1024))${ASAN_OPTIONS:+:$ASAN_OPTIONS}";
+    elif [ "$JOB" = 'thread-sanitizer' ]; then
+      export TSAN_OPTIONS="$THREAD_SANITIZER_OPTIONS:hard_rss_limit_mb=$((MEMORY_LIMIT * 1024))${TSAN_OPTIONS:+:$TSAN_OPTIONS}";
     else
       # ulimit counts in KB. It can't raise a limit that is there already, and
       # then the lower one stays.
@@ -1413,6 +1466,23 @@ check_requirements() {
   fi;
 }
 
+# Function to check that a library with threads has turned on the job that looks at them.
+#
+# Usage:
+#   check_threads_setting;
+check_threads_setting() {
+  local files=();
+  local thread_file='';
+  if [ "$THREADS" = 'yes' ]; then
+    return 0;
+  fi;
+  list_files files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  thread_file=$(grep -lE '^[[:blank:]]*#[[:blank:]]*include[[:blank:]]*<threads\.h>' "${files[@]}" < /dev/null | head -n 1);
+  if [ -n "$thread_file" ]; then
+    fail "${thread_file#"$PROJECT_PATH/"} includes <threads.h>: set THREADS=\"yes\" in library.conf. Then the job thread-sanitizer looks for two threads that use the same memory at once.";
+  fi;
+}
+
 # Function to check the code style, to build the library and its tests into bin/, to
 # run the tests, and to check the README's requirements and examples.
 #
@@ -1423,6 +1493,7 @@ run_unit_tests() {
   prepare_flags;
   clean_folder "$build_path";
   clean_folder "$PROJECT_PATH/bin";
+  check_threads_setting;
   check_code_style;
   check_headers "$build_path/headers";
   check_calls "$build_path/calls" "$build_path/headers";
@@ -1447,6 +1518,26 @@ run_unit_tests() {
 run_sanitizers() {
   local build_path="$PROJECT_PATH/build/sanitizers";
   prepare_flags "${SANITIZER_FLAGS[@]}";
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+  build_languages "$build_path";
+  with_memory_limit run_tests "$build_path" "$build_path";
+}
+
+# Function to run the tests under the thread sanitizer, when the library has threads. It
+# reports every finding, and fails after the last one.
+#
+# Usage:
+#   run_thread_sanitizer;
+run_thread_sanitizer() {
+  local build_path="$PROJECT_PATH/build/thread-sanitizer";
+  check_threads_setting;
+  if [ "$THREADS" = 'no' ]; then
+    echo "==> no file includes <threads.h>, and library.conf sets no THREADS: there is nothing to look at.";
+    return 0;
+  fi;
+  prepare_flags "${THREAD_SANITIZER_FLAGS[@]}";
+  JOB_SOURCES=("$SCRIPTS_PATH/thread_functions.c");
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
