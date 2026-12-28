@@ -91,6 +91,11 @@ DOC_START_PATTERN='^ */\*\*';
 LONELY_DOC_START_PATTERN='^ */\*\*$';
 LONELY_COMMENT_END_PATTERN='^ *\*/$';
 COMMENT_START_PATTERN='^ */\*';
+# A part of a doc comment, and what can stand above it: an empty line, or above a @param
+# the text of another one.
+DOC_PART_PATTERN='^ *\* @(param|return|var)( |$)';
+DOC_PART_END_PATTERN='^ *(/\*)?\*$';
+PARAMETER_TEXT_PATTERN='^ *\*   ';
 INHERITED_PATTERN='^ */\*\* \{@inheritdoc\} \*/$';
 ONE_SPACE_PATTERN='[^ ] $';
 TODO_PATTERN='(^|[^A-Za-z_])TODO([^A-Za-z_]|$)';
@@ -309,6 +314,22 @@ check_file_block() {
   fi;
 }
 
+# Function to check that the parts of a doc comment stand apart: an empty line above the
+# first @param, above @return and above @var.
+#
+# Usage:
+#   check_doc_part;
+check_doc_part() {
+  local line_above=${FILE_LINES[NUMBER - 2]:-};
+  if [[ ! "$LINE" =~ $DOC_PART_PATTERN || "$line_above" =~ $DOC_PART_END_PATTERN ]]; then
+    return;
+  fi;
+  if [[ "$LINE" == *'* @param '* && "$line_above" =~ $PARAMETER_TEXT_PATTERN ]]; then
+    return;
+  fi;
+  report 'put an empty line of the comment above this one: a new part starts here.';
+}
+
 # Function to read one line of a doc comment.
 #
 # Usage:
@@ -328,6 +349,7 @@ read_comment() {
   if [[ -n "$DOC_SENTENCE" && "$LINE" != *'@'* ]]; then
     return;
   fi;
+  check_doc_part;
   [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
   text=${LINE:${#BASH_REMATCH[0]}};
   if [ -z "$DOC_SENTENCE" ]; then

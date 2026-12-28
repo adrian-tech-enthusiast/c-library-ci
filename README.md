@@ -240,7 +240,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
-| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */` |
+| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */`. In a doc comment, an empty line stands above the first `@param`, above `@return` and above `@var` |
 | Empty lines | one above a comment that starts a new step of a function, as between two paragraphs, and one above the first field of a struct with its doc comment. A comment at the start of a block or in a list needs none. None beside another brace, and never two in a row |
 | Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
@@ -614,6 +614,9 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
+
+**From v1.27.0 to v1.28.0,** the parts of a doc comment stand apart: an empty line of the comment
+above the first `@param`, above `@return` and above `@var`. The log names each place.
 
 **From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names
 each place:
