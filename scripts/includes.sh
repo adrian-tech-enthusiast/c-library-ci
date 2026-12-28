@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # @file includes.sh
-# @brief Lists the headers that a C file includes and doesn't use.
+# @brief Lists the headers that a C file includes and doesn't use, and those out of their order.
 #
 # A line #include is named when both hold:
 # - No name that the header declares stands in the file's code. A word counts as a name
@@ -16,6 +16,9 @@
 #   callers, so only its system headers are looked at.
 # - size_t and NULL come with many system headers. For one other than <stddef.h>, they
 #   are a use only when no other system header of the file has them.
+#
+# A line is also named when it stands too far down. The headers of the system come first,
+# then those of other libraries, in <>, and then the ones of this library, in "".
 #
 # clang-tidy is the clang here: the linters job has it anyway (see linters.sh).
 #
@@ -344,6 +347,25 @@ uses_header() {
   [ -n "$common_names" ];
 }
 
+# Function to put the place of a header in the order of the lines into $HEADER_PLACE: 0
+# for one of the system, 1 for one of another library, and 2 for one of this library.
+#
+# Arguments:
+#   $1 - The header, with its <> or "". read_header() has read it.
+#
+# Usage:
+#   find_header_place '<csv.h>';
+find_header_place() {
+  local header=$1;
+  if [[ "$header" == '"'* ]]; then
+    HEADER_PLACE=2;
+  elif [ "$HEADER_KIND" = 'library' ]; then
+    HEADER_PLACE=1;
+  else
+    HEADER_PLACE=0;
+  fi;
+}
+
 # Function to check a file.
 #
 # A line that is named is taken out before the next one is looked at. So of two headers
@@ -361,6 +383,7 @@ check_file() {
   local message='';
   local line='';
   local header='';
+  local last_place=0;
   local i=0;
   message=$("$COMPILER" "${FLAGS[@]}" -Werror -fsyntax-only -x c "$file" 2>&1);
   if [ $? -ne 0 ]; then
@@ -374,6 +397,12 @@ check_file() {
     line=${FILE_LINES[i]};
     header=${INCLUDED_HEADERS[i]};
     read_header "$header" "$folder" || return 1;
+    find_header_place "$header";
+    if [ "$HEADER_PLACE" -lt "$last_place" ]; then
+      echo "$file:$((i + 1)): move this line up: the headers of the system come first, then those of other libraries, then the ones of this library";
+    else
+      last_place=$HEADER_PLACE;
+    fi;
     if uses_header "$file" "$header" "$used_names"; then
       continue;
     fi;

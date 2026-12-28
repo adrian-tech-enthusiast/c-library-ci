@@ -556,7 +556,7 @@ find_width() {
   echo "$(((width + 9) / 10))";
 }
 
-# Function to print the SVG of a flat badge: the label on grey, unless it is
+# Function to print the SVG of a flat badge: the label on gray, unless it is
 # empty, and the value on a color.
 #
 # Arguments:

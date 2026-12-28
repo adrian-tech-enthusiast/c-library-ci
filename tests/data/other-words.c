@@ -2,7 +2,6 @@
  * camelCase
  * StillOne
  */
-#include <inttypes.h>
 #ifdef EXAMPLE_NEVER_SET
 #error Set neverSet first.
 #endif

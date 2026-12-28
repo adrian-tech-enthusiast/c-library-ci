@@ -11,7 +11,7 @@ small files; everything they do is here, at a version the library chooses.
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
-| `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use](#the-headers-that-a-file-includes) |
+| `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
 The first three compile with the same strict warnings, and a warning is an error. In `src/`, that
@@ -442,6 +442,10 @@ the file compiles without the line, with gcc and with clang. These lines may sta
 - **`size_t` and `NULL` need one line, and not two.** Most system headers have both names. For one other
   than `<stddef.h>` they are a use only when no other line of the file has them.
 
+The lines have one order in all files: the headers of the system first, then those of other libraries, in
+`<>`, and then the ones of this library, in `""`. So a reader sees at once what a file needs from
+outside. The job names each line that stands too far down.
+
 A line `#include` in a comment is no line of the file, and nobody looks for its header.
 
 The check may miss a line without a use, because a word of the file can be a name of the header by
@@ -549,7 +553,13 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.22.0 to v1.23.0,** a library needs these changes in the same pull request:
+**From v1.23.0 to v1.24.0,** a library needs this change in the same pull request:
+
+| What | Where |
+|---|---|
+| the lines `#include` in [their order](#the-headers-that-a-file-includes): the system, other libraries, this library; the log names each line that stands too far down | the files in `include/`, `src/` and `tests/` |
+
+**From v1.22.0 to v1.23.0,** it needs these:
 
 | What | Where |
 |---|---|
@@ -567,7 +577,7 @@ workflows name another commit than it does.
 | What | Where |
 |---|---|
 | the sentence about the two steps that build the library, as [above](#how-the-library-is-built) | `README.md` |
-| no line `#include` that the file [doesn't need](#the-headers-that-a-file-includes); the log names each one | `src/`, `tests/`, `include/` |
+| no line `#include` that the file [doesn't need](#the-headers-that-a-file-includes), and none that stands too far down; the log names each one | `src/`, `tests/`, `include/` |
 
 **From v1.19.0 to v1.20.0,** it needs this one:
 
