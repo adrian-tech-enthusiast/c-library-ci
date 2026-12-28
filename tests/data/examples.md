@@ -54,6 +54,7 @@ int main(void) {
       1,
       2
     };
+    struct example_pair pair = {1, 2};
     return is_full ? sizes[0] : (int) sizeof count;
 
   }
@@ -62,8 +63,8 @@ int main(void) {
 1. In this list, three spaces stand in front of the code. The example is right:
 
    ```c
-   int count = 0;
-   printf("%d\n", count);
+   struct example_pair pair = {.first = 1, .second = 2};
+   printf("%d\n", pair.first);
    ```
 
 A bracket on its own is only wrong in its own block:
