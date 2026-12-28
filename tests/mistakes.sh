@@ -3,7 +3,8 @@
 # @file mistakes.sh
 # @brief Checks what the jobs say about each mistake in tests/data/mistakes/.
 #
-# Each file there holds one mistake, but for clean.c, change.c and example.h.
+# Each file there holds one mistake, but for clean.c, clean.md, change.c and example.h.
+# A .md file is a README, and its mistake stands in an example.
 # mistakes.txt says what is wrong, who finds it, and a part of the message; or
 # why nobody does. This script lets the scripts, the compiler, the analyzer, the
 # sanitizers and Valgrind look at every file, and compares. A mistake that is no
@@ -41,7 +42,7 @@ JOB='unit-tests';
 source "$SCRIPTS_PATH/helper.sh" || exit 1;
 source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
 
-# Function to copy a mistake into the library. Each file of a library starts with a
+# Function to copy a mistake into the library. Each C file of a library starts with a
 # block that says what it is, so the copy gets one, unless the mistake is about it.
 #
 # Arguments:
@@ -53,7 +54,7 @@ copy_mistake() {
   local file=$1;
   local copy=${file//-/_};
   {
-    if ! grep -q '@file' "$MISTAKES_PATH/$file"; then
+    if [[ "$file" == *.[ch] ]] && ! grep -q '@file' "$MISTAKES_PATH/$file"; then
       printf '%s\n' '/**' " * @file $copy" ' * @brief Hold one planted mistake.' ' */' '';
     fi;
     cat "$MISTAKES_PATH/$file";
@@ -227,7 +228,7 @@ while IFS= read -r line; do
 done < "$MISTAKES_PATH/mistakes.txt";
 
 mkdir -p "$PROJECT_PATH/src" "$PROJECT_PATH/build" "$PROJECT_PATH/.github";
-for file in "$MISTAKES_PATH"/*.[ch]; do
+for file in "$MISTAKES_PATH"/*.[ch] "$MISTAKES_PATH"/*.md; do
   copy_mistake "${file##*/}";
 done;
 cd "$PROJECT_PATH" || exit 1;
@@ -245,7 +246,7 @@ build_calls;
 # that doesn't replace the one above.
 (
   "$SCRIPTS_PATH/names.sh" '' 'example' src/*.[ch] 2>&1 | print_messages names.sh;
-  "$SCRIPTS_PATH/style.sh" src/*.[ch] 2>&1 | print_messages style.sh;
+  "$SCRIPTS_PATH/style.sh" src/*.[ch] src/*.md 2>&1 | print_messages style.sh;
   "$SCRIPTS_PATH/statements.sh" src/*.[ch] 2>&1 | print_messages statements.sh;
   if [ -f "$SCRIPTS_PATH/forms.sh" ]; then
     "$SCRIPTS_PATH/forms.sh" src/*.[ch] 2>&1 | print_messages forms.sh;

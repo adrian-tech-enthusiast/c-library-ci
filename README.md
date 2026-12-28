@@ -248,7 +248,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
 | Lists | `{1, 2}`, without spaces inside |
-| Text of a comment | a space before it, and no path cut in two at the end of a line. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
+| Text of a comment | a space before it, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
@@ -572,6 +572,8 @@ In both, the installed headers are included with angle brackets: `#include <json
 An example is the first code of a library that most people read, and often the only one. So the C
 blocks have the same [layout](#the-code-style), statements and forms as the files, and the log names
 the line of the README. They need no doc comments, because the text around them says what they show.
+One sentence is enough. But a comment that has a `@param` or a `@return` has all of them, as in the
+files.
 
 The job links an example with everything in `LINK`, and a user has only what the README says. So
 when the README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`,
@@ -621,6 +623,13 @@ above the first `@param`, above `@return` and above `@var`. The log names each p
 It also takes the step that fetches the shared scripts as it stands in
 [the example](example/.github/build.sh). The old one went on when it could not make a folder for
 them, and then checked them out into the repository around it, which is the library's own.
+
+The comments need two more changes, and the log names each place:
+
+| What | Where |
+|---|---|
+| at most 100 characters in [a line of a comment](#the-code-style) | the files in `include/`, `src/` and `tests/`, and `README.md` |
+| each `@param` and the `@return`, when the comment of [an example](#the-readmes-examples) has one of them | `README.md` |
 
 **From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names
 each place:
@@ -712,8 +721,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 209 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 182 of 209 planted mistakes. Found means that a message is about
+The self-test holds 214 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 187 of 214 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -728,7 +737,7 @@ Bug reports and pull requests are welcome.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 209 mistakes. To try a change on a library before it is released:
+about the 214 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
