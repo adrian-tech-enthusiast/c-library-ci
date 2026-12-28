@@ -50,20 +50,23 @@ from file to file costs nothing more. The shared library gets them, and so do it
 | `-Wl,--version-script` with [exports.txt](scripts/exports.txt) | a function with `_internal_` in its name isn't exported, so a program can't call it |
 
 Without them, each call of a function that isn't `static` goes through a table, because a program
-could replace the function with one of its own. A message that nobody wants took liblogger 11 ns that
-way, and takes it 5 ns now ([#62](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/62)).
-Two things are different for a program:
+could replace the function with one of its own. A message that nobody wants took liblogger 11 ns
+that way, and takes it 5 ns now
+([#62](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/62)). Two things are different
+for a program:
 
 - **It can't replace a function of the library inside of the library,** as with `LD_PRELOAD`. It can
   still replace `malloc()`, `fopen()` and every other function that isn't the library's own.
-- **With `-no-pie`, the address of a public function can differ** from the one that the library sees.
-  So a library never compares the address of a function that a program gives with one of its own.
+- **With `-no-pie`, the address of a public function can differ** from the one that the library
+  sees. So a library never compares the address of a function that a program gives with one of its
+  own.
 
-**A program sees only what a header of `include/` declares.** After the build, `unit-tests` compares the
-names that `nm -D` shows with the headers, and each other name fails the job. A program can have the same
-name for something of its own. When it is a variable, the library then uses the one of the program, and
-the linker says nothing: a parser whose table is replaced like this refuses right texts. So a function
-or a table that one file uses is `static`, and one that several files share has `_internal_` in its name.
+**A program sees only what a header of `include/` declares.** After the build, `unit-tests` compares
+the names that `nm -D` shows with the headers, and each other name fails the job. A program can have
+the same name for something of its own. When it is a variable, the library then uses the one of the
+program, and the linker says nothing: a parser whose table is replaced like this refuses right
+texts. So a function or a table that one file uses is `static`, and one that several files share has
+`_internal_` in its name.
 
 ## Use it in a library
 
@@ -145,14 +148,15 @@ its version, and no other version:
 | [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | 2.1.0 or later | copies the texts |
 ```
 
-The unit tests job looks at the built library for this. A program needs each library that the shared one
-loads (`readelf -d`), and that those load. It also needs a library whose header a public header
-includes, such as one that has only headers. One that is only compiled into this library, or that only
-the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at the headers. When it can't
-read one of the files, or the folder of the built libraries is missing, the job fails and names it.
+The unit tests job looks at the built library for this. A program needs each library that the shared
+one loads (`readelf -d`), and that those load. It also needs a library whose header a public header
+includes, such as one that has only headers. One that is only compiled into this library, or that
+only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at the headers. When it
+can't read one of the files, or the folder of the built libraries is missing, the job fails and
+names it.
 
-**A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
-`TEST_LINK`:
+**A library that only the tests use** has the word `tests` at the end of its line, and its flags are
+in `TEST_LINK`:
 
 ```text
 libprng v2.0.0 public tests
@@ -190,34 +194,38 @@ Names are written one way, in every C file and in the README's C code:
 |---|---|
 | structs, unions, enums, functions, members, variables and files: `struct json_node` | macros and the values of an enum: `JSON_ARRAY` |
 
-C keeps some names for itself, and a later version of its library may have a function with one of them:
+C keeps some names for itself, and a later version of its library may have a function with one of
+them:
 
 - **`is`, `to`, `str`, `mem` or `wcs` and a small letter,** such as `isready()`: write `is_ready()`.
-- **An underscore at the start.** Only a function that the tests replace has two: `__wrap_malloc()` and
-  `__real_malloc()` are the linker's names.
+- **An underscore at the start.** Only a function that the tests replace has two: `__wrap_malloc()`
+  and `__real_malloc()` are the linker's names.
 
 Two endings say what a name stands for:
 
-- **The type of a function ends in `_function`,** also the type of a pointer to one: `csv_visit_function`.
+- **The type of a function ends in `_function`,** also the type of a pointer to one:
+  `csv_visit_function`.
 - **A function that several files of the library share has `_internal_` behind the prefix:**
-  `csv_internal_read_cell()`. A header in `src/` declares it. A public function and a `static` one leave
-  the word out. A library without `src/` can't hide a function, so there the headers in `include/` may
-  have the word: it tells a caller to leave the function alone. The check needs `FUNCTION_PREFIXES` for
-  the place of the word.
+  `csv_internal_read_cell()`. A header in `src/` declares it. A public function and a `static` one
+  leave the word out. A library without `src/` can't hide a function, so there the headers in
+  `include/` may have the word: it tells a caller to leave the function alone. The check needs
+  `FUNCTION_PREFIXES` for the place of the word.
 
-**A `static` function in a `.c` file begins without the prefix of the library:** `read_cell()`, and not
-`csv_read_cell()`. So a reader of a call sees which function a program can call too, which one the files
-of `src/` share, and which one stands in the same file. This check needs `FUNCTION_PREFIXES` too.
+**A `static` function in a `.c` file begins without the prefix of the library:** `read_cell()`, and
+not `csv_read_cell()`. So a reader of a call sees which function a program can call too, which one
+the files of `src/` share, and which one stands in the same file. This check needs
+`FUNCTION_PREFIXES` too.
 
 A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
 
 The log lists every wrong name with its file and line. One thing it can't tell: a name all in
 capitals after a type from a `typedef` may be a macro, so it isn't listed.
 
-**A word has one spelling, the American one:** `color`, `neighbor`, `initialize`, `canceled`. The C library
-writes its names that way, and a search for a word finds all of its places. The check reads the code
-and the comments of each C file, and `README.md`. It knows the words that a library is likely to use.
-The byte at the end of a text has one name too, "zero byte": its other names look like the pointer `NULL`.
+**A word has one spelling, the American one:** `color`, `neighbor`, `initialize`, `canceled`. The C
+library writes its names that way, and a search for a word finds all of its places. The check reads
+the code and the comments of each C file, and `README.md`. It knows the words that a library is
+likely to use. The byte at the end of a text has one name too, "zero byte": its other names look
+like the pointer `NULL`.
 
 ### The code style
 
@@ -244,9 +252,9 @@ The unit tests job also refuses code that is written in more than one way:
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
-The check knows an order by its first word: a capital and small letters, not one `s` at the end, and none
-of the words in [`style.sh`](scripts/style.sh), such as "The" or "Whether". Another noun, such as "Sum of
-the values", passes, so the review reads the first line too.
+The check knows an order by its first word: a capital and small letters, not one `s` at the end, and
+none of the words in [`style.sh`](scripts/style.sh), such as "The" or "Whether". Another noun, such
+as "Sum of the values", passes, so the review reads the first line too.
 
 ### The statements
 
@@ -310,15 +318,16 @@ the code does:
 | `int print(const char *format, ...)` | a function whose parameters gcc can check |
 | `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
 
-The log lists every place with its file and line, and what to write there. A question is a function of
-`<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own with the word `is`, `are`,
-`has`, `have` or `can` in its name. The check can't see another one, such as `reader_goes_on()`.
+The log lists every place with its file and line, and what to write there. A question is a function
+of `<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own with the word `is`,
+`are`, `has`, `have` or `can` in its name. The check can't see another one, such as
+`reader_goes_on()`.
 
 ### How the library is built
 
-A reader wants to know after one minute which parts a library has, and how a call goes through them. So
-the unit tests job asks the library's README for the section `## How it is built`, when the library has a
-`src/`. The section names each `.c` file there, and none that is gone:
+A reader wants to know after one minute which parts a library has, and how a call goes through them.
+So the unit tests job asks the library's README for the section `## How it is built`, when the
+library has a `src/`. The section names each `.c` file there, and none that is gone:
 
 ```markdown
 | File | What it does |
@@ -329,50 +338,51 @@ the unit tests job asks the library's README for the section `## How it is built
 
 The way of one call through the parts belongs there too, but nobody can check that.
 
-The job looks at four more things. A line of the README has at most 100 characters, but for a table, a
-block of code and a link that is longer on its own. Each block of code names its language behind the
-` ``` `, and an output is `text`: so an example and what it prints look different. A library under the GPL
-has a section `## Contributing`, because its license asks more of a contribution than others do. And a
-README that names
-`.github/build.sh install` tells both steps, because in a fresh clone nothing is built yet, and the second
-step alone ends with an error. The sentence is the same in every library, with any line breaks:
+The job looks at four more things. A line of the README has at most 100 characters, but for a table,
+a block of code and a link that is longer on its own. Each block of code names its language behind
+the ` ``` `, and an output is `text`: so an example and what it prints look different. A library
+under the GPL has a section `## Contributing`, because its license asks more of a contribution than
+others do. And a README that names `.github/build.sh install` tells both steps, because in a fresh
+clone nothing is built yet, and the second step alone ends with an error. The sentence is the same
+in every library, with any line breaks:
 
 > To build the library yourself, clone the repository, run `.github/build.sh`, and then
 > `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
-Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own before the
-second step.
+Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own
+before the second step.
 
 ### The tests
 
-After the tests have passed in the library's folder, the unit tests job runs them twice at the same time,
-in a folder that has nothing but an empty `build/`. So a test makes each file that it reads, and two runs
-share no file and no lock, on a machine where somebody else works too.
+After the tests have passed in the library's folder, the unit tests job runs them twice at the same
+time, in a folder that has nothing but an empty `build/`. So a test makes each file that it reads,
+and two runs share no file and no lock, on a machine where somebody else works too.
 
-A line that starts with `[Passed]`, as [libtest](https://github.com/adrian-tech-enthusiast/libtest) writes
-it, is there once: when two checks say the same, nobody knows which of them failed. A library that isn't
-ready for this names the number of such lines in `REPEATED_TEST_LINES`.
+A line that starts with `[Passed]`, as [libtest](https://github.com/adrian-tech-enthusiast/libtest)
+writes it, is there once: when two checks say the same, nobody knows which of them failed. A library
+that isn't ready for this names the number of such lines in `REPEATED_TEST_LINES`.
 
 ### Two threads at the same memory
 
-Two threads that use the same memory at once, when one of them writes, need a lock or an atomic type.
-Without one, a test finds the mistake only by luck, and the other jobs don't look for it. The job
-`thread-sanitizer` does. It runs the tests, notices each place where nothing orders the two threads, and
-names both with their lines, also when the result was right this time.
+Two threads that use the same memory at once, when one of them writes, need a lock or an atomic
+type. Without one, a test finds the mistake only by luck, and the other jobs don't look for it. The
+job `thread-sanitizer` does. It runs the tests, notices each place where nothing orders the two
+threads, and names both with their lines, also when the result was right this time.
 
-`THREADS="yes"` in `library.conf` turns it on. Without the setting, a library fails when a file includes
-`<threads.h>`, or calls one of the two functions that start threads for others: `unit_test_run_threads()` of
-libtest and `parallel_run()` of libparallel. So nobody forgets it. The check knows these two and no others:
-set it too when another library starts the threads. In a library without threads, the job ends at once.
+`THREADS="yes"` in `library.conf` turns it on. Without the setting, a library fails when a file
+includes `<threads.h>`, or calls one of the two functions that start threads for others:
+`unit_test_run_threads()` of libtest and `parallel_run()` of libparallel. So nobody forgets it. The
+check knows these two and no others: set it too when another library starts the threads. In a
+library without threads, the job ends at once.
 
-**Why the job brings functions of its own.** The sanitizer knows `pthread_create()` and its like, but not
-the functions of `<threads.h>`: with gcc 15.2, a program that calls `thrd_create()` stops at once with a
-wrong address. So this job alone links [thread_functions.c](scripts/thread_functions.c) into the tests.
-It has `thrd_create()`, `thrd_join()`, `mtx_init()`, `mtx_lock()`, `mtx_unlock()` and `mtx_destroy()`, which
-call the POSIX functions, and the three for the lock of a stream, such as `flockfile()`, which tell the
-sanitizer about it. The library stays plain C11, and the other jobs run it with the C library's threads.
-When a program or a pin calls another function for threads, such as `cnd_wait()`, the job fails with its
-name: it belongs into that file first.
+**Why the job brings functions of its own.** The sanitizer knows `pthread_create()` and its like,
+but not the functions of `<threads.h>`: with gcc 15.2, a program that calls `thrd_create()` stops at
+once with a wrong address. So this job alone links [thread_functions.c](scripts/thread_functions.c)
+into the tests. It has `thrd_create()`, `thrd_join()`, `mtx_init()`, `mtx_lock()`, `mtx_unlock()`
+and `mtx_destroy()`, which call the POSIX functions, and the three for the lock of a stream, such as
+`flockfile()`, which tell the sanitizer about it. The library stays plain C11, and the other jobs
+run it with the C library's threads. When a program or a pin calls another function for threads,
+such as `cnd_wait()`, the job fails with its name: it belongs into that file first.
 
 Options in `TSAN_OPTIONS` come on top, and win. The job can't run below a `ulimit -v`, because the
 sanitizer reserves far more addresses than it uses.
@@ -400,37 +410,40 @@ MEMORY_CALLS="It is the one place for memory."
 
 - **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
 - **A test** may call all of these.
-- **Left out everywhere, also in the tests:** `gets()`, `sprintf()`, `strcpy()`, `strcat()`, `strtok()`,
-  `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives, `rewind()`, `signal()`,
-  `raise()`, and what C11 doesn't have, such as `strdup()` and `alloca()`. The log says why, and what
-  to do instead.
+- **Left out everywhere, also in the tests:** `gets()`, `sprintf()`, `strcpy()`, `strcat()`,
+  `strtok()`, `atoi()`, `scanf()`, `asctime()`, `system()`, `setjmp()` and their relatives,
+  `rewind()`, `signal()`, `raise()`, and what C11 doesn't have, such as `strdup()` and `alloca()`.
+  The log says why, and what to do instead.
 - **`exit()`, `abort()` and `assert()`** belong to `main()`.
-- **The check looks twice:** in the source, and in the compiled files. So it also finds a function behind
-  a macro or a pointer.
+- **The check looks twice:** in the source, and in the compiled files. So it also finds a function
+  behind a macro or a pointer.
 
 ### The standards and papers
 
-A reader should see at once whose rules a library follows. So the unit tests job looks for the sources
-that the code in `include/` and `src/` names, and each one has to stand in the library's README, in the
-section `## Standards and papers`, with a link beside it: in the same row, list item or paragraph.
+A reader should see at once whose rules a library follows. So the unit tests job looks for the
+sources that the code in `include/` and `src/` names, and each one has to stand in the library's
+README, in the section `## Standards and papers`, with a link beside it: in the same row, list item
+or paragraph.
 
 | Source | How the code writes it |
 |---|---|
 | a standard of the IETF, NIST or ISO | `RFC 5424` or `https://www.rfc-editor.org/rfc/rfc5424`, `FIPS 180-4`, `ISO 8601` |
 | a paper | `https://arxiv.org/abs/1412.6980` or `https://arxiv.org/pdf/1412.6980`, `https://doi.org/10.1000/182` |
 
-- **Other sources,** such as POSIX or a page without a DOI, belong into the section too, but nobody asks
-  for them.
-- **The code may say less:** `ISO 8601` is there when the README has `ISO 8601-1`, but not the other way
-  round.
-- **ISO/IEC 9899 is C itself,** so it needs no place. A source that only a test names needs none either.
-- **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open each
-  one yourself when you write it.
+- **Other sources,** such as POSIX or a page without a DOI, belong into the section too, but nobody
+  asks for them.
+- **The code may say less:** `ISO 8601` is there when the README has `ISO 8601-1`, but not the other
+  way round.
+- **ISO/IEC 9899 is C itself,** so it needs no place. A source that only a test names needs none
+  either.
+- **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open
+  each one yourself when you write it.
 
 ### What clang-tidy and cppcheck look for
 
-Both tools have hundreds of checks, and most of them say too much. The `linters` job has the ones that
-find a mistake which no other job sees. The log shows the file, the line and the name of the check:
+Both tools have hundreds of checks, and most of them say too much. The `linters` job has the ones
+that find a mistake which no other job sees. The log shows the file, the line and the name of the
+check:
 
 | Check | What it finds, and what to do |
 |---|---|
@@ -453,45 +466,47 @@ find a mistake which no other job sees. The log shows the file, the line and the
 | `constVariablePointer` | the same for a variable |
 | `duplicateBreak` | code after a `return`, a `break` or a `goto`, which never runs |
 
-- **The versions count:** another one knows other checks. The job asks for clang-tidy 21.1 and cppcheck 2.19,
-  the ones of Ubuntu 26.04 (`clang-tidy-21` and `cppcheck`), and stops when it finds others.
+- **The versions count:** another one knows other checks. The job asks for clang-tidy 21.1 and
+  cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tidy-21` and `cppcheck`), and stops when it finds
+  others.
 - **A file that one of the tools can't read** fails the job, because it could hide a mistake.
 - [`linters.txt`](scripts/linters.txt) is the list that the job reads.
 
 ### The headers that a file includes
 
-A line `#include` that a file doesn't need tells a reader about a dependency that isn't there, and no
-compiler warns about it. The `linters` job names such a line, in `src/`, `tests/` and `include/`:
+A line `#include` that a file doesn't need tells a reader about a dependency that isn't there, and
+no compiler warns about it. The `linters` job names such a line, in `src/`, `tests/` and `include/`:
 
 ```text
 src/csv.c:7: remove this line: the file uses no name of <stdio.h>, and compiles without it
 ```
 
-Both have to hold. No name that the header declares stands in the file, comments and texts left out. And
-the file compiles without the line, with gcc and with clang. These lines may stay:
+Both have to hold. No name that the header declares stands in the file, comments and texts left out.
+And the file compiles without the line, with gcc and with clang. These lines may stay:
 
-- **A public header passes on the headers of this library and of others** to its callers. It needs a use
-  only for the headers of the system.
+- **A public header passes on the headers of this library and of others** to its callers. It needs a
+  use only for the headers of the system.
 - **A header in `src/` or `tests/` passes a name on:** some source compiles only with the line.
-- **`size_t` and `NULL` need one line, and not two.** Most system headers have both names. For one other
-  than `<stddef.h>` they are a use only when no other line of the file has them.
+- **`size_t` and `NULL` need one line, and not two.** Most system headers have both names. For one
+  other than `<stddef.h>` they are a use only when no other line of the file has them.
 
-The lines have one order in all files: the headers of the system first, then those of other libraries, in
-`<>`, and then the ones of this library, in `""`. So a reader sees at once what a file needs from
-outside. The job names each line that stands too far down.
+The lines have one order in all files: the headers of the system first, then those of other
+libraries, in `<>`, and then the ones of this library, in `""`. So a reader sees at once what a file
+needs from outside. The job names each line that stands too far down.
 
-**A file includes the standard header of each name that it uses,** also when another header brings it
-along: that one may leave it out one day, and the file wouldn't compile any more. The job names the
-first place of each missing header. [`includes.sh`](scripts/includes.sh) knows the names that a library
-is likely to use. For `size_t` and `NULL` every header does that has them, and `<inttypes.h>` stands for
-`<stdint.h>`.
+**A file includes the standard header of each name that it uses,** also when another header brings
+it along: that one may leave it out one day, and the file wouldn't compile any more. The job names
+the first place of each missing header. [`includes.sh`](scripts/includes.sh) knows the names that a
+library is likely to use. For `size_t` and `NULL` every header does that has them, and
+`<inttypes.h>` stands for `<stdint.h>`.
 
 A line `#include` in a comment is no line of the file, and nobody looks for its header.
 
 The job looks at the [examples of the README](#the-readmes-examples) in the same way.
 
 The check may miss a line without a use, because a word of the file can be a name of the header by
-accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it is.
+accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it
+is.
 
 ### The coverage: `.github/coverage.txt`
 
@@ -528,8 +543,8 @@ Written again, the list keeps its comments and the reasons that are there.
 
 ### The badges
 
-A library shows two badges in a table below the title of its README, the C standard of `library.conf`
-and the coverage:
+A library shows two badges in a table below the title of its README, the C standard of
+`library.conf` and the coverage:
 
 ```markdown
 | **Language** | **Coverage** |
@@ -541,8 +556,8 @@ The coverage is one number, the lower one of lines and branches, whole and round
 shown as 99%, and 100% means all. A place in `.github/coverage.txt` still counts as not run, so its
 reason never raises the number. The badge is green for 100%, yellow from 90% and orange below.
 
-`.github/build.sh coverage write` draws both pictures. The job fails when one of them isn't the badge
-for what it has just measured, or when the README doesn't show it.
+`.github/build.sh coverage write` draws both pictures. The job fails when one of them isn't the
+badge for what it has just measured, or when the README doesn't show it.
 
 ### The README's examples
 
@@ -554,13 +569,13 @@ the log says how many there are, so that you notice an example that isn't checke
 
 In both, the installed headers are included with angle brackets: `#include <json.h>`.
 
-An example is the first code of a library that most people read, and often the only one. So the C blocks
-have the same [layout](#the-code-style), statements and forms as the files, and the log names the line of
-the README. They need no doc comments, because the text around them says what they show.
+An example is the first code of a library that most people read, and often the only one. So the C
+blocks have the same [layout](#the-code-style), statements and forms as the files, and the log names
+the line of the README. They need no doc comments, because the text around them says what they show.
 
-The job links an example with everything in `LINK`, and a user has only what the README says. So when the
-README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`, one of them has
-to link the example too, and each command has to link one of the examples.
+The job links an example with everything in `LINK`, and a user has only what the README says. So
+when the README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`,
+one of them has to link the example too, and each command has to link one of the examples.
 
 ### Commands
 
@@ -575,22 +590,23 @@ gdb bin/lib<name>.app            # debugs the tests
 The unit tests build for the machine's own CPU, and the other checks for `x86-64-v2`, which
 every tool knows. `MARCH` sets another one for either; CI sets `x86-64-v2` for all.
 
-**Valgrind computes a `long double` with a `double`'s precision.** A test that needs all its digits asks
-for them, and leaves the check out where they are missing. The number comes from a text, so that the
-compiler can't answer the question itself:
+**Valgrind computes a `long double` with a `double`'s precision.** A test that needs all its digits
+asks for them, and leaves the check out where they are missing. The number comes from a text, so
+that the compiler can't answer the question itself:
 
 ```c
 long double one = strtold("1", NULL);
-int has_all_digits = one + LDBL_EPSILON > one;
+int has_all_digits = (one + LDBL_EPSILON > one);
 ```
 
-So the test needs no variable that says which program runs it, and it finds every machine that computes
-like this.
+So the test needs no variable that says which program runs it, and it finds every machine that
+computes like this.
 
-Each program of the tests, and each example of the README, gets 12 GB of memory at most, in every job:
-one that never stops asking for more would otherwise take the whole machine's. `MEMORY_LIMIT=20` makes
-it 20. A lower limit of your own stays, and so does a `hard_rss_limit_mb` in `ASAN_OPTIONS`, which is
-the limit of the `sanitizers` job, and in `TSAN_OPTIONS` for `thread-sanitizer`.
+Each program of the tests, and each example of the README, gets 12 GB of memory at most, in every
+job: one that never stops asking for more would otherwise take the whole machine's.
+`MEMORY_LIMIT=20` makes it 20. A lower limit of your own stays, and so does a `hard_rss_limit_mb` in
+`ASAN_OPTIONS`, which is the limit of the `sanitizers` job, and in `TSAN_OPTIONS` for
+`thread-sanitizer`.
 
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
 
@@ -599,8 +615,8 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names each
-place:
+**From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names
+each place:
 
 | What | Where |
 |---|---|
@@ -610,8 +626,8 @@ place:
 | the language of each block, behind its ` ``` `; an output is `text` | `README.md` |
 | `THREADS="yes"`, when a file includes `<threads.h>`, or calls `unit_test_run_threads()` or `parallel_run()`: then the job `thread-sanitizer` runs | `library.conf` |
 
-**From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
-place, and none of them changes the compiled code:
+**From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names
+each place, and none of them changes the compiled code:
 
 | What | Where |
 |---|---|
@@ -668,8 +684,8 @@ place, and none of them changes the compiled code:
 | in a library without `src/`, no names with `_internal_` in `ALLOWED_NAMES`: they are allowed now | `library.conf` |
 | in a test that reads `UNDER_VALGRIND`, which nobody sets any more: the question about the digits of a `long double` that stands above | `tests/` |
 
-**From v1.17.0 to v1.18.0,** it needs these. The log names each place, and most of them change nothing in
-the compiled code:
+**From v1.17.0 to v1.18.0,** it needs these. The log names each place, and most of them change
+nothing in the compiled code:
 
 | What | Where |
 |---|---|
@@ -682,19 +698,26 @@ the compiled code:
 | tests that run in an empty folder and twice at the same time, with a line of its own for each check | `tests/`, or `REPEATED_TEST_LINES` for the lines |
 | a copy that asks for its length first, where gcc reports a `snprintf()` that cuts | `src/` and `tests/`, see below |
 
-**gcc looks into more functions now,** because a program can't replace them any more. So a library can
-get a warning that it didn't have before, such as `-Werror=format-truncation` for a `snprintf()`
-into a text that has no room left. Don't cast the result away. Take the smaller one of the length and
-the room, and copy that many bytes with `memcpy()`: then a reader sees where the text is cut.
+**gcc looks into more functions now,** because a program can't replace them any more. So a library
+can get a warning that it didn't have before, such as `-Werror=format-truncation` for a `snprintf()`
+into a text that has no room left. Don't cast the result away. Take the smaller one of the length
+and the room, and copy that many bytes with `memcpy()`: then a reader sees where the text is cut.
 
 ## What the checks find
 
-The self-test holds 209 small files with one mistake in each, such as a block that is freed twice or a
-name in capitals. The checks find 182 of 209 planted mistakes. Found means that a message is about this
-mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them, and for
-each of the others the reason why no check sees it. So a library that passes still needs a reader.
+The self-test holds 209 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 182 of 209 planted mistakes. Found means that a message is about
+this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
+and for each of the others the reason why no check sees it. So a library that passes still needs a
+reader.
 
-## Change this repository
+## Contributing
+
+Bug reports and pull requests are welcome.
+
+1. Fork the repository, and create a branch for your change.
+2. Make the change with a case for it in `tests/self-test.sh`, and run `.github/build.sh`.
+3. Open a pull request that says what you changed and why.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said

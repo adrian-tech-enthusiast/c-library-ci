@@ -961,6 +961,16 @@ case_the_order_of_the_functions() {
 }
 
 # What the README says about the sources, its longest line, and what a license asks for.
+# The README of this repository follows its own rules.
+case_the_readme_of_this_repository() {
+  local script='';
+  cp "$REPOSITORY_PATH/README.md" "$REPOSITORY_PATH/LICENSE" .;
+  expect_no_report readme.sh README.md LICENSE;
+  for script in style forms statements spelling; do
+    expect_no_report "$script.sh" README.md;
+  done;
+}
+
 case_a_readme_that_leaves_something_out() {
   local sentence='A library reads the file, and gives each line to the function that the program has chosen for the';
   expect passes unit-tests;
