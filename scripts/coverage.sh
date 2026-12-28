@@ -557,12 +557,12 @@ find_width() {
 }
 
 # Function to print the SVG of a flat badge: the label on grey, unless it is
-# empty, and the value on a colour.
+# empty, and the value on a color.
 #
 # Arguments:
 #   $1 - The label: coverage, or empty.
 #   $2 - The value.
-#   $3 - The colour.
+#   $3 - The color.
 #
 # Outputs:
 #   The SVG.

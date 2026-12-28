@@ -8,7 +8,7 @@ small files; everything they do is here, at a version the library chooses.
 | Job | What it does |
 |---|---|
 | `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
-| `sanitizers` | runs the tests under gcc's address, leak and undefined-behaviour sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
+| `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
 | `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use](#the-headers-that-a-file-includes) |
@@ -211,6 +211,10 @@ A name that has to stay, because the users of the library call it, goes into `AL
 
 The log lists every wrong name with its file and line. One thing it can't tell: a name all in
 capitals after a type from a `typedef` may be a macro, so it isn't listed.
+
+**A word has one spelling, the American one:** `color`, `neighbor`, `initialize`, `canceled`. The C library
+writes its names that way, and a search for a word finds all of its places. The check reads the code
+and the comments of each C file, and `README.md`. It knows the words that a library is likely to use.
 
 ### The code style
 
@@ -544,7 +548,13 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.21.0 to v1.22.0,** a library needs this change in the same pull request:
+**From v1.22.0 to v1.23.0,** a library needs this change in the same pull request:
+
+| What | Where |
+|---|---|
+| the American spelling, such as `color` and `initialize`; the log names each place with the word to write | every C file and `README.md` |
+
+**From v1.21.0 to v1.22.0,** it needs this one:
 
 | What | Where |
 |---|---|

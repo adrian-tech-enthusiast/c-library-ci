@@ -389,8 +389,8 @@ check_whole_condition() {
 #   $1 - The index of the mark.
 #
 # Usage:
-#   check_neighbours 17;
-check_neighbours() {
+#   check_neighbors 17;
+check_neighbors() {
   local index=$1;
   find_variable_start "$((index - 1))";
   if [ "$VARIABLE_START" -gt 0 ]; then
@@ -636,7 +636,7 @@ check_parentheses() {
     return;
   fi;
 
-  # With any other neighbour, such as a ! or an ==, the expression needs them.
+  # With any other neighbor, such as a ! or an ==, the expression needs them.
   case "$before" in
     '(' | '{' | ';' | ',' | '=' | '?' | ':' | '&&' | '||' | 'return') ;;
     *) return ;;
@@ -814,7 +814,7 @@ check_statement() {
       '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=') count_assignment "$index" "$start" ;;
       '?' | '&&' | '||')
         check_choice "$index" "$start";
-        check_neighbours "$index";
+        check_neighbors "$index";
         ;;
       '==' | '!=') check_answer "$index" ;;
       '*')
