@@ -846,7 +846,8 @@ case_the_star_of_a_result() {
   expect fails unit-tests 'write the * of a result next to its type: char* name(...).';
 }
 
-# What the files of src/ share has _internal_ in its name, and nothing else has it.
+# What the files of src/ share has _internal_ in its name, and nothing else has it. A
+# static function of a .c file doesn't have the library's prefix either.
 case_the_functions_that_files_share() {
   local data_path="$REPOSITORY_PATH/tests/data";
   cp "$data_path/shared-functions.c" src/shared_functions.c;
@@ -855,10 +856,11 @@ case_the_functions_that_files_share() {
   expect_report names.sh "$data_path/shared-functions.txt" '' 'word more' src/shared_functions.c src/shared_functions.h include/shared_functions.h;
   # A library without src/ has them in its headers. The word stands behind the prefix there too.
   expect_report names.sh "$data_path/shared-functions-of-headers.txt" '' 'word more' include/shared_functions.h;
-  # Without a prefix, nobody can say where the word belongs.
+  # Without a prefix, nobody can say where the word belongs, or what a static function leaves out.
   printf 'int shared_read(int count);\n' > src/shared.h;
-  if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' src/shared.h > "$CASE_PATH/report.log" 2>&1; then
-    report "names.sh asks for _internal_ in a library without a prefix.";
+  printf 'static int shared_count(int count);\n' > src/shared.c;
+  if ! "$REPOSITORY_PATH/scripts/names.sh" '' '' src/shared.h src/shared.c > "$CASE_PATH/report.log" 2>&1; then
+    report "names.sh asks for a prefix in a library without one.";
   fi;
 }
 

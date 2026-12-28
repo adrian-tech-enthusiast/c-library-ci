@@ -8,7 +8,9 @@
 # no function with is, to, str, mem or wcs and a small letter: C keeps those for the
 # compiler and its library. The type of a function ends in _function. A function that
 # the files of src/ share says so with _internal_ behind the library's prefix, and no
-# other one has that word in its name; a library without src/ has them in its headers.
+# other one has that word in its name; a library without src/ has them in its headers. A
+# static function in a .c file has neither that word nor the prefix, so nobody takes a call
+# of it for one of a public function.
 # The script reads C files, and the C blocks of a README, and prints each wrong name
 # once, where it stands first. It ends with 1 when there is one.
 #
@@ -21,8 +23,8 @@
 # Arguments:
 #   $1    - The names to leave out, separated by spaces.
 #   $2    - What a function in include/, and the type of one, starts with,
-#           separated by spaces; empty leaves this check out, and the one of the
-#           place of _internal_.
+#           separated by spaces; empty leaves this check out, and those of the
+#           place of _internal_ and of a static function.
 #   $3... - The files.
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
@@ -227,6 +229,25 @@ check_internal_name() {
   fi;
 }
 
+# Function to check that the name of a static function doesn't begin with a prefix of the
+# library. In a header, a static function is one for other files, so it has the prefix.
+# When the name has _internal_ too, only the message about that word is printed.
+#
+# Arguments:
+#   $1 - The name.
+#
+# Usage:
+#   check_static_name read_cell;
+check_static_name() {
+  local name=$1;
+  if [[ "$IS_STATIC" -eq 0 || "$FILE" != *.c || -z "$PREFIX_PATTERN" ]]; then
+    return;
+  fi;
+  if [[ "$name" =~ $PREFIX_PATTERN ]]; then
+    report "$name" 'is static, so no other file calls it: leave the prefix of the library out of its name.';
+  fi;
+}
+
 # Function to find the function that a parenthesis belongs to. It is a name after
 # its type, outside every other parenthesis. After "typedef" it can be the name of
 # a type, and the token after the parenthesis tells: see follow_typedef().
@@ -243,6 +264,7 @@ check_parenthesis() {
   if [ -z "$TYPEDEF_STEP" ]; then
     check_prefix "$PREVIOUS" 'function';
     check_internal_name "$PREVIOUS";
+    check_static_name "$PREVIOUS";
     if [[ "$PREVIOUS" =~ $LIBRARY_NAME_PATTERN ]]; then
       report "$PREVIOUS" "starts with ${BASH_REMATCH[1]} and a small letter, which C keeps for its own library: start it with ${BASH_REMATCH[1]}_ or with another word.";
     fi;
