@@ -694,6 +694,22 @@ case_the_layout_of_small_headers() {
   expect_report style.sh "$CASE_PATH/expected.txt" src/one.h src/empty.h src/more/beside.h src/more/nested.h src/more/nameless.h src/more/right.h;
 }
 
+# The parts of a doc comment stand apart. A second @param stands directly under the text
+# of the first one, which may have an empty line in it. A comment without a sentence gets
+# only that message.
+case_the_parts_of_a_doc_comment() {
+  printf '%s\n' '/**' ' * @file parts.h' ' * @brief Hold two functions and a struct.' ' */' '' '#ifndef PARTS_H' '#define PARTS_H' '' \
+    '/**' ' * Hold a number.' ' */' 'struct holder {' '' '  /**' '   * The number.' '   * @var int number.' '   */' '  int number;' '' '  /**' '   * Another one.' '   *' '   * @var int other.' '   */' '  int other;' '};' '' \
+    '/**' ' * Add two numbers.' ' * @param int first' ' *   The first one.' ' * @param int second' ' *   The second one.' ' * @return int' ' *   The sum.' ' */' 'int add(int first, int second);' '' \
+    '/**' ' * Subtract two numbers.' ' *' ' * @param int first' ' *   The first one.' ' *' ' *   It can be negative.' ' * @param int second' ' *   The second one.' ' *' ' * @return int' ' *   The difference.' ' */' 'int subtract(int first, int second);' '' \
+    '/**' ' * @return int' ' *   A number.' ' */' 'int get_number(void);' '' '#endif // PARTS_H' > src/parts.h;
+  {
+    printf 'src/parts.h:%s: put an empty line of the comment above this one: a new part starts here.\n' 16 30 34;
+    printf 'src/parts.h:55: start with what the function does, as an order: "Count the values", not "Counts".\n';
+  } > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/parts.h;
+}
+
 # A CR at the end of a line is a space too many, and no part of a name.
 case_the_line_ends_of_windows() {
   printf 'int first;\r\nint secondName;\r\n' > src/returns.c;
