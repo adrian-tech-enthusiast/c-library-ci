@@ -163,6 +163,7 @@ list_header_names() {
   local folder=$2;
   local text='';
   local system_names='';
+  local library_files='';
   local flags=("${FLAGS[@]}" -D_GNU_SOURCE -w -iquote "$folder");
   text=$(printf '#include %s\n' "$header" | "$COMPILER" "${flags[@]}" -E -dD -x c - 2>&1);
   if [ $? -ne 0 ]; then
@@ -170,7 +171,8 @@ list_header_names() {
     return 1;
   fi;
   system_names=$(print_part system "$text" | list_declared_names);
-  if grep -E "$MARKER" <<< "$text" | grep -vE "$NO_FILE_MARKER" | grep -qvE "$SYSTEM_MARKER"; then
+  library_files=$(grep -E "$MARKER" <<< "$text" | grep -vE "$NO_FILE_MARKER|$SYSTEM_MARKER");
+  if [ -n "$library_files" ]; then
     echo 'library';
     print_part other "$text" | list_declared_names | comm -23 - <(echo "$system_names");
   else

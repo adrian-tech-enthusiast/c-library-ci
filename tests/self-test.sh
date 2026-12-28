@@ -483,8 +483,11 @@ case_a_language_extension() {
 
 case_a_header_that_needs_another_first() {
   replace include/example.h '#include <stddef.h>' '';
-  # The coverage check compiles each header alone too.
-  expect_failures 'unit-tests coverage' 'a header does not compile on its own';
+  # The coverage check compiles each header alone too, and so does the one that looks for headers without a use.
+  expect_failures 'unit-tests linters coverage';
+  expect_lines unit-tests 'a header does not compile on its own' 1;
+  expect_lines linters "include/example.h doesn't compile, so nobody knows which headers it needs" 1;
+  expect_lines coverage 'a header does not compile on its own' 1;
 }
 
 case_a_system_header_in_quotes() {
@@ -495,7 +498,7 @@ case_a_system_header_in_quotes() {
 case_two_sources_with_one_name() {
   mkdir src/more;
   start_file src/more/example.c;
-  echo '#include "../../include/example.h"' >> src/more/example.c;
+  printf '%s\n' '/**' ' * The largest number.' ' */' '#define LARGEST_NUMBER 9' >> src/more/example.c;
   expect_failures "${CHECKS/ linters/}" 'two source files share a name';
 }
 
@@ -1160,7 +1163,7 @@ case_a_file_that_the_linters_cannot_read() {
 # clang alone looks for the declaration of a function. C11 has no strdup(), and gnu17
 # has it.
 case_a_function_without_a_declaration() {
-  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = strdup(text);';
+  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = (count == 1) ? strdup(text) : malloc(text_length * count + 1);';
   expect fails linters '[clang-diagnostic-implicit-function-declaration: ';
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
   expect passes linters;
@@ -1303,6 +1306,7 @@ int example_add(';
 case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
+  replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
   expect_failures 'unit-tests' "src/example.c:10: write #include <word.h>: quotes are for the library's own headers.";
 }
 
@@ -1322,7 +1326,7 @@ case_words_that_are_not_names() {
 }
 
 case_a_file_with_a_capital() {
-  printf '%s\n' '#include "../include/example.h"' > src/moreText.c;
+  printf '%s\n' 'extern const int example_number;' > src/moreText.c;
   expect_failures 'unit-tests' 'src/moreText.c:1: moreText.c is a file: write its name in snake_case.';
 
   # Another folder is right, and an empty file has no code.
@@ -2290,9 +2294,9 @@ case_a_library_for_the_tests() {
   add_pin public;
   keep_pin_for_the_tests;
   start_file tests/words.h;
-  printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' >> tests/words.h;
+  printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * How to print the longest word.' ' */' '#define LONGEST_WORD_FORMAT WORD_FORMAT' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' >> tests/words.h;
   start_file tests/words.c;
-  printf '%s\n' '#include <word.h>' '#include "words.h"' '' '/** {@inheritdoc} */' 'const char *const longest_word = "hello";' >> tests/words.c;
+  printf '%s\n' '#include <word.h>' '#include "words.h"' '' '/** {@inheritdoc} */' 'const char *const longest_word = WORD_FORMAT;' >> tests/words.c;
   expect_failures '';
   expect_lines coverage 'cannot open data file' 0;
   if readelf -d bin/libexample.so | grep 'libword' || nm bin/libexample.a | grep 'word_'; then
