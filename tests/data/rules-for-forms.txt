@@ -39,3 +39,8 @@ src/rules_for_forms.c:123: compare is_right with NULL when it is a pointer, and 
 src/rules_for_forms.c:125: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:126: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:151: leave out the parentheses around this test: && and || come after it anyway.
+src/rules_for_forms.c:171: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
+src/rules_for_forms.c:178: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
+src/rules_for_forms.c:180: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
+src/rules_for_forms.c:182: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
+src/rules_for_forms.c:187: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.

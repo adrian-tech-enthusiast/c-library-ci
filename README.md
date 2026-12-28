@@ -282,6 +282,7 @@ the code does:
 | `a = b = 0;`, `return a = 3;` and `first(a = 3);` | one variable in each statement |
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `for (;;)` and `while (1)` | the condition in the head of the loop, where a reader looks for its end. When the body needs several steps to know it, they are a function that answers yes or no |
+| `struct size size = {3, 4};` in `include/` and `src/` | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
 | `if (node)`, `count && ready`, `is_open ? 1 : 2` | `node != NULL`, `count > 0`, `is_open != 0`: a variable that stands alone doesn't say whether it is a pointer or a number |
 | `is_open == 1` | `is_open != 0`: each number but 0 is a yes |
 | `bool`, `true`, `false` and `<stdbool.h>` | an `int`: a yes is a 1 and a no is a 0 |
@@ -548,10 +549,11 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.22.0 to v1.23.0,** a library needs this change in the same pull request:
+**From v1.22.0 to v1.23.0,** a library needs these changes in the same pull request:
 
 | What | Where |
 |---|---|
+| the name of each field where a struct gets its values; the log names each place | the files in `include/` and `src/` |
 | the American spelling, such as `color` and `initialize`; the log names each place with the word to write | every C file and `README.md` |
 
 **From v1.21.0 to v1.22.0,** it needs this one:

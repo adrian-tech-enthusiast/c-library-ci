@@ -150,3 +150,41 @@ static int plain_tests(int first, int second, const int *third, const char *text
   }
   return (first > 0) && second > 0;
 }
+
+/** A size with two sides. */
+struct rules_size {
+
+  /** One side. */
+  int width;
+
+  /** The other side. */
+  int height;
+};
+
+/** Two sizes. */
+struct rules_pair {
+
+  /** Both of them. */
+  struct rules_size sizes[2];
+};
+
+static const struct rules_size smallest = {1, 2};
+static const struct rules_size sizes[] = {{1, 2}, {3, 4}};
+static const struct rules_size *const chosen[1] = {&smallest};
+
+/** Fill structs with names, and without them. */
+static int fill_structs(int side) {
+  struct rules_size empty = {0};
+  struct rules_size zeros = {0, 0};
+  struct rules_size named = {.width = side, .height = 2};
+  struct rules_size unnamed = {side, 2};
+  struct rules_pair pair = {.sizes = {{side, 1}, {2, side}}};
+  struct rules_pair other = {
+    {{1, side}, {side, 1}}
+  };
+  int list[2] = {side, 3};
+  named = (struct rules_size){.width = 3, .height = side};
+  unnamed = (struct rules_size){3, side};
+  empty = (struct rules_size){0};
+  return empty.width + zeros.width + named.width + unnamed.width + pair.sizes[0].width + other.sizes[0].width + list[0] + sizes[0].width + chosen[0]->width;
+}
