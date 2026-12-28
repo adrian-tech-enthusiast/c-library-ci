@@ -294,6 +294,26 @@ expect_no_report() {
   fi;
 }
 
+# Function to check that a script can't do its work, and says why.
+#
+# Arguments:
+#   $1 - A text that its message must hold.
+#   $2 - The script.
+#   $3... - What the script gets.
+#
+# Usage:
+#   expect_reason 'No such file' includes.sh src/one.c -- -std=c11;
+expect_reason() {
+  local reason=$1;
+  local script=$2;
+  shift 2;
+  if "$REPOSITORY_PATH/scripts/$script" "$@" > "$CASE_PATH/report.log" 2>&1; then
+    report "$script passes; expected: fails with the text: $reason";
+  elif ! grep -qF -- "$reason" "$CASE_PATH/report.log"; then
+    report "$script fails without the text: $reason. $(cat "$CASE_PATH/report.log")";
+  fi;
+}
+
 # Function to take the example code out of the README, and leave its badges.
 #
 # Usage:
@@ -927,6 +947,45 @@ case_a_line_that_two_checks_print() {
   expect fails unit-tests 'set REPEATED_TEST_LINES="2" in library.conf';
   sed -i 's/^REPEATED_TEST_LINES=.*/REPEATED_TEST_LINES="many"/' .github/library.conf;
   expect fails unit-tests 'REPEATED_TEST_LINES must hold a number, such as 12.';
+}
+
+# The files say what each line shows: those that nothing needs, and those that only look so.
+case_a_header_without_a_use() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local files=();
+  cd "$data_path/includes" || return 1;
+  files=(include/*.h src/*.c src/*.h tests/*.c);
+  expect_report includes.sh "$data_path/includes.txt" "${files[@]}" -- -std=c11 -I"$PWD/include";
+}
+
+# The linters' job looks for them in the library and in its tests.
+case_the_job_that_looks_for_headers() {
+  expect passes linters;
+  sed -i '0,/^#include/s//#include <float.h>\n#include/' src/example.c;
+  sed -i '0,/^#include/s//#include <locale.h>\n#include/' tests/main.c;
+  expect fails linters "a file includes a header that it doesn't use";
+  expect_lines linters 'the file uses no name of <float.h>' 1;
+  expect_lines linters 'the file uses no name of <locale.h>' 1;
+}
+
+# When nobody can know which headers a file needs, the check says why, and doesn't pass.
+case_a_file_whose_headers_nobody_can_judge() {
+  local flags=(-std=c11 -I"$PWD/include");
+  mkdir programs;
+  start_file src/planted.c;
+  printf '%s\n' '#include "nowhere.h"' >> src/planted.c;
+  expect_reason 'nowhere.h: No such file' includes.sh src/planted.c -- "${flags[@]}";
+  start_file src/planted.c;
+  printf '%s\n' '#ifdef NO_MACHINE_SETS_THIS' '#include "nowhere.h"' '#endif' 'extern int planted;' >> src/planted.c;
+  expect_reason 'the compiler can'"'"'t read "nowhere.h"' includes.sh src/planted.c -- "${flags[@]}";
+  start_file src/planted.c;
+  printf '%s\n' 'int planted = missing_name;' >> src/planted.c;
+  expect_reason "src/planted.c doesn't compile" includes.sh src/planted.c -- "${flags[@]}";
+  start_file src/planted.c;
+  printf '%s\n' '#include <float.h>' 'extern int planted;' >> src/planted.c;
+  printf '%s\n' '#!/bin/bash' 'exit 1;' > programs/clang-tidy-21;
+  chmod +x programs/clang-tidy-21;
+  PATH="$PWD/programs:$PATH" expect_reason "so nobody knows whether it needs <float.h>" includes.sh src/planted.c -- "${flags[@]}";
 }
 
 # A pointer whose target is only read is const, a parameter as well as a variable.

@@ -1536,8 +1536,21 @@ run_analyzer() {
   done;
 }
 
+# Function to look for headers that a file includes and doesn't use (see includes.sh).
+#
+# Arguments:
+#   $1... - The compiler's flags that say how to read a file.
+#
+# Usage:
+#   check_includes "${library_flags[@]}" || status=1;
+check_includes() {
+  local files=();
+  list_files files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  COMPILER="$COMPILER" "$SCRIPTS_PATH/includes.sh" "${files[@]#"$PROJECT_PATH/"}" -- "$@" >&2;
+}
+
 # Function to let clang-tidy and cppcheck look at the library and its tests (see
-# linters.sh).
+# linters.sh), and to look for headers without a use.
 #
 # They get the flags that say how to read a file, and none of the others: those
 # are gcc's.
@@ -1554,6 +1567,7 @@ run_linters() {
   local finding='';
   local -A printed_findings=();
   local status=0;
+  local include_status=0;
   prepare_flags;
   cd "$PROJECT_PATH" || exit 1;
   for word in "${COMPILE_FLAGS[@]}"; do
@@ -1585,8 +1599,12 @@ run_linters() {
       echo "$finding" >&2;
     fi;
   done <<< "$findings";
+  check_includes "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || include_status=1;
   if [ "$status" -ne 0 ]; then
     fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
+  fi;
+  if [ "$include_status" -ne 0 ]; then
+    fail "a file includes a header that it doesn't use, or can't be read. The lines above say which one.";
   fi;
 }
 
