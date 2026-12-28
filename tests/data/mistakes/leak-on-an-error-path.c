@@ -23,7 +23,7 @@ int example_leak_on_an_error_path(int value);
 /** {@inheritdoc} */
 int example_leak_on_an_error_path(int value) {
   // Allocate.
-  int *room = malloc(sizeof *room);
+  int *room = malloc(sizeof(*room));
   if (room == NULL) {
     return 1;
   }

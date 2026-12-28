@@ -1,0 +1,7 @@
+src/empty_lines.c:8: leave one empty line here, and not two.
+src/empty_lines.c:13: put an empty line above this comment: a new step starts here.
+src/empty_lines.c:18: put an empty line above this comment: a new step starts here.
+src/empty_lines.c:30: put an empty line above this comment: a new step starts here.
+src/empty_lines.c:34: remove this empty line: a block starts with its first step.
+src/empty_lines.c:37: remove the empty line above this }.
+src/empty_lines.c:49: put an empty line above this comment, as between two fields.

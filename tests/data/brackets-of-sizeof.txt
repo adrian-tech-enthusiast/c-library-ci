@@ -1,0 +1,3 @@
+src/brackets_of_sizeof.c:4: write brackets behind sizeof, such as sizeof(*name): a type needs them, so everything has them.
+src/brackets_of_sizeof.c:5: write brackets behind sizeof, such as sizeof(*name): a type needs them, so everything has them.
+src/brackets_of_sizeof.c:6: write brackets behind sizeof, such as sizeof(*name): a type needs them, so everything has them.

@@ -222,6 +222,20 @@ is_product() {
   [ "${CODE_TEXTS[before]}" = ']' ];
 }
 
+# Function to report a sizeof without brackets. A type needs them, so everything has them.
+#
+# Arguments:
+#   $1 - The index of the sizeof.
+#
+# Usage:
+#   check_size 17;
+check_size() {
+  local index=$1;
+  if [ "${CODE_TEXTS[index + 1]}" != '(' ]; then
+    report "${CODE_LINES[index]}" 'write brackets behind sizeof, such as sizeof(*name): a type needs them, so everything has them.';
+  fi;
+}
+
 # Function to report the first of three * in a row.
 #
 # Arguments:
@@ -861,6 +875,7 @@ check_statement() {
       '...') report "${CODE_LINES[index]}" 'leave the ... out: gcc does not check what a caller gives there.' ;;
       'if' | 'while') check_condition "$index" ;;
       'for') check_for "$index" ;;
+      'sizeof') check_size "$index" ;;
       'typedef') check_typedef "$index" "$end" ;;
       'else') check_else "$index" ;;
       [0-9]* | .[0-9]*)

@@ -5,6 +5,7 @@
  * Levels.
  */
 enum example_level {
+
   /**
    * Low.
    */

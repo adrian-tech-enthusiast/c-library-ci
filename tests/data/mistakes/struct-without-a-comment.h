@@ -2,6 +2,7 @@
 #define STRUCT_WITHOUT_A_COMMENT_H
 
 struct example_silent_pair {
+
   /**
    * @var int first.
    *   One.

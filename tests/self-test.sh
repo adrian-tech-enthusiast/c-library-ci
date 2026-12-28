@@ -482,7 +482,7 @@ case_a_language_extension() {
 }
 
 case_a_header_that_needs_another_first() {
-  replace include/example.h '#include <stddef.h>' '';
+  replace include/example.h $'#include <stddef.h>\n\n' '';
   # The coverage check compiles each header alone too, and so does the one that looks for headers without a use.
   expect_failures 'unit-tests linters coverage';
   expect_lines unit-tests 'a header does not compile on its own' 1;
@@ -653,7 +653,8 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:67: the variable has no doc comment.';
   expect fails unit-tests 'src/wrong_style.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.';
   expect fails unit-tests 'include/wrong_style.h:1: start the file with a block that has @file';
-  expect_lines unit-tests 'wrong_style' 42;
+  expect fails unit-tests 'include/wrong_style.h:6: put an empty line above this comment, as between two fields.';
+  expect_lines unit-tests 'wrong_style' 43;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -736,6 +737,18 @@ case_a_struct_without_the_names_of_its_fields() {
 case_forms_that_have_a_plainer_one() {
   cp "$REPOSITORY_PATH/tests/data/wrong-forms.c" src/wrong_forms.c;
   expect_report forms.sh "$REPOSITORY_PATH/tests/data/wrong-forms.txt" src/wrong_forms.c;
+}
+
+# The empty line above a comment that starts a step, and where a comment needs none.
+case_the_empty_lines_of_a_function() {
+  cp "$REPOSITORY_PATH/tests/data/empty-lines.c" src/empty_lines.c;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/empty-lines.txt" src/empty_lines.c;
+}
+
+# A type, a variable, what a pointer points to, and a text: each of them has its brackets.
+case_the_brackets_of_sizeof() {
+  cp "$REPOSITORY_PATH/tests/data/brackets-of-sizeof.c" src/brackets_of_sizeof.c;
+  expect_report forms.sh "$REPOSITORY_PATH/tests/data/brackets-of-sizeof.txt" src/brackets_of_sizeof.c;
 }
 
 # The rules for what a reader had to see before: a file for each script, with right
@@ -988,6 +1001,13 @@ case_headers_out_of_their_order() {
     'int planted_count(void);' "${use/third_count()/third_count() + fourth_count()}" > src/wrong_order.c;
   printf "src/wrong_order.c:%s: $reason\n" 2 4 5 > "$CASE_PATH/expected.txt";
   expect_report includes.sh "$CASE_PATH/expected.txt" src/right_order.c src/wrong_order.c -- -std=c11 -I"$PWD/other";
+}
+
+# A header brings others along, but a file names those of the names that it uses itself.
+case_a_standard_name_without_its_header() {
+  cp "$REPOSITORY_PATH/tests/data/standard-names.c" src/standard_names.c;
+  cp "$REPOSITORY_PATH/tests/data/standard-names.h" src/standard_names.h;
+  expect_report includes.sh "$REPOSITORY_PATH/tests/data/standard-names.txt" src/standard_names.c src/standard_names.h -- -std=c11;
 }
 
 # The list of the files behind this header is longer than a pipe can hold. A tool that stops
@@ -1513,15 +1533,16 @@ case_a_job_without_a_reason() {
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
-# Words that only look like one of the others pass, and so do the plurals of analysis.
+# Words that only look like one of the others pass, and so do the plurals of analysis. The
+# byte at the end of a text has one name too.
 case_a_word_with_two_spellings() {
   printf '%s\n' '/** Colour of the NEIGHBOUR, cancelled and labelling. */' 'int initialise_color(int is_neighbour);' '// The optimiser normalises; an organisation analyses, and it was analysed.' \
-    '// We analyse the grey artefact in its centre: a licence.' > src/words.c;
+    '// We analyse the grey artefact in its centre: a licence.' '// Behind its NUL byte, annul returns NULL.' '// A null character, and a null pointer.' > src/words.c;
   printf '%s\n' '# libexample' 'Your four hours: emphasis, optimism, realism, controlled and propelled, two analyses, a surprise.' 'Its behaviour is standardised.' > README.md;
   printf '%s\n' 'src/words.c:1: write color, not colour.' 'src/words.c:1: write neighbor, not neighbour.' 'src/words.c:1: write canceled, not cancelled.' 'src/words.c:1: write labeling, not labelling.' \
     'src/words.c:2: write initialize, not initialise.' 'src/words.c:2: write neighbor, not neighbour.' \
     'src/words.c:3: write optimizer, not optimiser.' 'src/words.c:3: write normalizes, not normalises.' 'src/words.c:3: write organization, not organisation.' 'src/words.c:3: write analyzed, not analysed.' \
-    'src/words.c:4: write analyze, not analyse.' 'src/words.c:4: write gray, not grey.' 'src/words.c:4: write artifact, not artefact.' 'src/words.c:4: write center, not centre.' 'src/words.c:4: write license, not licence.' \
+    'src/words.c:4: write analyze, not analyse.' 'src/words.c:4: write gray, not grey.' 'src/words.c:4: write artifact, not artefact.' 'src/words.c:4: write center, not centre.' 'src/words.c:4: write license, not licence.' 'src/words.c:5: write zero byte, not nul.' 'src/words.c:6: write zero byte, not null character.' \
     'README.md:3: write behavior, not behaviour.' 'README.md:3: write standardized, not standardised.' > "$CASE_PATH/expected.txt";
   expect_report spelling.sh "$CASE_PATH/expected.txt" src/words.c README.md;
   rm src/words.c;

@@ -14,6 +14,7 @@ EXAMPLE_FUNCTION(example_third);
  * Something to do.
  */
 struct example_work {
+
   /**
    * What to run.
    *

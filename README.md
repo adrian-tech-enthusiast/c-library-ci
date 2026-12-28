@@ -215,6 +215,7 @@ capitals after a type from a `typedef` may be a macro, so it isn't listed.
 **A word has one spelling, the American one:** `color`, `neighbor`, `initialize`, `canceled`. The C library
 writes its names that way, and a search for a word finds all of its places. The check reads the code
 and the comments of each C file, and `README.md`. It knows the words that a library is likely to use.
+The byte at the end of a text has one name too, "zero byte": its other names look like the pointer `NULL`.
 
 ### The code style
 
@@ -230,6 +231,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
 | Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Never `/* ... */` |
+| Empty lines | one above a comment that starts a new step of a function, as between two paragraphs, and one above the first field of a struct with its doc comment. A comment at the start of a block or in a list needs none. None beside another brace, and never two in a row |
 | Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
@@ -292,6 +294,7 @@ the code does:
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
 | `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
+| `sizeof *name` | `sizeof(*name)`, as in `sizeof(name)` and `sizeof(int)`: a type needs the brackets, so everything has them |
 | `010` | `10`. C reads `010` as 8. Only the mode of `mkdir()` may start with a 0 |
 | `3ul` | `3UL` |
 | `volatile`, `restrict`, `register`, `union`, `#undef` | leave it out |
@@ -446,6 +449,12 @@ The lines have one order in all files: the headers of the system first, then tho
 `<>`, and then the ones of this library, in `""`. So a reader sees at once what a file needs from
 outside. The job names each line that stands too far down.
 
+**A file includes the standard header of each name that it uses,** also when another header brings it
+along: that one may leave it out one day, and the file wouldn't compile any more. The job names the
+first place of each missing header. [`includes.sh`](scripts/includes.sh) knows the names that a library
+is likely to use. For `size_t` and `NULL` every header does that has them, and `<inttypes.h>` stands for
+`<stdint.h>`.
+
 A line `#include` in a comment is no line of the file, and nobody looks for its header.
 
 The check may miss a line without a use, because a word of the file can be a name of the header by
@@ -553,7 +562,16 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.23.0 to v1.24.0,** a library needs this change in the same pull request:
+**From v1.24.0 to v1.25.0,** a library needs these changes in the same pull request. The log names each
+place, and none of them changes the compiled code:
+
+| What | Where |
+|---|---|
+| the [empty lines](#the-code-style): above a comment that starts a new step, and above the first field of a struct; brackets behind each `sizeof` | the files in `include/`, `src/` and `tests/` |
+| "zero byte" for the byte at the end of a text, and none of its other names | every C file and `README.md` |
+| the standard header of [each name that a file uses](#the-headers-that-a-file-includes) | the files in `include/`, `src/` and `tests/` |
+
+**From v1.23.0 to v1.24.0,** it needs this one:
 
 | What | Where |
 |---|---|

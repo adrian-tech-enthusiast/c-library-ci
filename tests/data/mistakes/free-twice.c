@@ -23,7 +23,7 @@ int example_free_twice(int value);
 /** {@inheritdoc} */
 int example_free_twice(int value) {
   // Free.
-  int *room = malloc(sizeof *room);
+  int *room = malloc(sizeof(*room));
   if (room == NULL) {
     return value;
   }

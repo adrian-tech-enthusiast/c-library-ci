@@ -23,7 +23,7 @@ int example_malloc_not_checked(int value);
 /** {@inheritdoc} */
 int example_malloc_not_checked(int value) {
   // Allocate.
-  int *room = malloc(sizeof *room);
+  int *room = malloc(sizeof(*room));
   room[0] = value;
   int status = example_change(room);
   free(room);

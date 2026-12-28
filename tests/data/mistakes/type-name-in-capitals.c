@@ -13,6 +13,7 @@
  * A pair.
  */
 struct ExamplePair {
+
   /**
    * @var int first.
    *   One.

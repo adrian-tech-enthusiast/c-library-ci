@@ -9,6 +9,7 @@
  * Colors.
  */
 enum example_color {
+
   /**
    * Red.
    */
@@ -23,6 +24,7 @@ enum example_color {
  * With a hole.
  */
 struct example_padded {
+
   /**
    * @var char mark.
    *   One.
@@ -39,6 +41,7 @@ struct example_padded {
  * Owns a block.
  */
 struct example_owner {
+
   /**
    * @var int *room.
    *   It.

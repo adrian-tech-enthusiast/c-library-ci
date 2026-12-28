@@ -5,6 +5,7 @@
  * Bits.
  */
 struct example_bits {
+
   /**
    * @var int flag : 3.
    *   One.
