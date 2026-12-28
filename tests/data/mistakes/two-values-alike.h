@@ -13,7 +13,7 @@ enum example_level {
   /**
    * High.
    */
-  EXAMPLE_HIGH = 1
+  EXAMPLE_HIGH = 1,
 };
 
 #endif // TWO_VALUES_ALIKE_H

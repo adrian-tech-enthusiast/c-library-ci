@@ -6,7 +6,7 @@
  */
 enum example_shade {
   EXAMPLE_DARK,
-  EXAMPLE_LIGHT
+  EXAMPLE_LIGHT,
 };
 
 #endif // ENUM_VALUE_WITHOUT_A_COMMENT_H

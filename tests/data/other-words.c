@@ -15,7 +15,7 @@ _Static_assert(sizeof(int) > 1, "anInt is too small");
  */
 enum example_size {
   EXAMPLE_SIZE_ONE = EXAMPLE_FIRST(1, sizeof(int)),
-  EXAMPLE_SIZE_TWO
+  EXAMPLE_SIZE_TWO,
 };
 /**
  * A text with names in it.

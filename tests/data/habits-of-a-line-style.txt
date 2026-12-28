@@ -1,0 +1,4 @@
+src/habits_of_a_line.c:4: put an empty line under the block that says what the file is.
+src/habits_of_a_line.c:35: write one space between the code and its note.
+src/habits_of_a_line.c:36: write one space between the code and its note.
+src/habits_of_a_line.c:56: remove the empty line at the end of the file.

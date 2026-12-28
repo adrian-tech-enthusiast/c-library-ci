@@ -54,7 +54,7 @@ copy_mistake() {
   local copy=${file//-/_};
   {
     if ! grep -q '@file' "$MISTAKES_PATH/$file"; then
-      printf '%s\n' '/**' " * @file $copy" ' * @brief Hold one planted mistake.' ' */';
+      printf '%s\n' '/**' " * @file $copy" ' * @brief Hold one planted mistake.' ' */' '';
     fi;
     cat "$MISTAKES_PATH/$file";
   } > "$PROJECT_PATH/src/$copy";

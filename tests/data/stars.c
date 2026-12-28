@@ -2,6 +2,7 @@
  * @file stars.c
  * @brief Hold each place where a star can stand, right and wrong.
  */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include "stars.h"

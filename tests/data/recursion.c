@@ -14,4 +14,3 @@ static int example_factorial(int number) {
   int smaller = example_factorial(number - 1);
   return number * smaller;
 }
-

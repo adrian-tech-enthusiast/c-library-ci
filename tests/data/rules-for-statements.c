@@ -86,7 +86,7 @@ static double needless_consts(const int count, const double *values, size_t cons
   const enum rules_size sixth = size;
   enum rules_size const seventh = size;
   for (const int i = 3; count < 3;) {
-    const _Bool is_last = count == 3;
+    const _Bool is_last = (count == 3);
   }
   const double *shown = values;
   const int table[] = {1, 2};

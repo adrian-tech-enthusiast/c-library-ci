@@ -2,6 +2,7 @@
  * @file example.c
  * @brief The two functions of the library, with every check of what they get.
  */
+
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>

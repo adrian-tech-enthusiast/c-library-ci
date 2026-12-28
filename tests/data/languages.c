@@ -17,4 +17,3 @@ static int test_languages(void) {
   setlocale(LC_ALL, "C");
   return failures;
 }
-

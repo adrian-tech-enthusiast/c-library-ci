@@ -24,6 +24,7 @@ MACRO_LINE_PATTERN='^[[:space:]]*#[[:space:]]*(define|if|elif)[^A-Za-z]';
 BOOL_HEADER_PATTERN='^[[:space:]]*#[[:space:]]*include[[:space:]]*<stdbool\.h>';
 OCTAL_PATTERN='^0[0-9]+[uUlL]*$';
 SMALL_SUFFIX_PATTERN='^(.*[0-9a-fA-F.])([uUlL]*[ul][uUlL]*)$';
+SMALL_FLOAT_PATTERN='^([0-9.]+([eE][+-]?[0-9]+)?)f$';
 LONG_DOUBLE_PATTERN='^([0-9]*)\.?([0-9]*)([eE][+-]?[0-9]+)?[lL]$';
 CONSTANT_PATTERN='^[A-Z][A-Z0-9_]*$';
 
@@ -108,6 +109,9 @@ check_number() {
   if [[ "$number" =~ $SMALL_SUFFIX_PATTERN ]]; then
     suffix=${BASH_REMATCH[2]};
     report "$line" "write the suffix in capitals: ${BASH_REMATCH[1]}${suffix^^}.";
+  fi;
+  if [[ "$number" =~ $SMALL_FLOAT_PATTERN ]]; then
+    report "$line" "write the suffix in capitals: ${BASH_REMATCH[1]}F.";
   fi;
   if [[ "$number" == *[.eE]* && "$number" =~ $LONG_DOUBLE_PATTERN ]]; then
     check_digits "${BASH_REMATCH[1]}${BASH_REMATCH[2]}" "$line";
@@ -510,6 +514,60 @@ check_fields() {
   report "${CODE_LINES[open]}" 'write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.';
 }
 
+# Function to report a list over several lines whose last line has no comma.
+#
+# Arguments:
+#   $1 - The index of the {. Inside a statement, it always starts a list.
+#
+# Usage:
+#   check_last_comma 17;
+check_last_comma() {
+  local open=$1;
+  local last=$((PARTNERS[open] - 1));
+  if [[ "${CODE_TEXTS[last]}" != ',' && "${CODE_LINES[last]}" -lt "${CODE_LINES[last + 1]}" ]]; then
+    report "${CODE_LINES[last]}" 'end the last line of the list with a comma too: then a new line changes no other one.';
+  fi;
+}
+
+# Function to report a comparison beside an = without parentheses, a condition of a ?:
+# without them, and a return that has them around its whole value. An = and an == beside
+# each other are easy to mix up; a return has no such mark, and isn't a function.
+#
+# Arguments:
+#   $1 - The index of the statement's first token.
+#   $2 - The index of the mark that ends it.
+#
+# Usage:
+#   check_kept_value 12 20;
+check_kept_value() {
+  local start=$1;
+  local end=$2;
+  local line=${CODE_LINES[start]};
+  local index=0;
+  local has_comparison=0;
+  local has_and=0;
+  for ((index = start; index < end; index++)); do
+    case "${CODE_TEXTS[index]}" in
+      '(' | '[' | '{') index=${PARTNERS[index]} ;;
+      '==' | '!=' | '<' | '>' | '<=' | '>=') has_comparison=1 ;;
+      '&&' | '||') has_and=1 ;;
+      '?')
+        if [[ "$has_comparison" -eq 1 || "$has_and" -eq 1 ]]; then
+          report "$line" 'write parentheses around the condition of the ?:.';
+        fi;
+        return;
+        ;;
+    esac;
+  done;
+  if [ "${CODE_TEXTS[start]}" = 'return' ]; then
+    if [[ "${CODE_TEXTS[start + 1]}" == '(' && "${PARTNERS[start + 1]}" -eq "$((end - 1))" ]]; then
+      report "$line" 'leave out the parentheses around the whole value: return is no function.';
+    fi;
+  elif [[ "$has_comparison" -eq 1 && "$has_and" -eq 0 ]]; then
+    report "$line" 'write parentheses around the comparison: is_full = (count == limit). An = and an == beside each other are easy to mix up.';
+  fi;
+}
+
 # Function to report a condition that is only a number or a variable.
 #
 # Arguments:
@@ -843,6 +901,7 @@ check_statement() {
   PLACES=(statement);
   ASSIGNMENT_COUNT=0;
   check_dropped_result "$start" "$end";
+  check_kept_value "$start" "$end";
   for ((index = start; index < end; index++)); do
     text=${CODE_TEXTS[index]};
     case "$text" in
@@ -856,6 +915,7 @@ check_statement() {
         ;;
       '{')
         check_fields "$index" "$start";
+        check_last_comma "$index";
         add_place "$index";
         ;;
       ')' | ']' | '}') unset 'PLACES[-1]' ;;

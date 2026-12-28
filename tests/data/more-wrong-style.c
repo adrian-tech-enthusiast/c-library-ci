@@ -3,6 +3,7 @@
  * @brief The forms that wrong-style.c doesn't have, and what only looks like one:
  *   {@inheritdoc} in this comment is a word.
  */
+
 #include <stdlib.h>
 #include "more_wrong_style.h"
 #include "missing.h"

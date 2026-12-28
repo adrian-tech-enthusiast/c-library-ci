@@ -1,27 +1,27 @@
-src/wrong_statements.c:8: leave this macro out: the code is plain C11.
-src/wrong_statements.c:14: write a static function, not a macro with parameters.
-src/wrong_statements.c:30: call example_count() on a line of its own, not inside example_sum().
-src/wrong_statements.c:31: write the whole statement on one line.
-src/wrong_statements.c:33: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:33: put the ++ on a line of its own.
+src/wrong_statements.c:9: leave this macro out: the code is plain C11.
+src/wrong_statements.c:15: write a static function, not a macro with parameters.
+src/wrong_statements.c:31: call example_count() on a line of its own, not inside example_sum().
+src/wrong_statements.c:32: write the whole statement on one line.
 src/wrong_statements.c:34: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:34: put the -- on a line of its own.
+src/wrong_statements.c:34: put the ++ on a line of its own.
 src/wrong_statements.c:35: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:35: read the array with [i]; don't walk a pointer.
+src/wrong_statements.c:35: put the -- on a line of its own.
 src/wrong_statements.c:36: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:36: set the variable on the line before the condition.
-src/wrong_statements.c:39: compare with == NULL or == 0, not with a !.
-src/wrong_statements.c:40: leave goto out: use a function and return.
-src/wrong_statements.c:42: keep the old pointer until realloc() has worked: give the result another name.
-src/wrong_statements.c:45: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:45: write one statement on each line.
-src/wrong_statements.c:46: put the body between { and }, on lines of its own.
+src/wrong_statements.c:36: read the array with [i]; don't walk a pointer.
+src/wrong_statements.c:37: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:37: set the variable on the line before the condition.
+src/wrong_statements.c:40: compare with == NULL or == 0, not with a !.
+src/wrong_statements.c:41: leave goto out: use a function and return.
+src/wrong_statements.c:43: keep the old pointer until realloc() has worked: give the result another name.
+src/wrong_statements.c:46: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:46: write one statement on each line.
 src/wrong_statements.c:47: put the body between { and }, on lines of its own.
-src/wrong_statements.c:47: write the whole statement on one line.
-src/wrong_statements.c:49: one ?: stands inside another; give the inner choice a name, or use an if.
-src/wrong_statements.c:50: the statement joins 4 tests; move them into a function with a name, at most 3.
-src/wrong_statements.c:51: start the message with "Error: ".
-src/wrong_statements.c:53: write the list on one line, or each value on a line of its own.
-src/wrong_statements.c:58: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.
-src/wrong_statements.c:59: give the new value a name of its own: a parameter keeps the value of the caller.
-src/wrong_statements.c:70: example_do_too_much() has 51 lines of code; split it, at most 50.
+src/wrong_statements.c:48: put the body between { and }, on lines of its own.
+src/wrong_statements.c:48: write the whole statement on one line.
+src/wrong_statements.c:50: one ?: stands inside another; give the inner choice a name, or use an if.
+src/wrong_statements.c:51: the statement joins 4 tests; move them into a function with a name, at most 3.
+src/wrong_statements.c:52: start the message with "Error: ".
+src/wrong_statements.c:54: write the list on one line, or each value on a line of its own.
+src/wrong_statements.c:59: example_do_much() has more than 3 blocks inside one another; move the inner one into a function.
+src/wrong_statements.c:60: give the new value a name of its own: a parameter keeps the value of the caller.
+src/wrong_statements.c:71: example_do_too_much() has 51 lines of code; split it, at most 50.

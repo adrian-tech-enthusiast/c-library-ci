@@ -81,7 +81,7 @@ static int questions(double value, struct reader *reader, int count) {
   if (isfinite(value) != 0) {
     count = 1;
   }
-  int is_number = 0 == isnan(value);
+  int is_number = (0 == isnan(value));
   if (isdigit(count) == 0 && rules_is_ready(count) == 1) {
     count = 2;
   }
@@ -180,7 +180,7 @@ static int fill_structs(int side) {
   struct rules_size unnamed = {side, 2};
   struct rules_pair pair = {.sizes = {{side, 1}, {2, side}}};
   struct rules_pair other = {
-    {{1, side}, {side, 1}}
+    {{1, side}, {side, 1}},
   };
   int list[2] = {side, 3};
   named = (struct rules_size){.width = 3, .height = side};

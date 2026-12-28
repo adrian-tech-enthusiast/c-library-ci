@@ -34,7 +34,7 @@ static const int bare_value = 3;
  */
 static const int table[] = {
   1,
-  2
+  2,
 };
 static const int value_under_a_table = 2;
 
@@ -59,7 +59,7 @@ typedef int rules_bare_number;
  */
 enum rules_step {
   RULES_START,
-  RULES_END
+  RULES_END,
 };
 
 /**

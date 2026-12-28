@@ -20,7 +20,7 @@ int example_internal_count_letter(const char *text) {
   memcpy(copy, text, length);
   int count = 0;
   for (size_t i = 0; i < length; i++) {
-    count += copy[i] == 'e';
+    count += (copy[i] == 'e');
   }
   return count;
 }

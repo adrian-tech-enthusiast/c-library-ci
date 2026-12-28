@@ -27,7 +27,7 @@ struct word {
  * @return int
  */
 static int count_words(const struct word *word, int count) {
-  int is_first = word != NULL;
+  int is_first = (word != NULL);
   int is_last = 0;
   bool is_done = true;
   if (word) {
@@ -100,7 +100,7 @@ static void leave_results(struct word *word) {
   (void)count_words(word, 3);
   word->is_asked = 0;
   (void)count_words(word, 4);
-  (void)count_words(word, 5);   // The same.
+  (void)count_words(word, 5); // The same.
   (void)word;
   (void)count_right(word, 6);
   (void)count_right(word, 7); // It refuses only NULL.
