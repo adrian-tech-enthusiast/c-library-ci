@@ -88,7 +88,7 @@ int wrong_forms(int *values, int first, int second) {
   first = (size_t)*(values + 1);
   first = (const struct point *)*(values + first);
   return *(1 + values);
-  first = sizeof *(values + 1);
+  first = sizeof(*(values + 1));
   first = *(const int *)(values + 4);
   first = *(int *)(void *)(values + 4);
   first > 3 ? first_step(first, 1) : second_step(first, 1);

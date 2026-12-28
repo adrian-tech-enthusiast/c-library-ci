@@ -23,11 +23,11 @@ int example_index_past_the_end_heap(int count);
 /** {@inheritdoc} */
 int example_index_past_the_end_heap(int count) {
   // Read.
-  int *row = malloc(3 * sizeof *row);
+  int *row = malloc(3 * sizeof(*row));
   if (row == NULL) {
     return 1;
   }
-  memset(row, 0, 3 * sizeof *row);
+  memset(row, 0, 3 * sizeof(*row));
   int copy = row[count];
   free(row);
   return copy;

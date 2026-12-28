@@ -1,11 +1,13 @@
 #!/bin/bash
 #
 # @file spelling.sh
-# @brief Lists the words that aren't spelled the American way.
+# @brief Lists the words that aren't spelled the American way, and a second name of one thing.
 #
 # The C library says color and initialize, and so do our names and comments. With two
 # spellings of one word, a search for it finds only half of its places. Each line of the
 # files is read, code and comments alike, and a word is also found inside of a longer name.
+# For the same reason, the byte at the end of a text has one name in our comments, "zero
+# byte". Its other names, of three or four letters, look like the pointer NULL.
 #
 # The script knows the words that a C library is likely to use, and no others. It prints
 # each place with the word to write, and ends with 1 when there is one.
@@ -38,8 +40,9 @@ REWRITES=(
   -e "s/($DOUBLED_STEMS)l(ed|er|ing)/\1\2/g"
   -e "s/($ISE_STEMS)is(e|ing|ation)/\1iz\2/g"
   -e 's/analyse$/analyze/'
+  -e 's/^nul$|^null (character|byte)$/zero byte/'
 );
-PATTERN="($OUR_STEMS)our|($DOUBLED_STEMS)l(ed|er|ing)|($ISE_STEMS)is(e|ing|ation)|analyse\\b";
+PATTERN="($OUR_STEMS)our|($DOUBLED_STEMS)l(ed|er|ing)|($ISE_STEMS)is(e|ing|ation)|analyse\\b|\\bnul\\b|\\bnull (character|byte)\\b";
 for pair in "${OTHER_WORDS[@]}"; do
   REWRITES+=(-e "s/${pair%:*}/${pair#*:}/g");
   PATTERN+="|${pair%:*}";

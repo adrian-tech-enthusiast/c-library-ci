@@ -23,7 +23,7 @@ int example_use_after_free(int value);
 /** {@inheritdoc} */
 int example_use_after_free(int value) {
   // Free.
-  int *room = malloc(sizeof *room);
+  int *room = malloc(sizeof(*room));
   if (room == NULL) {
     return 1;
   }

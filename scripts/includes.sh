@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # @file includes.sh
-# @brief Lists the headers that a C file includes and doesn't use, and those out of their order.
+# @brief Lists the headers that a C file includes and doesn't use, those out of their order, and
+#   those that it uses and doesn't include.
 #
 # A line #include is named when both hold:
 # - No name that the header declares stands in the file's code. A word counts as a name
@@ -19,6 +20,11 @@
 #
 # A line is also named when it stands too far down. The headers of the system come first,
 # then those of other libraries, in <>, and then the ones of this library, in "".
+#
+# A header is named as missing when the file uses a name that C11 has in this header, and
+# gets it only because another header includes that one. The script knows the names that a
+# library is likely to use. One that is usual for a variable too, such as remove, counts
+# only where it is called.
 #
 # clang-tidy is the clang here: the linters job has it anyway (see linters.sh).
 #
@@ -57,6 +63,30 @@ C_WORDS=(
   _POSIX_C_SOURCE
 );
 
+# The names that a file takes from one header, and the functions whose names are usual
+# words too: the header, a colon, and the names.
+OWN_NAMES=(
+  "<errno.h>:errno EDOM EILSEQ ERANGE"
+  "<float.h>:$(echo {DBL,FLT,LDBL}_{EPSILON,MAX,MIN,TRUE_MIN,DIG,DECIMAL_DIG,MANT_DIG,MAX_EXP,MIN_EXP})"
+  "<limits.h>:$(echo {CHAR,SCHAR,SHRT,INT,LONG,LLONG}_{MIN,MAX} {UCHAR,USHRT,UINT,ULONG,ULLONG}_MAX CHAR_BIT MB_LEN_MAX)"
+  "<math.h>:NAN INFINITY HUGE_VAL"
+  "<stdarg.h>:va_list va_start va_arg va_end va_copy"
+  "<stddef.h>:ptrdiff_t max_align_t offsetof"
+  "<stdint.h>:$(echo {,u}int{8,16,32,64,max,ptr}_t {,U}INT{8,16,32,64,MAX,PTR}_MAX INT{8,16,32,64,MAX,PTR}_MIN {,U}INT{8,16,32,64,MAX}_C SIZE_MAX PTRDIFF_MIN PTRDIFF_MAX)"
+  "<stdio.h>:FILE EOF stdin stdout stderr SEEK_SET SEEK_CUR SEEK_END"
+  "<stdlib.h>:EXIT_SUCCESS EXIT_FAILURE"
+);
+OWN_FUNCTIONS=(
+  "<ctype.h>:$(echo is{alnum,alpha,blank,cntrl,digit,graph,lower,print,punct,space,upper,xdigit} to{lower,upper})"
+  "<locale.h>:setlocale localeconv"
+  "<math.h>:$(echo {acos,asin,atan,atan2,cbrt,ceil,copysign,cos,cosh,erf,erfc,exp,exp2,expm1,fabs,floor,fma,fmax,fmin,fmod,frexp,hypot,ldexp,lgamma,llround,log,log10,log1p,log2,modf,nextafter,pow,round,sin,sinh,sqrt,tan,tanh,tgamma,trunc}{,f,l} isfinite isinf isnan isnormal signbit)"
+  "<signal.h>:signal raise"
+  "<stdio.h>:$(echo {,f,s,sn,v,vf,vs,vsn}printf f{open,close,read,write,puts,putc,gets,getc,flush,eof,error,seek,tell,scanf} putc putchar puts getc getchar ungetc setvbuf clearerr rewind remove rename tmpfile perror)"
+  "<stdlib.h>:abort abs atexit bsearch calloc exit free getenv malloc qsort realloc strtod strtof strtol strtold strtoll strtoul strtoull"
+  "<string.h>:$(echo mem{chr,cmp,cpy,move,set} str{cat,chr,cmp,cpy,cspn,error,len,ncmp,ncpy,pbrk,rchr,spn,str,tok})"
+  "<time.h>:clock difftime gmtime localtime mktime strftime time timespec_get"
+);
+
 # What clang says itself. Without a check of its own, clang-tidy ends before it reads
 # the file. What this one finds is a warning, and those don't count.
 TIDY_CHECKS='-*,clang-diagnostic-*,misc-no-recursion';
@@ -71,6 +101,31 @@ SCRIPTS_PATH=$(dirname "$script_path");
 source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
 source "$SCRIPTS_PATH/tokens.sh" || exit 1;
 SPLITS_DIRECTIVES=1;
+
+# Function to fill an array with the header of each name, from one of the lists above.
+#
+# Arguments:
+#   $1 - The name of the array.
+#   $@ - The lines of the list.
+#
+# Usage:
+#   read_own_headers HEADER_OF_NAME "${OWN_NAMES[@]}";
+read_own_headers() {
+  local -n headers=$1;
+  local entry='';
+  local name='';
+  shift;
+  for entry in "$@"; do
+    for name in ${entry#*:}; do
+      headers[$name]=${entry%%:*};
+    done;
+  done;
+}
+
+declare -A HEADER_OF_NAME=();
+declare -A HEADER_OF_FUNCTION=();
+read_own_headers HEADER_OF_NAME "${OWN_NAMES[@]}";
+read_own_headers HEADER_OF_FUNCTION "${OWN_FUNCTIONS[@]}";
 
 FILES=();
 while [ $# -gt 0 ] && [ "$1" != '--' ]; do
@@ -366,6 +421,58 @@ find_header_place() {
   fi;
 }
 
+# Function to put the header that C11 has for a token into $OWN_HEADER, or nothing when the
+# script doesn't know one. It reads the arrays of tokens.sh.
+#
+# Arguments:
+#   $1 - The index of the token.
+#
+# Usage:
+#   find_own_header 17;
+find_own_header() {
+  local index=$1;
+  local name=${TOKEN_TEXTS[index]};
+  OWN_HEADER=${HEADER_OF_NAME[$name]:-};
+  if [ "${TOKEN_TEXTS[index + 1]:-}" = '(' ]; then
+    OWN_HEADER=${OWN_HEADER:-${HEADER_OF_FUNCTION[$name]:-}};
+  fi;
+  case "$name" in
+    atomic_* | memory_order*) OWN_HEADER='<stdatomic.h>' ;;
+    thrd_* | mtx_* | cnd_*) OWN_HEADER='<threads.h>' ;;
+  esac;
+
+  # Behind one of these marks stands a field, whatever its name is.
+  if [[ "$index" -gt 0 && ("${TOKEN_TEXTS[index - 1]}" == '.' || "${TOKEN_TEXTS[index - 1]}" == '->') ]]; then
+    OWN_HEADER='';
+  fi;
+}
+
+# Function to name each header that a file uses and doesn't include, at the first place
+# where it does. It reads the arrays of tokens.sh and $INCLUDED_HEADERS.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_missing_headers src/csv.c;
+find_missing_headers() {
+  local file=$1;
+  local index=0;
+  local included=" ${INCLUDED_HEADERS[*]} ";
+  # This one has everything of <stdint.h>.
+  included=${included/' <inttypes.h> '/' <inttypes.h> <stdint.h> '};
+  for index in "${!TOKEN_KINDS[@]}"; do
+    if [ "${TOKEN_KINDS[index]}" != 'word' ]; then
+      continue;
+    fi;
+    find_own_header "$index";
+    if [[ -n "$OWN_HEADER" && "$included" != *" $OWN_HEADER "* ]]; then
+      echo "$file:${TOKEN_LINES[index]}: include $OWN_HEADER, which has ${TOKEN_TEXTS[index]}: another header may leave it out one day";
+      included+="$OWN_HEADER ";
+    fi;
+  done;
+}
+
 # Function to check a file.
 #
 # A line that is named is taken out before the next one is looked at. So of two headers
@@ -392,6 +499,7 @@ check_file() {
   fi;
   read_tokens "$file" || return 1;
   find_include_lines;
+  find_missing_headers "$file";
   used_names=$(list_used_names);
   for i in "${!INCLUDED_HEADERS[@]}"; do
     line=${FILE_LINES[i]};

@@ -12,7 +12,8 @@
 # Outside a function every comment is a doc comment, /** ... */, and everything that
 # stands there has one. Macros and variables on lines without an empty one between
 # them share the one above the first. Inside a function, a // comment stands above
-# each step. A note at the end of a line is a // too.
+# each step. A note at the end of a line is a // too. Behind a step, a comment has an
+# empty line above it, so the steps stand apart like the paragraphs of a text.
 #
 # A function, its parameters and its opening brace stand on one line, so one
 # line holds all that a doc comment has to match.
@@ -48,6 +49,14 @@ SHORT_ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{.+\}';
 TYPE_PATTERN='^(typedef |(struct|union|enum) [A-Za-z_0-9]+( \{|;))';
 VALUE_PATTERN='^ +[A-Za-z_]';
 NO_DECLARATION_PATTERN='^([^A-Za-z_]|_Static_assert|extern +" *\{)';
+
+# A line with nothing but a // comment, inside a function.
+NOTE_LINE_PATTERN='^ +//';
+# The end of a step: a statement, or a block.
+STEP_END_PATTERN='^ +.*[;}]$';
+
+# The start of a list of fields or values.
+FIELDS_PATTERN='^ *((typedef|static|const) )*(struct|union|enum)( [A-Za-z_0-9]+)? \{$';
 
 # What a line of code must not hold.
 POINTER_PATTERN="(^|[^A-Za-z_0-9])$TYPES\\*+ *[A-Za-z_]";
@@ -663,6 +672,36 @@ check_line_end() {
   fi;
 }
 
+# Function to check the empty lines: one above a comment that stands behind a step of a
+# function, one above the first field of a struct when it has a doc comment, none beside
+# another brace, and never two in a row. A comment at the start of a block needs none.
+#
+# Usage:
+#   check_empty_lines;
+check_empty_lines() {
+  local line_above='';
+  if [ "$NUMBER" -eq 1 ]; then
+    return;
+  fi;
+  line_above=${FILE_LINES[NUMBER - 2]};
+  if [[ -z "$LINE" && -z "$line_above" ]]; then
+    report 'leave one empty line here, and not two.';
+  fi;
+  if [[ "$line_above" =~ $FIELDS_PATTERN ]]; then
+    if [[ "$LINE" =~ $DOC_START_PATTERN ]]; then
+      report 'put an empty line above this comment, as between two fields.';
+    fi;
+  elif [[ -z "$LINE" && "$line_above" == *'{' ]]; then
+    report 'remove this empty line: a block starts with its first step.';
+  fi;
+  if [[ -z "$line_above" && "$LINE" =~ ^\ *\} ]]; then
+    report 'remove the empty line above this }.';
+  fi;
+  if [[ "$LINE" =~ $NOTE_LINE_PATTERN && "$CODE_ABOVE" =~ $STEP_END_PATTERN ]]; then
+    report 'put an empty line above this comment: a new step starts here.';
+  fi;
+}
+
 # Function to check a line of code, and to follow where structs and functions
 # start and end.
 #
@@ -709,6 +748,7 @@ check_code_line() {
 #   check_line;
 check_line() {
   check_line_end;
+  check_empty_lines;
   check_comment_form;
   if [[ "$IS_IN_COMMENT" -eq 1 || "$LINE" =~ $COMMENT_START_PATTERN ]]; then
     read_comment;
@@ -770,9 +810,11 @@ check_file() {
   IS_IN_GROUP=0;
   STARTS_GROUP=0;
   PREVIOUS_CODE='';
+  CODE='';
   forget_comment;
   for ((NUMBER = 1; NUMBER <= ${#FILE_LINES[@]}; NUMBER++)); do
     LINE=${FILE_LINES[NUMBER - 1]};
+    CODE_ABOVE=$CODE;
     CODE=${CODE_TEXTS[NUMBER]};
     CODE=${CODE%"${CODE##*[! ]}"};
     PLAIN_LINE=${PLAIN_TEXTS[NUMBER]};

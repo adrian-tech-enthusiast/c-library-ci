@@ -14,13 +14,13 @@ char* example_repeat(const char *text, size_t count) {
     return NULL;
   }
 
-  // Refuse a result whose length, with its null character, doesn't fit.
+  // Refuse a result whose length, with its zero byte, doesn't fit.
   size_t text_length = strlen(text);
   if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {
     return NULL;
   }
 
-  // Allocate the result, with room for its null character.
+  // Allocate the result, with room for its zero byte.
   char *result = malloc(text_length * count + 1);
   if (result == NULL) {
     return NULL;

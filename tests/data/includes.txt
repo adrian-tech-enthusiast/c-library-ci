@@ -4,5 +4,6 @@ src/not_needed.c:3: remove this line: the file uses no name of <stdlib.h>, and c
 src/not_needed.c:5: remove this line: the file uses no name of <time.h>, and compiles without it
 src/not_needed.c:6: remove this line: the file uses no name of "callbacks.h", and compiles without it
 src/one_for_null.c:3: remove this line: the file uses no name of <stdio.h>, and compiles without it
+src/passing.c:2: include <limits.h>, which has INT_MAX: another header may leave it out one day
 src/passing.h:5: remove this line: the file uses no name of <float.h>, and compiles without it
 tests/main.c:2: remove this line: the file uses no name of <stdlib.h>, and compiles without it

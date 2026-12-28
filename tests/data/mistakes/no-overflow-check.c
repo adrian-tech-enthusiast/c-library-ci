@@ -23,7 +23,7 @@ double* example_no_overflow_check(size_t count);
 /** {@inheritdoc} */
 double* example_no_overflow_check(size_t count) {
   // Allocate.
-  double *room = malloc(count * sizeof *room);
+  double *room = malloc(count * sizeof(*room));
   if (room == NULL) {
     return NULL;
   }

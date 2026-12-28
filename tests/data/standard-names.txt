@@ -1,0 +1,3 @@
+src/standard_names.c:23: include <limits.h>, which has INT_MAX: another header may leave it out one day
+src/standard_names.c:24: include <errno.h>, which has errno: another header may leave it out one day
+src/standard_names.c:27: include <stdatomic.h>, which has atomic_fetch_add: another header may leave it out one day

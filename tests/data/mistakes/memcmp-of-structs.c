@@ -25,7 +25,7 @@ int example_memcmp_of_structs(const struct example_padded *first, const struct e
 /** {@inheritdoc} */
 int example_memcmp_of_structs(const struct example_padded *first, const struct example_padded *second) {
   // Compare.
-  if (memcmp(first, second, sizeof *first) == 0) {
+  if (memcmp(first, second, sizeof(*first)) == 0) {
     return 1;
   }
   return 0;

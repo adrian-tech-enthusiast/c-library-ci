@@ -5,6 +5,7 @@
  * Either.
  */
 union example_either {
+
   /**
    * @var int whole.
    *   One.

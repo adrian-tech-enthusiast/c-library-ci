@@ -11,7 +11,7 @@
  * Repeat a text.
  *
  * @param const char *text
- *   The text; it ends with a null character.
+ *   The text; it ends with a zero byte.
  * @param size_t count
  *   How many times to repeat it; 0 gives an empty text.
  *

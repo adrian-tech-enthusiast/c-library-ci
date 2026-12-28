@@ -42,6 +42,7 @@ src/more_wrong_style.c:134: write // for a step or a note, and /** ... */ for th
 src/more_wrong_style.c:136: write */ on a line of its own.
 src/more_wrong_style.c:136: write a cast without a space: (int)value.
 src/more_wrong_style.c:137: write // for a step or a note, and /** ... */ for the rest; never /* ... */.
+src/more_wrong_style.c:138: put an empty line above this comment: a new step starts here.
 src/more_wrong_style.c:139: put a space before the text of the comment.
 src/more_wrong_style.c:140: write the path whole, on the next line.
 src/more_wrong_style.c:143: indent with 2 spaces for each level.
@@ -57,9 +58,11 @@ src/more_wrong_style.c:174: the doc comment has a @return, and the function retu
 src/more_wrong_style.c:183: the doc comment has 1 @param, and the function 0 parameters.
 src/more_wrong_style.c:191: write */ on a line of its own.
 src/more_wrong_style.c:193: put the { at the end of the line before it.
+src/more_wrong_style.c:201: put an empty line above this comment, as between two fields.
 src/more_wrong_style.c:205: write /** on a line of its own, and the text under it.
 src/more_wrong_style.c:206: the doc comment of the field says "@var int third. */": write "@var int third.".
 src/more_wrong_style.c:210: the doc comment of the field says "@var int fourth": write "@var int fourth.".
+src/more_wrong_style.c:211: put an empty line above this comment: a new step starts here.
 src/more_wrong_style.c:211: write a comment outside a function as a doc comment, /** ... */.
 src/more_wrong_style.c:212: the field has no doc comment.
 src/more_wrong_style.c:214: the field has no doc comment.

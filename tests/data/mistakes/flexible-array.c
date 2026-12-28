@@ -13,6 +13,7 @@
  * Open end.
  */
 struct example_flexible {
+
   /**
    * @var int count.
    *   How many.
