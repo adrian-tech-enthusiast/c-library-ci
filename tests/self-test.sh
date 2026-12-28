@@ -961,6 +961,23 @@ case_a_header_without_a_use() {
   expect_report includes.sh "$data_path/includes.txt" "${files[@]}" -- -std=c11 -I"$PWD/include";
 }
 
+# The list of the files behind this header is longer than a pipe can hold. A tool that stops
+# reading early breaks the pipe then. GitHub's machine ignores the signal for it, as this case
+# does, and the one that writes would say so in the report.
+case_a_header_made_of_many_files() {
+  {
+    printf '%s\n' '#ifndef MANY_FILES_H' '#define MANY_FILES_H';
+    seq --format='#line 1 "part_%.0f.h"' 40000;
+    printf '%s\n' 'extern int part_count;' '#endif';
+  } > src/many_files.h;
+  printf '%s\n' '#include <float.h>' '#include "many_files.h"' 'int part_count = 40000;' > src/planted.c;
+  echo 'src/planted.c:1: remove this line: the file uses no name of <float.h>, and compiles without it' > "$CASE_PATH/expected.txt";
+  (
+    trap '' PIPE;
+    expect_report includes.sh "$CASE_PATH/expected.txt" src/planted.c -- -std=c11 -I"$PWD/include";
+  );
+}
+
 # The linters' job looks for them in the library and in its tests.
 case_the_job_that_looks_for_headers() {
   expect passes linters;
