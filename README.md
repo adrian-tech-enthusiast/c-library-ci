@@ -9,14 +9,15 @@ small files; everything they do is here, at a version the library chooses.
 |---|---|
 | `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
+| `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
 | `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
-The first three compile with the same strict warnings, and a warning is an error. In `src/`, that
+The first four compile with the same strict warnings, and a warning is an error. In `src/`, that
 includes a function that takes more than 8,192 bytes of the stack. CI runs all
-six on every pull request. When a release is published, its workflow builds `lib<name>.so` and
+seven on every pull request. When a release is published, its workflow builds `lib<name>.so` and
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
 them. For a header-only library, one without `src/`, it attaches the headers.
 
@@ -83,7 +84,7 @@ where `main.c` returns 0 when every test passes. [example/](example/) is a compl
 5. Run `.github/build.sh coverage write`, and show the [badges](#the-badges) in `README.md`.
 
 A rule that protects `main` can wait for the check `Run Unit Testing`, which passes only
-when all six jobs do.
+when all seven jobs do.
 
 ### Settings: `.github/library.conf`
 
@@ -98,6 +99,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `TEST_DEFINES` | the macros the tests are built with |
 | `TEST_LANGUAGES` | the languages the tests set: `"es_ES de_DE"` for `setlocale(LC_ALL, "es_ES.utf8")` and the German one. Each job that runs the tests builds them first, so no machine needs to have them. The tests then find these and `C`, and none of the machine's own. It takes `localedef` and the files of the package `locales` |
 | `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
+| `THREADS` | `"yes"` when the library or its tests start threads, which turns on the job [`thread-sanitizer`](#two-threads-at-the-same-memory) |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
@@ -349,6 +351,30 @@ A line that starts with `[Passed]`, as [libtest](https://github.com/adrian-tech-
 it, is there once: when two checks say the same, nobody knows which of them failed. A library that isn't
 ready for this names the number of such lines in `REPEATED_TEST_LINES`.
 
+### Two threads at the same memory
+
+Two threads that use the same memory at once, when one of them writes, need a lock or an atomic type.
+Without one, a test finds the mistake only by luck, and the other jobs don't look for it. The job
+`thread-sanitizer` does. It runs the tests, notices each place where nothing orders the two threads, and
+names both with their lines, also when the result was right this time.
+
+`THREADS="yes"` in `library.conf` turns it on. Without the setting, a library fails when a file includes
+`<threads.h>`, or calls one of the two functions that start threads for others: `unit_test_run_threads()` of
+libtest and `parallel_run()` of libparallel. So nobody forgets it. The check knows these two and no others:
+set it too when another library starts the threads. In a library without threads, the job ends at once.
+
+**Why the job brings functions of its own.** The sanitizer knows `pthread_create()` and its like, but not
+the functions of `<threads.h>`: with gcc 15.2, a program that calls `thrd_create()` stops at once with a
+wrong address. So this job alone links [thread_functions.c](scripts/thread_functions.c) into the tests.
+It has `thrd_create()`, `thrd_join()`, `mtx_init()`, `mtx_lock()`, `mtx_unlock()` and `mtx_destroy()`, which
+call the POSIX functions, and the three for the lock of a stream, such as `flockfile()`, which tell the
+sanitizer about it. The library stays plain C11, and the other jobs run it with the C library's threads.
+When a program or a pin calls another function for threads, such as `cnd_wait()`, the job fails with its
+name: it belongs into that file first.
+
+Options in `TSAN_OPTIONS` come on top, and win. The job can't run below a `ulimit -v`, because the
+sanitizer reserves far more addresses than it uses.
+
 ### The risky functions
 
 A function that allocates, opens a file, prints or reads a number is called in one place. There it
@@ -538,7 +564,7 @@ to link the example too, and each command has to link one of the examples.
 
 ```bash
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
-.github/build.sh sanitizers      # or valgrind, analyzer, linters or coverage
+.github/build.sh sanitizers      # or thread-sanitizer, valgrind, analyzer, linters or coverage
 .github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
 .github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
@@ -562,7 +588,7 @@ like this.
 Each program of the tests, and each example of the README, gets 12 GB of memory at most, in every job:
 one that never stops asking for more would otherwise take the whole machine's. `MEMORY_LIMIT=20` makes
 it 20. A lower limit of your own stays, and so does a `hard_rss_limit_mb` in `ASAN_OPTIONS`, which is
-the limit of the `sanitizers` job.
+the limit of the `sanitizers` job, and in `TSAN_OPTIONS` for `thread-sanitizer`.
 
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
 
@@ -578,6 +604,7 @@ place:
 |---|---|
 | the layout, the statements and the forms of the code also in [the examples](#the-readmes-examples), without doc comments | `README.md` |
 | the headers that each example uses, in their order | `README.md` |
+| `THREADS="yes"`, when a file includes `<threads.h>`, or calls `unit_test_run_threads()` or `parallel_run()`: then the job `thread-sanitizer` runs | `library.conf` |
 
 **From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
 place, and none of them changes the compiled code:

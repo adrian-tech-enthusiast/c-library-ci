@@ -24,7 +24,7 @@ fi;
 trap 'rm -rf "$WORK_PATH"' EXIT;
 
 # The jobs, from the example's own build.sh, with the scripts beside it.
-CHECKS='unit-tests sanitizers valgrind analyzer linters coverage';
+CHECKS='unit-tests sanitizers thread-sanitizer valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
 unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
@@ -499,6 +499,7 @@ case_two_sources_with_one_name() {
   mkdir src/more;
   start_file src/more/example.c;
   printf '%s\n' '/**' ' * The largest number.' ' */' '#define LARGEST_NUMBER 9' >> src/more/example.c;
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures "${CHECKS/ linters/}" 'two source files share a name';
 }
 
@@ -996,6 +997,7 @@ case_tests_that_need_their_folder() {
   replace tests/main.c 'fopen("README.md", "rb")' 'fopen("build/count.txt", "wbx")';
   replace tests/main.c '    fclose(stream);' $'    thrd_sleep(&(struct timespec){.tv_sec = 2}, NULL);\n    fclose(stream);\n    remove("build/count.txt");';
   replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <threads.h>';
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect fails unit-tests "$message";
   expect_lines unit-tests 'FAIL: the file is there' 1;
 }
@@ -1635,6 +1637,7 @@ case_the_cpu_of_each_job() {
   printf '%s\n' '#!/bin/bash' 'printf "%s\n" "$@" | grep -e -march >> "$CASE_PATH/cpus.txt";' 'exec gcc "$@"' > "$CASE_PATH/programs/compiler";
   chmod +x "$CASE_PATH/programs/compiler";
   export CC="$CASE_PATH/programs/compiler";
+  echo 'THREADS="yes"' >> .github/library.conf;
   for check in ${CHECKS/ linters/}; do
     rm -f "$CASE_PATH/cpus.txt";
     expect passes "$check";
@@ -1696,15 +1699,17 @@ case_a_test_that_takes_all_the_memory() {
   local file='';
   local job='';
   export MEMORY_LIMIT=1;
+  echo 'THREADS="yes"' >> .github/library.conf;
   for file in tests/main.c tests/greeting_main.c; do
     cp "$file" "$CASE_PATH/right.c";
     replace "$file" 'int main(void) {' $'int main(void) {\n  for (unsigned i = 0; i < 1000; i++) {\n    char *block = malloc(50000000);\n    memset(block, 1, 50000000);\n    printf("%d\\n", block[i]);\n  }';
     replace "$file" '#include <stdio.h>' $'#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>';
-    for job in unit-tests sanitizers valgrind coverage; do
+    for job in unit-tests sanitizers thread-sanitizer valgrind coverage; do
       expect fails "$job" 'It had at most 1 GB of memory. If it ran out of it, set MEMORY_LIMIT to more.';
       expect_lines "$job" 'MEMORY_LIMIT' 1;
     done;
     expect fails sanitizers 'hard rss limit exhausted (1024Mb';
+    expect fails thread-sanitizer 'hard rss limit exhausted (1024Mb';
     cp "$CASE_PATH/right.c" "$file";
   done;
 }
@@ -1719,16 +1724,22 @@ case_an_example_that_takes_all_the_memory() {
 
 # The limit of the caller for the sanitizers, 500 MB, stays, and so does a lower one
 # for the other jobs. The sanitizers look every 0.1 seconds, so the block is filled
-# more than once.
+# more than once. The last limit holds for the whole job, so the tools of the system need
+# room under it: there the test asks for 3 GB, and writes only the first 800 MB. Valgrind
+# would need more than 12 GB for such a block.
 case_a_lower_memory_limit_of_the_caller() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(800000000);\n  for (int i = 0; i < 20 && block != NULL; i++) {\n    memset(block, i, 800000000);\n    printf("%d\\n", block[i]);\n  }\n  failures += check("800 MB of memory", block != NULL);\n  free(block);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(800000000);\n  for (int i = 0; i < 20 && block != NULL; i++) {\n    memset(block, i, 800000000);\n    printf("%d\\n", block[i]);\n  }\n  failures += check("a large block", block != NULL);\n  free(block);';
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures '';
   export ASAN_OPTIONS='hard_rss_limit_mb=500';
-  expect_failures 'sanitizers' 'hard rss limit exhausted (500Mb';
-  unset ASAN_OPTIONS;
+  export TSAN_OPTIONS='hard_rss_limit_mb=500';
+  expect_failures 'sanitizers thread-sanitizer' 'hard rss limit exhausted (500Mb';
+  unset ASAN_OPTIONS TSAN_OPTIONS;
+  replace tests/main.c 'malloc(800000000)' 'malloc(3000000000)';
+  expect passes coverage 'PASS: a large block';
   (
-    ulimit -v 700000;
-    expect fails coverage 'FAIL: 800 MB of memory';
+    ulimit -v 2800000;
+    expect fails coverage 'FAIL: a large block';
   );
 }
 
@@ -1841,6 +1852,143 @@ case_the_sanitizer_options_of_the_caller() {
   fi;
   export ASAN_OPTIONS='max_malloc_fill_size=4096';
   expect passes sanitizers;
+}
+
+# Function to let the example's tests start two threads that count together with a lock.
+#
+# Usage:
+#   add_threads;
+add_threads() {
+  local test_code='';
+  test_code=$(cat "$REPOSITORY_PATH/tests/data/threads.c");
+  replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <threads.h>';
+  replace tests/main.c $'/**\n * Run every check.' "$test_code"$'\n\n/**\n * Run every check.';
+  replace tests/main.c '  failures += test_example_add();' $'  failures += test_example_add();\n  failures += test_threads();';
+}
+
+case_a_library_without_threads() {
+  expect passes thread-sanitizer 'there is nothing to look at';
+  expect_file absent build/thread-sanitizer;
+}
+
+case_two_threads_with_a_lock() {
+  add_threads;
+  expect_failures 'unit-tests thread-sanitizer' 'tests/main.c includes <threads.h>: set THREADS="yes" in library.conf.';
+  echo 'THREADS="yes"' >> .github/library.conf;
+  expect_failures '';
+  expect_lines thread-sanitizer 'PASS: two threads count together' 1;
+}
+
+# Another library starts the threads, so no file includes <threads.h>. A comment is no call.
+case_threads_that_another_library_starts() {
+  local starter='';
+  cp tests/main.c "$CASE_PATH/main.c";
+  for starter in unit_test_run_threads parallel_run; do
+    cp "$CASE_PATH/main.c" tests/main.c;
+    replace tests/main.c '  failures += test_example_add();' "  failures += test_example_add(); // Not $starter().";
+    expect passes thread-sanitizer 'there is nothing to look at';
+    replace tests/main.c " // Not $starter()." $'\n'"  failures += $starter(2);";
+    expect fails thread-sanitizer "tests/main.c calls $starter(): set THREADS=\"yes\" in library.conf.";
+    expect fails unit-tests "tests/main.c calls $starter(): set THREADS=\"yes\" in library.conf.";
+  done;
+}
+
+# The two functions of thread_functions.c tell it when the system gives no thread.
+case_threads_that_the_system_refuses() {
+  local test_code='';
+  test_code=$(cat "$REPOSITORY_PATH/tests/data/threads-that-fail.c");
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace .github/library.conf 'TEST_WRAPS="malloc"' 'TEST_WRAPS="malloc pthread_create pthread_join"';
+  replace tests/main.c '#include <limits.h>' $'#include <errno.h>\n#include <limits.h>\n#include <pthread.h>';
+  replace tests/main.c $'/**\n * Run every check.' "$test_code"$'\n\n/**\n * Run every check.';
+  replace tests/main.c '  failures += test_threads();' $'  failures += test_threads();\n  failures += test_refused_threads();';
+  expect passes thread-sanitizer 'PASS: a thread that ended wrongly gives no result';
+  expect_lines thread-sanitizer 'PASS: no thread starts' 1;
+}
+
+# The sum can be right all the same, so no other job has to fail.
+case_two_threads_without_a_lock() {
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c '    (void)mtx_lock(&shared->lock);' '';
+  replace tests/main.c '    (void)mtx_unlock(&shared->lock);' '';
+  expect fails thread-sanitizer 'WARNING: ThreadSanitizer: data race';
+}
+
+# The sanitizer doesn't know the lock of a stream either.
+case_two_threads_with_the_lock_of_a_stream() {
+  local lock='';
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c '#include <limits.h>' $'#define _POSIX_C_SOURCE 200809L\n\n#include <limits.h>';
+  replace tests/main.c '(void)mtx_unlock(&shared->lock);' 'funlockfile(stdout);';
+  cp tests/main.c "$CASE_PATH/main.c";
+  for lock in 'flockfile(stdout);' $'while (ftrylockfile(stdout) != 0) {\n      thrd_yield();\n    }'; do
+    cp "$CASE_PATH/main.c" tests/main.c;
+    replace tests/main.c '(void)mtx_lock(&shared->lock);' "$lock";
+    expect passes thread-sanitizer 'PASS: two threads count together';
+  done;
+}
+
+case_a_thread_function_that_the_job_lacks() {
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c 'int second_end = thrd_join(second_thread, NULL);' 'int second_end = thrd_detach(second_thread);';
+  expect fails thread-sanitizer 'calls thrd_detach(), which scripts/thread_functions.c';
+}
+
+case_a_kind_of_lock_that_the_job_lacks() {
+  add_threads;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c 'mtx_init(&shared.lock, mtx_plain)' 'mtx_init(&shared.lock, mtx_recursive)';
+  expect fails thread-sanitizer 'knows only a mutex of the type mtx_plain';
+}
+
+# Function to change the source of libword, and to pin what comes out.
+#
+# Arguments:
+#   $1 - The change, for sed.
+#   $2 - The new tag.
+#
+# Usage:
+#   change_libword 's/mtx_lock(&lock);//' v1.0.2;
+change_libword() {
+  local change=$1;
+  local tag=$2;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  sed -i "$change" "$pin_path/src/word.c";
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --all -m 'Change the library';
+  if [ $? -ne 0 ]; then
+    report "this changes nothing in libword: $change";
+  fi;
+  git -C "$pin_path" tag "$tag";
+  sed -i "s/^libword v[0-9.]*/libword $tag/" .github/deps.txt;
+}
+
+# The threads are in a library that a pin needs, and the library includes no <threads.h>.
+case_the_threads_of_a_pin() {
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  echo 'THREADS="yes"' >> .github/library.conf;
+  cp "$REPOSITORY_PATH/tests/data/threads-in-a-pin.c" "$CASE_PATH/pins/libword.git/src/word.c";
+  change_libword '' v1.0.1;
+  expect passes thread-sanitizer;
+  change_libword 's/mtx_lock(&lock)/flockfile(stdout)/; s/mtx_unlock(&lock)/funlockfile(stdout)/' v1.0.2;
+  expect passes thread-sanitizer;
+  change_libword 's/funlockfile(stdout);//; s/flockfile(stdout);//' v1.0.3;
+  expect fails thread-sanitizer 'data race';
+  change_libword 's/thrd_join(threads\[i\], NULL)/thrd_detach(threads[i])/' v1.0.4;
+  expect fails thread-sanitizer 'calls thrd_detach(), which scripts/thread_functions.c';
+}
+
+# The C library gives NULL for it, and the tests of a library may ask for that.
+case_a_request_that_no_memory_can_hold() {
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  size_t size = strtoull("4000000000000000000", NULL, 10);\n  char *block = malloc(size);\n  failures += check("no room for so much", block == NULL);\n  free(block);';
+  expect passes thread-sanitizer 'PASS: no room for so much';
 }
 
 # At -O0 it finds all four leaks, and stops there. It names the open file twice: as
@@ -2152,6 +2300,8 @@ case_wrong_settings() {
   expect_failures "$CHECKS" 'NAME must hold';
   echo 'NAME=libexample' >> .github/library.conf;
   expect fails unit-tests 'cannot read the line: NAME=libexample';
+  printf '%s\n' "$settings" 'THREADS="2"' > .github/library.conf;
+  expect_failures "$CHECKS" 'THREADS must be "yes" or "no"';
   rm .github/library.conf;
   expect fails unit-tests 'there is no';
 }
@@ -2454,6 +2604,7 @@ case_a_library_for_the_tests_in_a_source() {
   add_pin public;
   keep_pin_for_the_tests;
   replace src/example.c '#include <limits.h>' $'#include <word.h>\n#include <limits.h>';
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures "$CHECKS" 'word.h';
   expect_lines unit-tests 'word.h: No such file or directory' 1;
   expect fails sanitizers 'the library did not compile for its tests';
@@ -2463,6 +2614,7 @@ case_a_library_for_the_tests_in_a_header() {
   add_pin public;
   keep_pin_for_the_tests;
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <word.h>';
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures "$CHECKS" 'word.h';
   expect_lines unit-tests 'word.h: No such file or directory' 1;
   expect fails unit-tests 'a header does not compile on its own';
@@ -2574,6 +2726,7 @@ case_a_leak_behind_a_declaration() {
 
 case_a_private_pin_without_a_token() {
   add_pin private;
+  echo 'THREADS="yes"' >> .github/library.conf;
   expect_failures "$CHECKS" 'libword is private: set GH_TOKEN';
 }
 
