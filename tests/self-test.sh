@@ -2960,14 +2960,27 @@ case_the_release_files() {
   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a';
 }
 
+# Function to make a folder a git repository with one commit, which has all of
+# the folder's files.
+#
+# Arguments:
+#   $1 - The folder.
+#
+# Usage:
+#   commit_folder "$CASE_PATH/shared";
+commit_folder() {
+  local folder=$1;
+  git -C "$folder" init --quiet;
+  git -C "$folder" add .;
+  git -C "$folder" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the files';
+}
+
 case_the_scripts_from_their_repository() {
   local commit='';
   local shared_path="$CASE_PATH/shared";
   mkdir "$shared_path";
   cp -r "$REPOSITORY_PATH/scripts" "$shared_path/";
-  git -C "$shared_path" init --quiet;
-  git -C "$shared_path" add .;
-  git -C "$shared_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the scripts';
+  commit_folder "$shared_path";
   commit=$(git -C "$shared_path" rev-parse HEAD);
   unset C_LIBRARY_CI_PATH;
   sed -i "s#^REPOSITORY=.*#REPOSITORY='file://$shared_path';#" .github/build.sh;
@@ -2986,6 +2999,57 @@ case_the_scripts_from_their_repository() {
   # They are fetched once.
   rm -rf "$shared_path";
   expect passes unit-tests;
+}
+
+# Function to make the library a repository of its own, beside one that has the
+# shared scripts, and to let build.sh fetch them from there.
+#
+# Usage:
+#   fetch_into_a_repository;
+fetch_into_a_repository() {
+  local shared_path="$CASE_PATH/shared";
+  local commit='';
+  mkdir "$shared_path";
+  cp -r "$REPOSITORY_PATH/scripts" "$shared_path/";
+  commit_folder "$shared_path";
+  commit=$(git -C "$shared_path" rev-parse HEAD);
+  sed -i "s#^REPOSITORY=.*#REPOSITORY='file://$shared_path';#; s/0000000000000000000000000000000000000000/$commit/" .github/build.sh;
+  commit_folder "$PWD";
+  unset C_LIBRARY_CI_PATH;
+}
+
+# Function to expect that build.sh stops before it fetches anything, and leaves
+# the library's own repository at its commit.
+#
+# Usage:
+#   expect_the_repository_untouched;
+expect_the_repository_untouched() {
+  local head_before='';
+  local head_after='';
+  head_before=$(git rev-parse HEAD);
+  expect fails unit-tests "Error: cannot create a repository in $PWD/build/c-library-ci.";
+  head_after=$(git rev-parse HEAD);
+  if [ "$head_before" != "$head_after" ]; then
+    report "the library's own repository was at $head_before, and is at $head_after";
+  fi;
+}
+
+case_no_folder_for_the_scripts() {
+  fetch_into_a_repository;
+  rm -rf build;
+  echo 'This is a file.' > build;
+  expect_the_repository_untouched;
+}
+
+case_no_repository_for_the_scripts() {
+  local git_program='';
+  git_program=$(command -v git);
+  fetch_into_a_repository;
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' '[ "$1" = init ] && exit 1;' "exec '$git_program' \"\$@\";" > "$CASE_PATH/programs/git";
+  chmod +x "$CASE_PATH/programs/git";
+  export PATH="$CASE_PATH/programs:$PATH";
+  expect_the_repository_untouched;
 }
 
 # Function to print each place in a folder where a script is written in another

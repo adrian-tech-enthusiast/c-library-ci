@@ -618,6 +618,10 @@ workflows name another commit than it does.
 **From v1.27.0 to v1.28.0,** the parts of a doc comment stand apart: an empty line of the comment
 above the first `@param`, above `@return` and above `@var`. The log names each place.
 
+It also takes the step that fetches the shared scripts as it stands in
+[the example](example/.github/build.sh). The old one went on when it could not make a folder for
+them, and then checked them out into the repository around it, which is the library's own.
+
 **From v1.26.0 to v1.27.0,** a library needs these changes in the same pull request. The log names
 each place:
 
