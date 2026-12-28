@@ -722,6 +722,16 @@ case_more_statements_written_another_way() {
   expect_report statements.sh "$REPOSITORY_PATH/tests/data/more-wrong-statements.txt" src/more_wrong_statements.c;
 }
 
+# A struct that gets its values by their place: right in a test, wrong in the library.
+case_a_struct_without_the_names_of_its_fields() {
+  local folder='';
+  for folder in src tests; do
+    printf '%s\n' 'static const struct example_size smallest = {3, 4};' > "$folder/smallest.c";
+  done;
+  printf '%s\n' 'src/smallest.c:1: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.' > "$CASE_PATH/expected.txt";
+  expect_report forms.sh "$CASE_PATH/expected.txt" src/smallest.c tests/smallest.c;
+}
+
 # Every form that has a plainer one, and beside them what looks like one and passes.
 case_forms_that_have_a_plainer_one() {
   cp "$REPOSITORY_PATH/tests/data/wrong-forms.c" src/wrong_forms.c;

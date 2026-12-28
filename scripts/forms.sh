@@ -463,6 +463,39 @@ check_dropped_result() {
   report "$line" 'write a comment on this line or above it: why nobody needs the result of this call.';
 }
 
+# Function to report a struct whose values stand without the names of their fields, in
+# a declaration or behind a type in brackets. {0} sets every field. An array of structs
+# is a table, whose rows are read one below the other, and a list inside of another one
+# can be an array.
+#
+# Arguments:
+#   $1 - The index of the {.
+#   $2 - The index of the statement's first token.
+#
+# Usage:
+#   check_fields 17 12;
+check_fields() {
+  local open=$1;
+  local start=$2;
+  local before=$((open - 1));
+  local type='';
+  if [[ ! "$FILE" =~ $LIBRARY_PATH_PATTERN ]]; then
+    return;
+  fi;
+  if [[ "${CODE_TEXTS[before]}" == '=' && "${PLACES[-1]}" == 'statement' ]]; then
+    type=" ${CODE_TEXTS[*]:start:before - start} ";
+  elif [ "${CODE_TEXTS[before]}" = ')' ]; then
+    type=" ${CODE_TEXTS[*]:PARTNERS[before] + 1:before - PARTNERS[before] - 1} ";
+  fi;
+  if [[ "$type" != *' struct '* || "$type" == *' ['* ]]; then
+    return;
+  fi;
+  if [[ "${CODE_TEXTS[open + 1]}" == '.' || "${CODE_TEXTS[*]:open + 1:2}" == '0 }' ]]; then
+    return;
+  fi;
+  report "${CODE_LINES[open]}" 'write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.';
+}
+
 # Function to report a condition that is only a number or a variable.
 #
 # Arguments:
@@ -807,7 +840,10 @@ check_statement() {
         check_parentheses "$index";
         add_place "$index";
         ;;
-      '{') add_place "$index" ;;
+      '{')
+        check_fields "$index" "$start";
+        add_place "$index";
+        ;;
       ')' | ']' | '}') unset 'PLACES[-1]' ;;
       ',') check_comma "$index" "$start" ;;
       ';') ASSIGNMENT_COUNT=0 ;;
