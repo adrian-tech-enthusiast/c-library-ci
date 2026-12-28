@@ -203,6 +203,10 @@ Two endings say what a name stands for:
   have the word: it tells a caller to leave the function alone. The check needs `FUNCTION_PREFIXES` for
   the place of the word.
 
+**A `static` function in a `.c` file begins without the prefix of the library:** `read_cell()`, and not
+`csv_read_cell()`. So a reader of a call sees which function a program can call too, which one the files
+of `src/` share, and which one stands in the same file. This check needs `FUNCTION_PREFIXES` too.
+
 A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
 
 The log lists every wrong name with its file and line. One thing it can't tell: a name all in
@@ -540,7 +544,13 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
-**From v1.20.0 to v1.21.0,** a library needs these changes in the same pull request:
+**From v1.21.0 to v1.22.0,** a library needs this change in the same pull request:
+
+| What | Where |
+|---|---|
+| no prefix of the library in the name of a `static` function; the log names each one | the `.c` files in `src/` and `tests/` |
+
+**From v1.20.0 to v1.21.0,** it needs these:
 
 | What | Where |
 |---|---|

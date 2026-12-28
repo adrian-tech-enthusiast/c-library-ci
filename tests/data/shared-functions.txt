@@ -1,5 +1,7 @@
 src/shared_functions.c:8: word_internal_hidden is static, so no other file calls it: leave _internal_ out of its name.
 src/shared_functions.c:15: word_internal_name is static, so no other file calls it: leave _internal_ out of its name.
+src/shared_functions.c:16: word_count is static, so no other file calls it: leave the prefix of the library out of its name.
+src/shared_functions.c:17: more_find_list is static, so no other file calls it: leave the prefix of the library out of its name.
 src/shared_functions.h:7: more_word_internal_copy is shared by the files of src/: write _internal_ behind the prefix, as in word_internal_read().
 src/shared_functions.h:8: word_read is shared by the files of src/: write _internal_ behind the prefix, as in word_internal_read().
 src/shared_functions.h:9: word_internal is shared by the files of src/: write _internal_ behind the prefix, as in word_internal_read().
