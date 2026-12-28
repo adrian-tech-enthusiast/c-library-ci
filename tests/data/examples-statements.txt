@@ -1,0 +1,3 @@
+README.md:44: call example_sum() on a line of its own, not inside printf().
+README.md:72: a bracket has no partner; each branch of an #if must have both.
+README.md:79: write one statement on each line.

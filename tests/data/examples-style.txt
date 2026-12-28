@@ -1,0 +1,3 @@
+README.md:51: put an empty line above this comment: a new step starts here.
+README.md:57: write a cast without a space: (int)value.
+README.md:59: remove the empty line above this }.

@@ -13,7 +13,7 @@
 # typeof and a ?: b.
 #
 # @usage
-#   forms.sh include/*.h src/*.c
+#   forms.sh include/*.h src/*.c README.md
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
@@ -954,22 +954,18 @@ check_statement() {
   done;
 }
 
-# Function to check one file, and to print its problems.
-#
-# Arguments:
-#   $1 - The file.
+# Function to check the code in FILE_LINES, and to print its problems.
 #
 # Usage:
-#   check_file src/csv.c;
-check_file() {
+#   check_code;
+check_code() {
   local number=0;
-  FILE=$1;
   local body_end=0;
   # The last line with a (void) whose reason is there, and the functions of this body
   # that have one. No line stands beside the first number.
   REASON_LINE=-1;
   declare -gA HAS_REASON=();
-  read_code "$FILE" || return 1;
+  find_code;
   for number in "${!STATEMENT_STARTS[@]}"; do
     if [ "${STATEMENT_STARTS[number]}" -gt "$body_end" ]; then
       # This one stands outside a body, and may start the next.
@@ -980,6 +976,19 @@ check_file() {
   done;
   find_in_macros;
   print_problems "$FILE";
+}
+
+# Function to check one file, and to print its problems.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   check_file src/csv.c;
+check_file() {
+  FILE=$1;
+  read_file_lines "$FILE" || return 1;
+  check_each_block "$FILE" check_code;
 }
 
 check_side_by_side check_file "$@";

@@ -507,7 +507,7 @@ case_a_readme_example() {
   expect_failures '';
   expect passes unit-tests 'README.md: 1 example(s) compiled and run, 1 fragment(s) left out.';
   replace README.md '#include <stdlib.h>' '';
-  expect_failures 'unit-tests' 'README.md:32:3: error';
+  expect_failures 'unit-tests linters' 'README.md:32:3: error';
   expect fails unit-tests 'README.md: example 1, on line 22, does not compile.';
 }
 
@@ -530,7 +530,7 @@ case_a_readme_example_that_crashes() {
 
 case_a_readme_example_that_never_ends() {
   export EXAMPLE_SECONDS=1;
-  replace README.md '  free(text);' $'  free(text);\n  for (volatile int i = 0; i < 1;) {\n  }';
+  replace README.md '  free(text);' $'  free(text);\n  while (getchar() != 0) {\n  }';
   expect fails unit-tests 'example 1, on line 22, still ran after 1 seconds';
 }
 
@@ -749,6 +749,37 @@ case_the_empty_lines_of_a_function() {
 case_the_brackets_of_sizeof() {
   cp "$REPOSITORY_PATH/tests/data/brackets-of-sizeof.c" src/brackets_of_sizeof.c;
   expect_report forms.sh "$REPOSITORY_PATH/tests/data/brackets-of-sizeof.txt" src/brackets_of_sizeof.c;
+}
+
+# The C blocks of a README: in a list, with a bracket too few, and without an end. The first one
+# is right, and needs no doc comments. The numbers are the lines of the README.
+case_the_code_of_the_examples() {
+  local script='';
+  cp "$REPOSITORY_PATH/tests/data/examples.md" README.md;
+  for script in style forms statements; do
+    expect_report "$script.sh" "$REPOSITORY_PATH/tests/data/examples-$script.txt" README.md;
+  done;
+}
+
+# The unit tests job lets each of the three scripts read the README.
+case_an_example_in_another_form() {
+  replace README.md '  free(text);' '  free( text);  // The text goes.';
+  expect_failures 'unit-tests' 'README.md:32: write one space between the code and its note.';
+  replace README.md '  free( text);  // The text goes.' $'  int is_long = text[0] == 0;\n  free(text);';
+  expect fails unit-tests 'README.md:32: write parentheses around the comparison';
+  replace README.md $'  int is_long = text[0] == 0;\n  free(text);' '  free(text); text = NULL;';
+  expect fails unit-tests 'README.md:32: write one statement on each line.';
+}
+
+# The headers of an example: one too far down, one without a use, and a missing one.
+case_the_headers_of_an_example() {
+  replace README.md $'#include <stdlib.h>\n#include <example.h>' $'#include <ctype.h>\n#include <example.h>\n#include <stdlib.h>';
+  replace README.md '  free(text);' $'  ptrdiff_t limit = 1;\n  if (limit == 0) {\n    return EXIT_FAILURE;\n  }\n  free(text);';
+  expect fails linters 'a line #include has no use';
+  expect_lines linters 'README.md:' 3;
+  expect_lines linters 'README.md:23: remove this line' 1;
+  expect_lines linters 'README.md:25: move this line up' 1;
+  expect_lines linters 'README.md:33: include <stddef.h>' 1;
 }
 
 # A note behind code, a comparison that is kept, a list over several lines, a suffix, and
