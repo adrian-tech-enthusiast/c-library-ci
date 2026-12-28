@@ -497,7 +497,7 @@ check_fields() {
   local start=$2;
   local before=$((open - 1));
   local type='';
-  if [[ ! "$FILE" =~ $LIBRARY_PATH_PATTERN ]]; then
+  if [[ ! "$FILE" =~ $LIBRARY_PATH_PATTERN && "$FILE" != *.md ]]; then
     return;
   fi;
   if [[ "${CODE_TEXTS[before]}" == '=' && "${PLACES[-1]}" == 'statement' ]]; then

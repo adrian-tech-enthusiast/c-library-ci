@@ -964,9 +964,10 @@ case_a_readme_that_leaves_something_out() {
   local sentence='A library reads the file, and gives each line to the function that the program has chosen for the';
   expect passes unit-tests;
   # A line of 100 characters, one of them with two bytes; one more; a table, a block of
-  # code and a link that nobody can split.
-  printf '%s\n' "$sentence é." "$sentence size." "| $sentence size |" '```' "$sentence size." '```' "- https://example.invalid/$(printf 'a%.0s' {1..100})" > README.md;
-  printf '%s\n' 'README.md:2: split the line: it has 103 characters, and 100 are the limit.' > "$CASE_PATH/expected.txt";
+  # code and a link that nobody can split. The second block names no language.
+  printf '%s\n' "$sentence é." "$sentence size." "| $sentence size |" '```text' "$sentence size." '```' '  ```' '  7' '  ```' "- https://example.invalid/$(printf 'a%.0s' {1..100})" > README.md;
+  printf '%s\n' 'README.md:2: split the line: it has 103 characters, and 100 are the limit.' \
+    'README.md:7: name the language of this block behind the ```, such as c or bash; an output is text.' > "$CASE_PATH/expected.txt";
   expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
 
   # Each source, and no other one. What another section says doesn't count.
@@ -1598,7 +1599,7 @@ case_a_readme_with_the_way_to_build() {
   printf '%s\n' '# libexample' '## Installation' 'It is small. To build the library yourself, clone the repository, run' '`.github/build.sh`, and then `sudo' \
     '.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`. It is fast.' > README.md;
   expect_no_report readme.sh README.md LICENSE;
-  printf '%s\n' '# libexample' '## Installation' "$fence" '.github/build.sh   # and its tests' "$fence" 'Then:' "$fence" 'sudo .github/build.sh install' "$fence" > README.md;
+  printf '%s\n' '# libexample' '## Installation' "${fence}bash" '.github/build.sh   # and its tests' "$fence" 'Then:' "${fence}bash" 'sudo .github/build.sh install' "$fence" > README.md;
   expect_no_report readme.sh README.md LICENSE;
 }
 
@@ -1613,7 +1614,7 @@ case_a_readme_that_installs_what_nobody_built() {
   printf '%s\n' '# libexample' '## Installation' 'To build both yourself, run `.github/build.sh`, and then `sudo .github/build.sh' 'install`.' > README.md;
   printf '%s\n' "README.md:4: $problem" > "$CASE_PATH/expected.txt";
   expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
-  printf '%s\n' '# libexample' '## Tests' "$fence" '.github/build.sh' '.github/build.sh linters' "$fence" '## Installation' "$fence" '.github/build.sh linters' 'sudo .github/build.sh install' '.github/build.sh' "$fence" > README.md;
+  printf '%s\n' '# libexample' '## Tests' "${fence}bash" '.github/build.sh' '.github/build.sh linters' "$fence" '## Installation' "${fence}bash" '.github/build.sh linters' 'sudo .github/build.sh install' '.github/build.sh' "$fence" > README.md;
   printf '%s\n' "README.md:10: $problem" > "$CASE_PATH/expected.txt";
   expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
 }

@@ -14,7 +14,11 @@
 #
 # A line of text has at most 100 characters, so that a change shows only what changed. A
 # table, a block of code and a link that is longer on its own can't be split, so they
-# are left out. The script prints each place, and ends with 1 when there is one.
+# are left out.
+#
+# Each block of code names its language, and an output is "text". So a reader and a program can
+# tell an example from what it prints. The script prints each place, and ends with 1 when there
+# is one.
 #
 # @usage
 #   readme.sh README.md LICENSE src/*.c
@@ -38,6 +42,7 @@ BUILD_SENTENCE='To build the library yourself, clone the repository, run `.githu
 # What the README looks like.
 HEADING_PATTERN='^##?[[:blank:]]';
 FENCE_PATTERN='^[[:blank:]]*(```|~~~)';
+BARE_FENCE_PATTERN='^[[:blank:]]*(```|~~~)[[:blank:]]*$';
 TABLE_PATTERN='^[[:blank:]]*\|';
 LONELY_WORD_PATTERN='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)?[^[:blank:]]+$';
 SOURCE_PATTERN='([A-Za-z0-9_.-]+\.c)([^A-Za-z0-9_]|$)';
@@ -152,6 +157,9 @@ read_readme() {
     line=${line%$'\r'};
     if [[ "$line" =~ $FENCE_PATTERN ]]; then
       is_code=$((1 - is_code));
+      if [[ "$is_code" -eq 1 && "$line" =~ $BARE_FENCE_PATTERN ]]; then
+        report "$README:$number" 'name the language of this block behind the ```, such as c or bash; an output is text.';
+      fi;
       continue;
     fi;
     if [ "$is_code" -eq 0 ]; then

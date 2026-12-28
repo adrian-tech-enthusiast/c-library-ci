@@ -121,7 +121,7 @@ with the reason, or with the issue that removes it:
 One line for each library, with its tag and whether its repository is public or private. A
 library comes after the ones it needs itself:
 
-```
+```text
 libstr v2.1.0 public
 libfile v1.1.0 public
 ```
@@ -139,7 +139,7 @@ seconds, and the log says when the next try comes. `build.sh` fetches these scri
 installs an older one has other libraries than the tests had. One line has a link to the library and
 its version, and no other version:
 
-```
+```markdown
 | [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | 2.1.0 or later | copies the texts |
 ```
 
@@ -152,7 +152,7 @@ read one of the files, or the folder of the built libraries is missing, the job 
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are in
 `TEST_LINK`:
 
-```
+```text
 libprng v2.0.0 public tests
 ```
 
@@ -284,7 +284,7 @@ the code does:
 | `a = b = 0;`, `return a = 3;` and `first(a = 3);` | one variable in each statement |
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `for (;;)` and `while (1)` | the condition in the head of the loop, where a reader looks for its end. When the body needs several steps to know it, they are a function that answers yes or no |
-| `struct size size = {3, 4};` in `include/` and `src/` | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
+| `struct size size = {3, 4};` in `include/`, `src/` and the README's examples | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
 | `if (node)`, `count && ready`, `is_open ? 1 : 2` | `node != NULL`, `count > 0`, `is_open != 0`: a variable that stands alone doesn't say whether it is a pointer or a number |
 | `is_open == 1` | `is_open != 0`: each number but 0 is a yes |
 | `bool`, `true`, `false` and `<stdbool.h>` | an `int`: a yes is a 1 and a no is a 0 |
@@ -318,7 +318,7 @@ A reader wants to know after one minute which parts a library has, and how a cal
 the unit tests job asks the library's README for the section `## How it is built`, when the library has a
 `src/`. The section names each `.c` file there, and none that is gone:
 
-```
+```markdown
 | File | What it does |
 |---|---|
 | `reader.c` | reads one record from a stream |
@@ -327,9 +327,11 @@ the unit tests job asks the library's README for the section `## How it is built
 
 The way of one call through the parts belongs there too, but nobody can check that.
 
-The job looks at three more things. A line of the README has at most 100 characters, but for a table, a
-block of code and a link that is longer on its own. A library under the GPL has a section
-`## Contributing`, because its license asks more of a contribution than others do. And a README that names
+The job looks at four more things. A line of the README has at most 100 characters, but for a table, a
+block of code and a link that is longer on its own. Each block of code names its language behind the
+` ``` `, and an output is `text`: so an example and what it prints look different. A library under the GPL
+has a section `## Contributing`, because its license asks more of a contribution than others do. And a
+README that names
 `.github/build.sh install` tells both steps, because in a fresh clone nothing is built yet, and the second
 step alone ends with an error. The sentence is the same in every library, with any line breaks:
 
@@ -355,7 +357,7 @@ A function that allocates, opens a file, prints or reads a number is called in o
 is checked once, and can be replaced once. The unit tests job refuses these functions in `src/` and
 `include/`, unless `library.conf` names their job. The value of the setting is the reason:
 
-```
+```text
 MEMORY_CALLS="It is the one place for memory."
 ```
 
@@ -471,7 +473,7 @@ The coverage is the share of lines and branches in `src/` and `include/` that th
 least once. A branch is one way out of a condition, so `a && b` has four. The log shows the share of
 each file, and each place that didn't run:
 
-```
+```text
 src/example.c: lines 95.8% of 24, branches 93.7% of 16
 libexample: lines 95.8% of 24, branches 93.7% of 16
 Places that no test runs, and that .github/coverage.txt doesn't name:
@@ -481,7 +483,7 @@ Places that no test runs, and that .github/coverage.txt doesn't name:
 
 Write a test for it. When no test can get there, add a line to `.github/coverage.txt` that says why:
 
-```
+```text
 src/example.c | example_repeat | return NULL; | the reason
 ```
 
@@ -503,7 +505,7 @@ Written again, the list keeps its comments and the reasons that are there.
 A library shows two badges in a table below the title of its README, the C standard of `library.conf`
 and the coverage:
 
-```
+```markdown
 | **Language** | **Coverage** |
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/<owner>/<repository>/actions/workflows/unit-tests.yml) |
@@ -578,6 +580,8 @@ place:
 |---|---|
 | the layout, the statements and the forms of the code also in [the examples](#the-readmes-examples), without doc comments | `README.md` |
 | the headers that each example uses, in their order | `README.md` |
+| the name of each field where an example gives a struct its values | `README.md` |
+| the language of each block, behind its ` ``` `; an output is `text` | `README.md` |
 
 **From v1.25.0 to v1.26.0,** a library needs these changes in the same pull request. The log names each
 place, and none of them changes the compiled code:
