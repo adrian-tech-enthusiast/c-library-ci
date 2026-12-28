@@ -294,6 +294,26 @@ expect_no_report() {
   fi;
 }
 
+# Function to check that a script can't do its work, and says why.
+#
+# Arguments:
+#   $1 - A text that its message must hold.
+#   $2 - The script.
+#   $3... - What the script gets.
+#
+# Usage:
+#   expect_reason 'No such file' includes.sh src/one.c -- -std=c11;
+expect_reason() {
+  local reason=$1;
+  local script=$2;
+  shift 2;
+  if "$REPOSITORY_PATH/scripts/$script" "$@" > "$CASE_PATH/report.log" 2>&1; then
+    report "$script passes; expected: fails with the text: $reason";
+  elif ! grep -qF -- "$reason" "$CASE_PATH/report.log"; then
+    report "$script fails without the text: $reason. $(cat "$CASE_PATH/report.log")";
+  fi;
+}
+
 # Function to take the example code out of the README, and leave its badges.
 #
 # Usage:
@@ -463,8 +483,11 @@ case_a_language_extension() {
 
 case_a_header_that_needs_another_first() {
   replace include/example.h '#include <stddef.h>' '';
-  # The coverage check compiles each header alone too.
-  expect_failures 'unit-tests coverage' 'a header does not compile on its own';
+  # The coverage check compiles each header alone too, and so does the one that looks for headers without a use.
+  expect_failures 'unit-tests linters coverage';
+  expect_lines unit-tests 'a header does not compile on its own' 1;
+  expect_lines linters "include/example.h doesn't compile, so nobody knows which headers it needs" 1;
+  expect_lines coverage 'a header does not compile on its own' 1;
 }
 
 case_a_system_header_in_quotes() {
@@ -475,7 +498,7 @@ case_a_system_header_in_quotes() {
 case_two_sources_with_one_name() {
   mkdir src/more;
   start_file src/more/example.c;
-  echo '#include "../../include/example.h"' >> src/more/example.c;
+  printf '%s\n' '/**' ' * The largest number.' ' */' '#define LARGEST_NUMBER 9' >> src/more/example.c;
   expect_failures "${CHECKS/ linters/}" 'two source files share a name';
 }
 
@@ -929,6 +952,69 @@ case_a_line_that_two_checks_print() {
   expect fails unit-tests 'REPEATED_TEST_LINES must hold a number, such as 12.';
 }
 
+# The files say what each line shows: those that nothing needs, and those that only look so.
+case_a_header_without_a_use() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local files=();
+  cd "$data_path/includes" || return 1;
+  files=(include/*.h src/*.c src/*.h tests/*.c);
+  expect_report includes.sh "$data_path/includes.txt" "${files[@]}" -- -std=c11 -I"$PWD/include";
+}
+
+# The list of the files behind this header is longer than a pipe can hold. A tool that stops
+# reading early breaks the pipe then. GitHub's machine ignores the signal for it, as this case
+# does, and the one that writes would say so in the report.
+case_a_header_made_of_many_files() {
+  {
+    printf '%s\n' '#ifndef MANY_FILES_H' '#define MANY_FILES_H';
+    seq --format='#line 1 "part_%.0f.h"' 40000;
+    printf '%s\n' 'extern int part_count;' '#endif';
+  } > src/many_files.h;
+  printf '%s\n' '#include <float.h>' '#include "many_files.h"' 'int part_count = 40000;' > src/planted.c;
+  echo 'src/planted.c:1: remove this line: the file uses no name of <float.h>, and compiles without it' > "$CASE_PATH/expected.txt";
+  (
+    trap '' PIPE;
+    expect_report includes.sh "$CASE_PATH/expected.txt" src/planted.c -- -std=c11 -I"$PWD/include";
+  );
+}
+
+# The linters' job looks for them in the library and in its tests.
+case_the_job_that_looks_for_headers() {
+  expect passes linters;
+  sed -i '0,/^#include/s//#include <float.h>\n#include/' src/example.c;
+  sed -i '0,/^#include/s//#include <locale.h>\n#include/' tests/main.c;
+  expect fails linters "a file includes a header that it doesn't use";
+  expect_lines linters 'the file uses no name of <float.h>' 1;
+  expect_lines linters 'the file uses no name of <locale.h>' 1;
+}
+
+# When nobody can know which headers a file needs, the check says why, and doesn't pass. The
+# reason is what the compiler says about the header, and not the macros that it prints before.
+case_a_file_whose_headers_nobody_can_judge() {
+  local flags=(-std=c11 -I"$PWD/include");
+  local line_count=0;
+  mkdir programs;
+  start_file src/planted.c;
+  printf '%s\n' '#include "nowhere.h"' >> src/planted.c;
+  expect_reason 'nowhere.h: No such file' includes.sh src/planted.c -- "${flags[@]}";
+  start_file src/planted.c;
+  printf '%s\n' '#ifdef NO_MACHINE_SETS_THIS' '#include "nowhere.h"' '#endif' 'extern int planted;' >> src/planted.c;
+  expect_reason 'the compiler can'"'"'t read "nowhere.h"' includes.sh src/planted.c -- "${flags[@]}";
+  expect_reason 'nowhere.h: No such file' includes.sh src/planted.c -- "${flags[@]}";
+  line_count=$(wc -l < "$CASE_PATH/report.log");
+  if [ "$line_count" -gt 5 ]; then
+    report "includes.sh prints $line_count lines about a header that isn't there; expected: 5 at most.";
+  fi;
+  start_file src/planted.c;
+  printf '%s\n' 'int planted = missing_name;' >> src/planted.c;
+  expect_reason "src/planted.c doesn't compile" includes.sh src/planted.c -- "${flags[@]}";
+  start_file src/planted.c;
+  printf '%s\n' '#include <float.h>' 'extern int planted;' >> src/planted.c;
+  printf '%s\n' '#!/bin/bash' 'exit 1;' > programs/clang-tidy-21;
+  chmod +x programs/clang-tidy-21;
+  PATH="$PWD/programs:$PATH" expect_reason "so nobody knows whether it needs <float.h>" includes.sh src/planted.c -- "${flags[@]}";
+}
+
 # A pointer whose target is only read is const, a parameter as well as a variable.
 case_a_pointer_that_is_only_read() {
   add_file only-read.c src/only_read.c;
@@ -1101,7 +1187,7 @@ case_a_file_that_the_linters_cannot_read() {
 # clang alone looks for the declaration of a function. C11 has no strdup(), and gnu17
 # has it.
 case_a_function_without_a_declaration() {
-  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = strdup(text);';
+  replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = (count == 1) ? strdup(text) : malloc(text_length * count + 1);';
   expect fails linters '[clang-diagnostic-implicit-function-declaration: ';
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
   expect passes linters;
@@ -1244,6 +1330,7 @@ int example_add(';
 case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
+  replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
   expect_failures 'unit-tests' "src/example.c:10: write #include <word.h>: quotes are for the library's own headers.";
 }
 
@@ -1263,7 +1350,7 @@ case_words_that_are_not_names() {
 }
 
 case_a_file_with_a_capital() {
-  printf '%s\n' '#include "../include/example.h"' > src/moreText.c;
+  printf '%s\n' 'extern const int example_number;' > src/moreText.c;
   expect_failures 'unit-tests' 'src/moreText.c:1: moreText.c is a file: write its name in snake_case.';
 
   # Another folder is right, and an empty file has no code.
@@ -2231,9 +2318,9 @@ case_a_library_for_the_tests() {
   add_pin public;
   keep_pin_for_the_tests;
   start_file tests/words.h;
-  printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' >> tests/words.h;
+  printf '%s\n' '#ifndef WORDS_H' '#define WORDS_H' '' '#include <word.h>' '' '/**' ' * How to print the longest word.' ' */' '#define LONGEST_WORD_FORMAT WORD_FORMAT' '' '/**' ' * The longest word.' ' */' 'extern const char *const longest_word;' '' '#endif // WORDS_H' >> tests/words.h;
   start_file tests/words.c;
-  printf '%s\n' '#include <word.h>' '#include "words.h"' '' '/** {@inheritdoc} */' 'const char *const longest_word = "hello";' >> tests/words.c;
+  printf '%s\n' '#include <word.h>' '#include "words.h"' '' '/** {@inheritdoc} */' 'const char *const longest_word = WORD_FORMAT;' >> tests/words.c;
   expect_failures '';
   expect_lines coverage 'cannot open data file' 0;
   if readelf -d bin/libexample.so | grep 'libword' || nm bin/libexample.a | grep 'word_'; then
