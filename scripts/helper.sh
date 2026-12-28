@@ -95,8 +95,7 @@ FENCE_END_PATTERN='^[[:blank:]]*```[[:blank:]]*$';
 # The command of the README that links a program with the library.
 LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
-CLONE_ATTEMPTS=3;   # The tries for one clone: a short network fault must not fail a job.
-CLONE_PAUSE_SECONDS=${CLONE_PAUSE_SECONDS:-5};   # The pause between two tries.
+CLONE_PAUSES=(5 20 60);   # The seconds before each further try of a clone: GitHub can refuse many jobs that start together.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
 # The settings of library.conf, with their defaults.
@@ -282,7 +281,8 @@ list_files() {
   done;
 }
 
-# Function to clone one pinned library at its tag.
+# Function to clone one pinned library at its tag. A clone that fails is tried again
+# after each pause of CLONE_PAUSES.
 #
 # The token of a private library reaches git through a credential helper, so
 # it is never in a URL, a file or the log.
@@ -300,7 +300,8 @@ clone_pin() {
   local pin_tag=$2;
   local visibility=$3;
   local clone_path=$4;
-  local attempt=0;
+  local pause='';
+  local started=$SECONDS;
   local token_helper='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f';
   local credential_options=(-c credential.helper=);
   if [ "$visibility" = 'private' ]; then
@@ -310,17 +311,19 @@ clone_pin() {
     credential_options+=(-c credential.helper="$token_helper");
   fi;
 
-  for ((attempt = 1; attempt <= CLONE_ATTEMPTS; attempt++)); do
+  # No pause stands behind the last try.
+  for pause in "${CLONE_PAUSES[@]}" ''; do
     rm -rf "$clone_path";
     GIT_TERMINAL_PROMPT=0 git "${credential_options[@]}" clone --quiet --depth 1 --branch "$pin_tag" -c advice.detachedHead=false "$PINS_URL/$pin_name.git" "$clone_path";
     if [ $? -eq 0 ]; then
       return 0;
     fi;
-    if [ "$attempt" -lt "$CLONE_ATTEMPTS" ]; then
-      sleep "$CLONE_PAUSE_SECONDS";
+    if [ -n "$pause" ]; then
+      echo "Warning: cannot clone $pin_name at $pin_tag. The next try is in $pause seconds." >&2;
+      sleep "$pause";
     fi;
   done;
-  fail "cannot clone $pin_name at $pin_tag.";
+  fail "cannot clone $pin_name at $pin_tag: $((${#CLONE_PAUSES[@]} + 1)) tries in $((SECONDS - started)) seconds.";
 }
 
 # Function to build one cloned pin into the pins' folder. A pin for the tests can

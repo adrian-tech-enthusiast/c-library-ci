@@ -1937,6 +1937,56 @@ case_an_unknown_case() {
   fi;
 }
 
+# Function to put a sleep before the one of the system. It doesn't wait, and writes down
+# how long it was asked to. Then it runs a command, as if something had changed meanwhile.
+#
+# Arguments:
+#   $1 - The command; without it, nothing changes.
+#
+# Usage:
+#   write_down_pauses;
+write_down_pauses() {
+  local command=${1:-};
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'echo "$1" >> "$CASE_PATH/pauses.txt";' "$command" > "$CASE_PATH/programs/sleep";
+  chmod +x "$CASE_PATH/programs/sleep";
+  export PATH="$CASE_PATH/programs:$PATH";
+}
+
+# Function to compare the pauses since write_down_pauses() with the right ones.
+#
+# Arguments:
+#   $1 - The pauses in seconds, with a space between them.
+#
+# Usage:
+#   expect_pauses '5 20 60';
+expect_pauses() {
+  local expected=$1;
+  local pauses='';
+  pauses=$(paste -s -d ' ' "$CASE_PATH/pauses.txt");
+  if [ "$pauses" != "$expected" ]; then
+    report "the pauses are: $pauses; expected: $expected.";
+  fi;
+}
+
+# Function to compare how often git tried something with the right number.
+#
+# Arguments:
+#   $1 - The number of tries.
+#   $2 - A line that git writes into the log of the unit tests once for each failed try.
+#
+# Usage:
+#   expect_tries 4 '^fatal: remote error: ';
+expect_tries() {
+  local expected=$1;
+  local line_pattern=$2;
+  local try_count=0;
+  try_count=$(grep -c -- "$line_pattern" "$CASE_PATH/unit-tests.log");
+  if [ "$try_count" -ne "$expected" ]; then
+    report "git tried $try_count times; expected: $expected.";
+  fi;
+}
+
 case_a_pin() {
   add_pin public;
   expect_failures '';
@@ -1944,8 +1994,19 @@ case_a_pin() {
   rm -rf "$CASE_PATH/pins";
   expect passes unit-tests;
   echo '# Another line.' >> .github/deps.txt;
-  export CLONE_PAUSE_SECONDS=0;
-  expect fails unit-tests 'cannot clone libword at v1.0.0';
+  write_down_pauses;
+  expect fails unit-tests 'cannot clone libword at v1.0.0: 4 tries in ';
+  expect_pauses '5 20 60';
+  expect_tries 4 '^fatal: .* does not appear to be a git repository$';
+}
+
+# The pin can be cloned again after the second pause.
+case_a_pin_that_is_refused_for_a_moment() {
+  add_pin public;
+  mv "$CASE_PATH/pins" "$CASE_PATH/later";
+  write_down_pauses 'if [ "$1" -eq 20 ]; then mv "$CASE_PATH/later" "$CASE_PATH/pins"; fi;';
+  expect passes unit-tests;
+  expect_pauses '5 20';
 }
 
 # A pin with a function that C11 doesn't have. It passes in a library that has more
@@ -2493,10 +2554,15 @@ case_the_scripts_from_their_repository() {
   sed -i "s#^REPOSITORY=.*#REPOSITORY='file://$shared_path';#" .github/build.sh;
 
   # A commit the repository doesn't have, then the one it has.
-  sed -i 's/ sleep 5;/ sleep 0;/' .github/build.sh;
+  write_down_pauses;
   expect fails unit-tests 'cannot fetch c-library-ci at 0000000';
+  expect_pauses '5 20 60';
+  expect_tries 4 '^fatal: remote error: ';
   sed -i "s/0000000000000000000000000000000000000000/$commit/" .github/build.sh .github/workflows/*.yml;
   expect passes unit-tests;
+
+  # The first try worked, so no pause is added to those of the commit before.
+  expect_pauses '5 20 60';
 
   # They are fetched once.
   rm -rf "$shared_path";
