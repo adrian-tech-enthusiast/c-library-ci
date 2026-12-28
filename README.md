@@ -480,9 +480,19 @@ gdb bin/lib<name>.app            # debugs the tests
 ```
 
 The unit tests build for the machine's own CPU, and the other checks for `x86-64-v2`, which
-every tool knows. `MARCH` sets another one for either; CI sets `x86-64-v2` for all. The Valgrind job
-sets `UNDER_VALGRIND=1`, so that a test can leave out what Valgrind can't judge: it computes
-a `long double` with a `double`'s precision.
+every tool knows. `MARCH` sets another one for either; CI sets `x86-64-v2` for all.
+
+**Valgrind computes a `long double` with a `double`'s precision.** A test that needs all its digits asks
+for them, and leaves the check out where they are missing. The number comes from a text, so that the
+compiler can't answer the question itself:
+
+```c
+long double one = strtold("1", NULL);
+int has_all_digits = one + LDBL_EPSILON > one;
+```
+
+So the test needs no variable that says which program runs it, and it finds every machine that computes
+like this.
 
 Each program of the tests, and each example of the README, gets 12 GB of memory at most, in every job:
 one that never stops asking for more would otherwise take the whole machine's. `MEMORY_LIMIT=20` makes
@@ -503,6 +513,7 @@ workflows name another commit than it does.
 | `static`, or `_internal_` in the name, for each function and each variable that the shared library shows and no public header declares | `src/` |
 | the versions of `deps.txt` for the libraries that a program needs too | `README.md` |
 | in a library without `src/`, no names with `_internal_` in `ALLOWED_NAMES`: they are allowed now | `library.conf` |
+| in a test that reads `UNDER_VALGRIND`, which nobody sets any more: the question about the digits of a `long double` that stands above | `tests/` |
 
 **From v1.17.0 to v1.18.0,** it needs these. The log names each place, and most of them change nothing in
 the compiled code:
