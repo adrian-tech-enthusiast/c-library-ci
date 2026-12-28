@@ -24,10 +24,10 @@
 /* The macro before is no type for this name. */
 NAME_AFTER_A_MACRO(int);
 
-enum colour { RED = (1, 2), Green, BLUE = lower_value, other };
+enum color { RED = (1, 2), Green, BLUE = lower_value, other };
 enum { FIRST_OF_NAMELESS, second_of_nameless };
 enum Tint;
-enum shade next_shade(enum colour Upper);
+enum shade next_shade(enum color Upper);
 enum shade { LIGHT, DARK } SHADE;
 int more_in_parentheses(enum { IN_PARENTHESES, after_a_comma } a);
 enum shade one_shade;

@@ -1042,9 +1042,9 @@ build_library() {
 # (see names.sh), its layout and comments (see style.sh), its statements (see
 # statements.sh), the forms inside them (see forms.sh), and the types of pointers to
 # functions (see signatures.sh). It reads every C file but those a build makes, and
-# the names in the README's C code. Then it checks that
-# the README names each standard and paper of the library's own code (see
-# sources.sh).
+# the names in the README's C code. Each word of both has the American spelling (see
+# spelling.sh). Then it checks that the README names each standard and paper of the
+# library's own code (see sources.sh).
 #
 # Usage:
 #   check_code_style;
@@ -1087,6 +1087,10 @@ check_code_style() {
   "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+  fi;
+  "$SCRIPTS_PATH/spelling.sh" "${named_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the words above need the American spelling, so that each word has one in all files.";
   fi;
   "$SCRIPTS_PATH/sources.sh" README.md "${library_files[@]}" >&2;
   if [ $? -ne 0 ]; then

@@ -234,12 +234,12 @@ expect_content() {
   fi;
 }
 
-# Function to check what a badge says, its colour and its width.
+# Function to check what a badge says, its color and its width.
 #
 # Arguments:
 #   $1 - The picture, from the library's folder.
 #   $2 - Its title.
-#   $3 - The colour behind the value.
+#   $3 - The color behind the value.
 #   $4 - Its width in pixels.
 #
 # Usage:
@@ -1484,6 +1484,22 @@ case_a_job_without_a_reason() {
   expect_failures 'unit-tests' 'src/example.c:24: malloc() has one place: take liballocator.';
 }
 
+# One spelling for each word: in code and comments, in any case, and inside of a longer name.
+# Words that only look like one of the others pass, and so do the plurals of analysis.
+case_a_word_with_two_spellings() {
+  printf '%s\n' '/** Colour of the NEIGHBOUR, cancelled and labelling. */' 'int initialise_color(int is_neighbour);' '// The optimiser normalises; an organisation analyses, and it was analysed.' \
+    '// We analyse the grey artefact in its centre: a licence.' > src/words.c;
+  printf '%s\n' '# libexample' 'Your four hours: emphasis, optimism, realism, controlled and propelled, two analyses, a surprise.' 'Its behaviour is standardised.' > README.md;
+  printf '%s\n' 'src/words.c:1: write color, not colour.' 'src/words.c:1: write neighbor, not neighbour.' 'src/words.c:1: write canceled, not cancelled.' 'src/words.c:1: write labeling, not labelling.' \
+    'src/words.c:2: write initialize, not initialise.' 'src/words.c:2: write neighbor, not neighbour.' \
+    'src/words.c:3: write optimizer, not optimiser.' 'src/words.c:3: write normalizes, not normalises.' 'src/words.c:3: write organization, not organisation.' 'src/words.c:3: write analyzed, not analysed.' \
+    'src/words.c:4: write analyze, not analyse.' 'src/words.c:4: write gray, not grey.' 'src/words.c:4: write artifact, not artefact.' 'src/words.c:4: write center, not centre.' 'src/words.c:4: write license, not licence.' \
+    'README.md:3: write behavior, not behaviour.' 'README.md:3: write standardized, not standardised.' > "$CASE_PATH/expected.txt";
+  expect_report spelling.sh "$CASE_PATH/expected.txt" src/words.c README.md;
+  rm src/words.c;
+  expect fails unit-tests 'write behavior, not behaviour';
+}
+
 # The way to install a library from its clone: both steps in the one sentence of all libraries,
 # with any line breaks, or both in blocks of code of one section. A README without the way
 # passes too.
@@ -1943,9 +1959,9 @@ case_a_badge_that_is_out_of_date() {
   expect_failures '';
 }
 
-# The colour changes at 100% and at 90%. The example is too small for these
+# The color changes at 100% and at 90%. The example is too small for these
 # numbers, so the case writes gcov's counts itself, for a source of 100 lines.
-case_the_limits_of_the_colours() {
+case_the_limits_of_the_colors() {
   local expected='';
   local ran_count='';
   local color='';

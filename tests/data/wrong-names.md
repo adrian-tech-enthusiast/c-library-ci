@@ -36,7 +36,7 @@ int notRead;
 ```
 
 ```c
-enum colour {
+enum color {
 ```
 
 ```c

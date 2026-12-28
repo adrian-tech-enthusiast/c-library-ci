@@ -15,7 +15,7 @@
 #                   into bin/, and run the tests and the README's examples;
 #                   the default
 #   sanitizers      run the tests under the address, leak and
-#                   undefined-behaviour sanitizers
+#                   undefined-behavior sanitizers
 #   valgrind        run the tests under Valgrind's Memcheck
 #   analyzer        compile the library and its tests with gcc's analyzer
 #   linters         look at the library and its tests with clang-tidy and cppcheck
