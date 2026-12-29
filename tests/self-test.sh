@@ -1058,7 +1058,7 @@ case_a_header_without_a_use() {
 case_a_header_that_a_file_includes_twice() {
   local data_path="$REPOSITORY_PATH/tests/data";
   cd "$data_path/includes-twice" || return 1;
-  expect_report includes.sh "$data_path/includes-twice.txt" src/*.c src/wrong.h -- -std=c11;
+  expect_report includes.sh "$data_path/includes-twice.txt" src/example.c src/passed_on.c src/right.c src/wrong.c src/wrong_branch.c src/wrong.h -- -std=c11;
 }
 
 # The first header of another library stands before one of the system, and after the own one
