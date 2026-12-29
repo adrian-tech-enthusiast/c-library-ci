@@ -46,4 +46,3 @@ int example_apply(int pick(int value), int value);
 static inline int* twice(int *value) {
   return (abs(*value) > 1) ? value : NULL;
 }
-/** {@inheritdoc} */

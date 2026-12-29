@@ -75,7 +75,7 @@ replace() {
   printf '%s\n' "${content%%"$old_text"*}$new_text$rest" > "$file";
 }
 
-# Function to add C code from tests/data/ to a file, above example_add().
+# Function to add C code from tests/data/ to a file, above example_add() and its comment.
 #
 # Arguments:
 #   $1 - The file, from the library's folder.
@@ -87,8 +87,13 @@ add_code() {
   local file=$1;
   local added_file=$2;
   local added_code='';
+  local code_above='';
+  local old_code='';
   added_code=$(cat "$REPOSITORY_PATH/tests/data/$added_file");
-  replace "$file" 'int example_add(' "$added_code"$'\n''int example_add(';
+  code_above=$(cat "$file");
+  code_above=${code_above%%'int example_add('*};
+  old_code="/**${code_above##*'/**'}int example_add(";
+  replace "$file" "$old_code" "$added_code"$'\n\n'"$old_code";
 }
 
 # Function to name a source in the README, which says what each one does.
@@ -2355,7 +2360,7 @@ case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
   expect_failures 'coverage' '  src/example.c:57: never run: return number;';
-  expect fails coverage '  include/example.h:49: never run: return 2 * number;';
+  expect fails coverage '  include/example.h:36: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
   expect fails coverage 'src/example.c: lines 85.7% of 28, branches 88.8% of 18';
