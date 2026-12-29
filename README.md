@@ -303,6 +303,7 @@ the code does:
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
+| `count += isdigit(c);`, `isnan(a) == isnan(b)` | `count += isdigit(c) ? 1 : 0;`: most questions of `<ctype.h>` and `<math.h>` answer yes with any number but 0, and `isdigit('7')` is 2048 with glibc. `isgreater()` and the other comparisons answer it with 1 |
 | `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `sizeof *name` | `sizeof(*name)`, as in `sizeof(name)` and `sizeof(int)`: a type needs the brackets, so everything has them |
@@ -825,8 +826,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 215 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 189 of 216 planted mistakes. Found means that a message is about
+The self-test holds 217 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 190 of 217 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -841,7 +842,7 @@ Bug reports and pull requests are welcome.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 216 mistakes. To try a change on a library before it is released:
+about the 217 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
