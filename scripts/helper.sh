@@ -61,8 +61,9 @@ STACK_FLAG='-Wstack-usage=8192';
 # don't look at. -U_FORTIFY_SOURCE leaves it a memcpy().
 SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all);
 # Fill a new block to its end, and not only its first 4,096 bytes, with a byte that
-# isn't 0. Otherwise a value that nobody set often looks like a 0.
-SANITIZER_OPTIONS='max_malloc_fill_size=100000000';
+# isn't 0. Otherwise a value that nobody set often looks like a 0. stdbuf stands in front of
+# gcc's part in the list of the loaded libraries, and has none of its functions.
+SANITIZER_OPTIONS='max_malloc_fill_size=100000000:verify_asan_link_order=0';
 # clang's check sees an address that is made from NULL, such as &items[3], and gcc's doesn't.
 # The program stops at the mistake and says nothing, so it needs no library of clang's. The
 # warnings are left to gcc.
@@ -104,6 +105,11 @@ VALGRIND_FLAGS=(--error-exitcode=1 --leak-check=full --errors-for-leak-kinds=def
 COMPILER=${CC:-gcc};
 JOB_SOURCES=();   # What a job adds to each program of the tests.
 MEMORY_LIMIT=${MEMORY_LIMIT:-12};   # The memory a program of the tests may take, in GB.
+TEST_SECONDS=${TEST_SECONDS:-600};  # The time a program of the tests may take.
+KILL_SECONDS=10;           # What a program that is stopped has left to end by itself.
+STOPPED_CODE=124;          # The exit code of a program that was stopped, and then of the job.
+TEST_FILE_SIZE=2097152;    # How many KB a program of the tests may print, or write into a file.
+SHOWN_SIZE=10485760;       # How many bytes of its output the job shows: the last ones.
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
@@ -735,13 +741,17 @@ build_languages() {
   done;
 }
 
-# Function to check that MEMORY_LIMIT is a number that ulimit takes.
+# Function to check that MEMORY_LIMIT is a number that ulimit takes, and TEST_SECONDS one
+# that timeout takes. For timeout, 0 is no limit.
 #
 # Usage:
-#   check_memory_limit;
-check_memory_limit() {
+#   check_limits;
+check_limits() {
   if [[ ! "$MEMORY_LIMIT" =~ ^[1-9][0-9]{0,4}$ ]]; then
     fail "MEMORY_LIMIT must be a whole number of GB, such as 12: \"$MEMORY_LIMIT\".";
+  fi;
+  if [[ ! "$TEST_SECONDS" =~ ^[1-9][0-9]{0,4}$ ]]; then
+    fail "TEST_SECONDS must be a whole number of seconds, such as 600: \"$TEST_SECONDS\".";
   fi;
 }
 
@@ -755,6 +765,7 @@ check_memory_limit() {
 # Usage:
 #   with_memory_limit run_tests "$build_path" "$build_path";
 with_memory_limit() {
+  local exit_code=0;
   (
     if [ "$JOB" = 'sanitizers' ]; then
       # They reserve far more than they use, so they count what is used themselves.
@@ -769,11 +780,92 @@ with_memory_limit() {
     fi;
     "$@";
   );
-  if [ $? -ne 0 ]; then
+  exit_code=$?;
+  # The message on a program that was stopped has said everything.
+  if [ "$exit_code" -eq "$STOPPED_CODE" ]; then
+    exit "$STOPPED_CODE";
+  fi;
+  if [ "$exit_code" -ne 0 ]; then
     # Without memory, a program can fail in any way: name the limit each time.
     echo "It had at most $MEMORY_LIMIT GB of memory. If it ran out of it, set MEMORY_LIMIT to more." >&2;
     exit 1;
   fi;
+}
+
+# Function to run a program of the tests for TEST_SECONDS at most. What it started is
+# stopped with it. It gets no input, and it writes each line at once, so that the last one
+# is there when it is stopped.
+#
+# Arguments:
+#   $1 - The file for its output. Its messages go to the file beside it: tests_errors.txt
+#        for tests.txt.
+#   $2... - The program, with the command that runs it in front.
+#
+# The exit code is the program's own, and STOPPED_CODE when it was stopped.
+#
+# Usage:
+#   run_test_program "$build_path/tests.txt" "$build_path/$NAME.app";
+run_test_program() {
+  local output_file=$1;
+  local start_second=$SECONDS;
+  local exit_code=0;
+  shift;
+  (
+    # A lower limit that is there already stays.
+    ulimit -f "$TEST_FILE_SIZE" 2> /dev/null;
+    timeout -k "$KILL_SECONDS" "$TEST_SECONDS" stdbuf -oL "$@" < /dev/null > "$output_file" 2> "${output_file%.txt}_errors.txt" &
+
+    # timeout runs the program in a group of its own, which Ctrl-C and a signal to the job
+    # don't reach. So pass them on, and end like a program that got Ctrl-C.
+    trap 'kill "$!"; trap - INT; kill -INT "$BASHPID"' INT TERM;
+    wait "$!";
+  );
+  exit_code=$?;
+
+  # timeout ends with STOPPED_CODE. The second signal, for a program that didn't end at the
+  # first one, ends timeout as well.
+  if [ "$exit_code" -eq 137 ] && [ $((SECONDS - start_second)) -ge "$TEST_SECONDS" ]; then
+    exit_code=$STOPPED_CODE;
+  fi;
+  return "$exit_code";
+}
+
+# Function to print the messages of a program of the tests.
+#
+# Arguments:
+#   $1 - The file with its output.
+#
+# Usage:
+#   print_test_errors "$build_path/tests.txt";
+print_test_errors() {
+  local output_file=$1;
+  tail -c "$SHOWN_SIZE" "${output_file%.txt}_errors.txt" >&2;
+}
+
+# Function to end the job when a program of the tests was stopped, and to say where it stood.
+#
+# Arguments:
+#   $1 - The program's exit code.
+#   $2 - Its name.
+#   $3 - The file with its output.
+#
+# Usage:
+#   check_test_end "$exit_code" "$NAME.app" "$build_path/tests.txt";
+check_test_end() {
+  local exit_code=$1;
+  local program=$2;
+  local output_file=$3;
+  local place='It printed nothing.';
+  local last_line='';
+  if [ "$exit_code" -ne "$STOPPED_CODE" ]; then
+    return 0;
+  fi;
+  last_line=$(tail -n 1 "$output_file" | tail -c 1000 | tr -d '\0');
+  if [ -n "$last_line" ]; then
+    place="The last line that it printed: $last_line";
+  fi;
+  echo "Error: $program still ran after $TEST_SECONDS seconds, and was stopped. If it only needs longer, set TEST_SECONDS to more. $place" >&2;
+  exit "$STOPPED_CODE";
 }
 
 # Function to run the test programs from the library's folder.
@@ -790,7 +882,9 @@ with_memory_limit() {
 run_tests() {
   local programs_path=$1;
   local output_path=$2;
+  local output_file="$output_path/tests.txt";
   local program='';
+  local exit_code=0;
   shift 2;
   # The languages are for the tests only, and not for the tools of the job.
   if [ -n "$TEST_LANGUAGES" ]; then
@@ -799,16 +893,24 @@ run_tests() {
   if [ -n "$PINS_PATH" ]; then
     export LD_LIBRARY_PATH="$PINS_PATH/lib:$TEST_PINS_PATH/lib";
   fi;
-  "$@" "$programs_path/$NAME.app";
-  if [ $? -ne 0 ]; then
+  run_test_program "$output_file" "$@" "$programs_path/$NAME.app";
+  exit_code=$?;
+  tail -c "$SHOWN_SIZE" "$output_file";
+  print_test_errors "$output_file";
+  check_test_end "$exit_code" "$NAME.app" "$output_file";
+  if [ "$exit_code" -ne 0 ]; then
     fail "the tests failed.";
   fi;
   for program in $OUTPUT_TESTS; do
-    "$@" "$programs_path/$NAME.$program.app" > "$output_path/$program.txt";
-    if [ $? -ne 0 ]; then
+    output_file="$output_path/$program.txt";
+    run_test_program "$output_file" "$@" "$programs_path/$NAME.$program.app";
+    exit_code=$?;
+    print_test_errors "$output_file";
+    check_test_end "$exit_code" "$NAME.$program.app" "$output_file";
+    if [ "$exit_code" -ne 0 ]; then
       fail "the $program test failed.";
     fi;
-    diff "$PROJECT_PATH/tests/expected/$program.txt" "$output_path/$program.txt";
+    diff "$PROJECT_PATH/tests/expected/$program.txt" "$output_file";
     if [ $? -ne 0 ]; then
       fail "the $program test's output is not tests/expected/$program.txt.";
     fi;
@@ -869,6 +971,7 @@ run_tests_together() {
   local run_path="$build_path/empty-folder";
   local number=0;
   local run_ids=();
+  local exit_codes=();
   local status=0;
   clean_folder "$run_path";
   mkdir "$run_path/build" || exit 1;
@@ -880,14 +983,19 @@ run_tests_together() {
     export LD_LIBRARY_PATH="$PINS_PATH/lib:$TEST_PINS_PATH/lib";
   fi;
   for number in 1 2; do
-    "$PROJECT_PATH/bin/$NAME.app" > "$build_path/run_$number.txt" 2>&1 < /dev/null &
+    run_test_program "$build_path/run_$number.txt" "$PROJECT_PATH/bin/$NAME.app" &
     run_ids+=("$!");
   done;
   for number in 1 2; do
     wait "${run_ids[number - 1]}";
-    if [ $? -ne 0 ]; then
+    exit_codes+=("$?");
+  done;
+  for number in 1 2; do
+    if [ "${exit_codes[number - 1]}" -ne 0 ]; then
       status=1;
       print_failures "$build_path/run_$number.txt";
+      tail -n 20 "$build_path/run_${number}_errors.txt" >&2;
+      check_test_end "${exit_codes[number - 1]}" "$NAME.app, which ran twice at the same time in an empty folder," "$build_path/run_$number.txt";
     fi;
   done;
   if [ "$status" -ne 0 ]; then
@@ -1527,6 +1635,7 @@ run_clang_check() {
   local COMPILER='clang';
   local JOB='clang';   # So its pins have a folder of their own.
   local last_line='';
+  local exit_code=0;
   echo "==> the tests with clang's check for undefined behavior";
   "$COMPILER" --version | head -n 1;
   prepare_flags "${CLANG_FLAGS[@]}";
@@ -1535,10 +1644,14 @@ run_clang_check() {
   build_languages "$build_path";
 
   # In a shell of its own, so that this one can say more when the tests fail.
-  (with_memory_limit run_tests "$build_path" "$build_path" stdbuf -oL > "$build_path/run.txt" 2> "$build_path/errors.txt");
-  if [ $? -ne 0 ]; then
+  (with_memory_limit run_tests "$build_path" "$build_path" > "$build_path/run.txt" 2> "$build_path/errors.txt");
+  exit_code=$?;
+  if [ "$exit_code" -ne 0 ]; then
     print_failures "$build_path/run.txt";
     tail -n 20 "$build_path/errors.txt" >&2;
+    if [ "$exit_code" -eq "$STOPPED_CODE" ]; then
+      exit "$STOPPED_CODE";
+    fi;
     last_line=$(tail -n 1 "$build_path/run.txt");
     fail "the tests pass with gcc's sanitizers, and not with clang's check for undefined behavior. It stops a program without a word at a mistake, such as an address that is made from NULL. When no check of the tests failed, the mistake comes after the last line that they printed: $last_line";
   fi;

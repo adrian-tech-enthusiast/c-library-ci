@@ -6,28 +6,43 @@
 # Each case copies the example library to a folder of its own, changes one
 # thing there, runs some jobs and compares how each one ends. The cases need
 # no network: the pins come from a repository the test makes. They run at the
-# same time, as many as the machine has cores.
+# same time, as many as the machine has cores. One that still runs after
+# CASE_SECONDS is stopped, and counts as failed.
 #
 # @usage
 #   tests/self-test.sh           # every case
 #   tests/self-test.sh a_leak    # the ones named
+#
+# Environment:
+#   CASE_SECONDS    the time one case may take; 300 by default
 
-# Find the repository, and make a folder for the cases.
+# Find the repository, and make a folder for the cases. This script starts itself again for
+# each case, and then CASES_PATH names the folder that is there already. The case itself
+# doesn't see it: some cases start this script too.
 script_path=$(readlink -f "$0");
 tests_path=$(dirname "$script_path");
 REPOSITORY_PATH=$(dirname "$tests_path");
-WORK_PATH=$(mktemp -d);
-if [ $? -ne 0 ]; then
-  echo "Error: cannot create a folder for the cases." >&2;
-  exit 1;
+WORK_PATH=${CASES_PATH:-};
+IS_ONE_CASE='yes';
+unset CASES_PATH;
+if [ -z "$WORK_PATH" ]; then
+  IS_ONE_CASE='no';
+  WORK_PATH=$(mktemp -d);
+  if [ $? -ne 0 ]; then
+    echo "Error: cannot create a folder for the cases." >&2;
+    exit 1;
+  fi;
+  trap 'rm -rf "$WORK_PATH"' EXIT;
 fi;
-trap 'rm -rf "$WORK_PATH"' EXIT;
+CASE_SECONDS=${CASE_SECONDS:-300};
 
 # The jobs, from the example's own build.sh, with the scripts beside it.
 CHECKS='unit-tests sanitizers thread-sanitizer valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
 unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
+# Less than a case has, so the job says which program it was.
+export TEST_SECONDS=120;
 
 # The settings that allow the risky functions of a job.
 EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
@@ -1285,19 +1300,21 @@ case_a_readme_that_leaves_something_out() {
 }
 
 # A test that reads a file of the repository, and one whose file has the same name in
-# each run: both pass alone.
+# each run: both pass alone. The job shows what a run that failed wrote to stderr too.
 case_tests_that_need_their_folder() {
   local start='  int failures = test_example_repeat();';
   local message='failed when they ran twice at the same time in an empty folder.';
-  replace tests/main.c "$start" "$start"$'\n  FILE *stream = fopen("README.md", "rb");\n  failures += check("the file is there", stream != NULL);\n  if (stream != NULL) {\n    fclose(stream);\n  }';
+  replace tests/main.c "$start" "$start"$'\n  FILE *stream = fopen("README.md", "rb");\n  failures += check("the file is there", stream != NULL);\n  if (stream != NULL) {\n    fclose(stream);\n  } else {\n    fprintf(stderr, "stderr: nothing to read\\n");\n  }';
   expect fails unit-tests "$message";
   expect_lines unit-tests 'FAIL: the file is there' 2;
+  expect_lines unit-tests 'stderr: nothing to read' 2;
   replace tests/main.c 'fopen("README.md", "rb")' 'fopen("build/count.txt", "wbx")';
   replace tests/main.c '    fclose(stream);' $'    thrd_sleep(&(struct timespec){.tv_sec = 2}, NULL);\n    fclose(stream);\n    remove("build/count.txt");';
   replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <threads.h>';
   echo 'THREADS="yes"' >> .github/library.conf;
   expect fails unit-tests "$message";
   expect_lines unit-tests 'FAIL: the file is there' 1;
+  expect_lines unit-tests 'stderr: nothing to read' 1;
 }
 
 # Two checks that print the same line, and the number that only goes down.
@@ -2028,6 +2045,127 @@ case_a_test_that_takes_all_the_memory() {
     expect fails thread-sanitizer 'hard rss limit exhausted (1024Mb';
     cp "$CASE_PATH/right.c" "$file";
   done;
+}
+
+# A test that waits for a letter that never comes. The last job looks at two threads.
+case_a_test_that_never_ends() {
+  local job='';
+  export TEST_SECONDS=5;
+  echo 'THREADS="yes"' >> .github/library.conf;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  while (getchar() != 0) {\n  }';
+  for job in unit-tests sanitizers valgrind coverage thread-sanitizer; do
+    expect fails "$job" 'Error: libexample.app still ran after 5 seconds, and was stopped. If it only needs longer, set TEST_SECONDS to more. The last line that it printed: PASS: no memory gives NULL';
+    expect_lines "$job" 'MEMORY_LIMIT' 0;
+  done;
+}
+
+case_a_test_that_never_ends_with_clang() {
+  export TEST_SECONDS=5;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n#ifdef __clang__\n  while (getchar() != 0) {\n  }\n#endif';
+  expect fails sanitizers 'libexample.app still ran after 5 seconds, and was stopped.';
+  expect_lines sanitizers "the tests pass with gcc's sanitizers" 0;
+}
+
+# A program that waits for a file which only the library's folder has.
+case_two_runs_that_never_end() {
+  export TEST_SECONDS=5;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  FILE *file = fopen("tests/main.c", "r");\n  while (file == NULL && getchar() != 0) {\n  }\n  fclose(file);';
+  expect fails unit-tests 'libexample.app, which ran twice at the same time in an empty folder, still ran after 5 seconds, and was stopped.';
+  expect_lines unit-tests 'the tests passed on their own' 0;
+}
+
+case_an_output_test_that_never_ends() {
+  export TEST_SECONDS=5;
+  replace tests/greeting_main.c 'int main(void) {' $'int main(void) {\n  while (getchar() != 0) {\n  }';
+  expect fails unit-tests 'libexample.greeting.app still ran after 5 seconds, and was stopped. If it only needs longer, set TEST_SECONDS to more. It printed nothing.';
+}
+
+# In the job unit-tests, signal() is refused before the tests run.
+case_a_test_that_goes_on_after_the_signal() {
+  export TEST_SECONDS=2;
+  replace tests/main.c '#include <limits.h>' $'#include <limits.h>\n#include <signal.h>';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  signal(SIGTERM, SIG_IGN);\n  while (getchar() != 0) {\n  }';
+  expect fails coverage 'libexample.app still ran after 2 seconds, and was stopped.';
+}
+
+# The system does this to a program when the memory of the machine runs out.
+case_a_test_that_the_system_kills() {
+  replace tests/main.c '#include <limits.h>' $'#include <limits.h>\n#include <signal.h>';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  raise(SIGKILL);';
+  expect fails coverage 'Error: the tests failed.';
+  expect_lines coverage 'It had at most 12 GB of memory.' 1;
+}
+
+# A signal to the job, such as Ctrl-C, stops its tests too. setsid gives the job a group of
+# its own, as a terminal does.
+case_a_job_that_is_stopped() {
+  local program="$CASE_PATH/library/build/coverage/libexample.app";
+  local job_id='';
+  local try=0;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  while (getchar() != 0) {\n  }';
+  setsid .github/build.sh coverage > "$CASE_PATH/coverage.log" 2>&1 &
+  job_id=$!;
+  for ((try = 0; try < 600; try++)); do
+    if grep -qs 'PASS' build/coverage/tests.txt; then
+      break;
+    fi;
+    sleep 0.1;
+  done;
+  if ! pgrep -f "$program" > /dev/null; then
+    report 'the tests never ran.';
+  fi;
+  kill -TERM -- "-$job_id";
+  wait "$job_id";
+  for ((try = 0; try < 50; try++)); do
+    if ! pgrep -f "$program" > /dev/null; then
+      return 0;
+    fi;
+    sleep 0.1;
+  done;
+  report 'the tests went on without the job.';
+}
+
+# It takes two seconds, whatever the machine.
+case_a_slow_test() {
+  export TEST_SECONDS=30;
+  replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <time.h>';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  while (clock() < 2 * CLOCKS_PER_SEC) {\n  }';
+  expect passes unit-tests;
+  expect passes valgrind;
+  TEST_SECONDS=1;
+  expect fails unit-tests 'libexample.app still ran after 1 seconds, and was stopped.';
+  for TEST_SECONDS in 0 1m 1.5; do
+    expect_failures "$CHECKS" "TEST_SECONDS must be a whole number of seconds, such as 600: \"$TEST_SECONDS\".";
+  done;
+}
+
+# The limit of the caller for a file, 20 MB, ends the program. The job shows the last 10 MB.
+case_a_test_that_prints_for_ever() {
+  local log_size=0;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  while (printf("PASS: this line comes again and again\\n") > 0) {\n  }';
+  ulimit -f 20480;
+  expect fails unit-tests 'Error: the tests failed.';
+  log_size=$(wc -c < "$CASE_PATH/unit-tests.log");
+  if [ "$log_size" -lt 10000000 ] || [ "$log_size" -gt 11000000 ]; then
+    report "the log has $log_size bytes, and 10 MB of the program's output belong into it.";
+  fi;
+}
+
+# In a copy of this repository, with a case that stands still.
+case_a_case_that_never_ends() {
+  local copy_path="$CASE_PATH/copy";
+  mkdir "$copy_path";
+  cp -r "$REPOSITORY_PATH/example" "$REPOSITORY_PATH/scripts" "$REPOSITORY_PATH/tests" "$copy_path";
+  cd "$copy_path" || exit 1;
+  replace tests/self-test.sh $'\ncase_a_script_in_another_language() {' $'\ncase_it_stands_still() {\n  echo "the first line" > "$CASE_PATH/unit-tests.log";\n  sleep 100;\n}\n\ncase_a_script_in_another_language() {';
+  CASE_SECONDS=10 tests/self-test.sh it_stands_still a_script_in_another_language > "$CASE_PATH/copy.log" 2>&1;
+  if [ $? -ne 1 ]; then
+    report 'a case that was stopped counts as passed.';
+  fi;
+  expect_lines copy 'FAIL: it_stands_still' 1;
+  expect_lines copy '    It still ran after 10 seconds, and was stopped. The last line of unit-tests.log: the first line' 1;
+  expect_lines copy 'PASS: a_script_in_another_language' 1;
+  expect_lines copy '2 cases, 1 failed.' 1;
 }
 
 case_an_example_that_takes_all_the_memory() {
@@ -3424,6 +3562,40 @@ run_case() {
   echo "PASS: $case_name";
 }
 
+# Function to run one case for CASE_SECONDS at most. timeout can't call a function, so this
+# script starts itself again.
+#
+# Arguments:
+#   $1 - The case's name.
+#
+# Usage:
+#   run_case_in_time a_leak;
+run_case_in_time() {
+  local case_name=$1;
+  local exit_code=0;
+  local log_file='';
+  local place='';
+  CASES_PATH="$WORK_PATH" timeout -k 10 "$CASE_SECONDS" "$script_path" "$case_name";
+  exit_code=$?;
+
+  # A case ends with 0 or 1, and timeout with 124, or with 137 after its second signal.
+  if [ "$exit_code" -ge 124 ]; then
+    log_file=$(find "$WORK_PATH/$case_name" -maxdepth 1 -name '*.log' -printf '%T@ %p\n' | sort -n | tail -n 1);
+    if [ -n "$log_file" ]; then
+      place=" The last line of ${log_file##*/}: $(tail -n 1 "${log_file#* }")";
+    fi;
+    echo "FAIL: $case_name";
+    echo "    It still ran after $CASE_SECONDS seconds, and was stopped.$place";
+  fi;
+  return "$exit_code";
+}
+
+# The one case that run_case_in_time() asks for.
+if [ "$IS_ONE_CASE" = 'yes' ]; then
+  run_case "$1";
+  exit 0;
+fi;
+
 # Choose the cases: the ones named, or all.
 cases=("$@");
 for case_name in "${cases[@]}"; do
@@ -3445,7 +3617,7 @@ for case_name in "${cases[@]}"; do
     wait -n || failed_cases=$((failed_cases + 1));
     running_cases=$((running_cases - 1));
   fi;
-  run_case "$case_name" &
+  run_case_in_time "$case_name" &
   running_cases=$((running_cases + 1));
 done;
 while [ "$running_cases" -gt 0 ]; do

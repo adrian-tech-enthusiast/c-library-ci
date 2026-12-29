@@ -37,6 +37,7 @@
 #                   counts with the gcov of the same name, gcov-14 for gcc-14
 #   MEMORY_LIMIT    the memory that a program of the tests, or an example of the
 #                   README, may take, in GB; 12 by default
+#   TEST_SECONDS    the time one program of the tests may take; 600 by default
 #   EXAMPLE_SECONDS the time one example of the README may take; 60 by default
 #   DEV_PREFIX      a folder that holds the pinned libraries already, in lib/
 #                   and include/; without it each pin is built from source
@@ -71,7 +72,7 @@ cd "$PROJECT_PATH" || exit 1;
 unset CPATH C_INCLUDE_PATH LIBRARY_PATH LD_LIBRARY_PATH;
 
 # Read the library's settings, and check that its files name one version.
-check_memory_limit;
+check_limits;
 read_settings "$PROJECT_PATH/.github/library.conf";
 check_versions "$PROJECT_PATH/.github";
 
