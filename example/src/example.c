@@ -1,6 +1,9 @@
 /**
  * @file example.c
  * @brief The two functions of the library, with every check of what they get.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include <limits.h>

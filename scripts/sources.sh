@@ -24,6 +24,9 @@
 # Arguments:
 #   $1    - The README.
 #   $2... - The C files.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;

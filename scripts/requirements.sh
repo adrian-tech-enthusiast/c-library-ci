@@ -24,6 +24,9 @@
 #           for each pin; without it, nobody knows which pin a header belongs to, and only what
 #           is loaded counts.
 #   $4... - What a program takes from the library: the shared one, and the public headers.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;

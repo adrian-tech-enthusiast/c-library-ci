@@ -21,6 +21,9 @@
 #
 # @usage
 #   source code.sh;
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Where the code starts in the CODE_ arrays. Two empty tokens stand before it,
 # because a rule looks up to two tokens back.

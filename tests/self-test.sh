@@ -15,6 +15,9 @@
 #
 # Environment:
 #   CASE_SECONDS    the time one case may take; 300 by default
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Find the repository, and make a folder for the cases. This script starts itself again for
 # each case, and then CASES_PATH names the folder that is there already. The case itself
@@ -48,7 +51,7 @@ export TEST_SECONDS=120;
 EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
 
 # The files that the repository has. A new kind is added here when it is no script.
-KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf)|^\.gitignore|^LICENSE)$';
+KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf|cff)|^\.gitignore|^LICENSE|^NOTICE)$';
 # A call of another language's program: at the start of a line, after a mark that
 # ends a command, or after a word that a command can follow.
 OTHER_LANGUAGE_PATTERN='(^|[;|&(`!]|(^|[[:space:]])(run:|if|while|until|then|do|else|exec|env|xargs)[[:space:]])[[:space:]]*(g?awk|mawk|python[0-9.]*|perl|ruby|node|lua|php|tclsh)([[:space:]]|$)';
@@ -334,12 +337,20 @@ expect_reason() {
   fi;
 }
 
-# Function to take the example code out of the README, and leave its badges.
+# Function to take the license out of the library, for a case whose new files name no author.
+#
+# Usage:
+#   drop_license;
+drop_license() {
+  rm LICENSE NOTICE;
+}
+
+# Function to take the example code out of the README, and leave the other sections.
 #
 # Usage:
 #   remove_readme_code;
 remove_readme_code() {
-  sed -i '/^## Example/,$d' README.md;
+  sed -i '/^## Example/,/^## Contributing/{/^## Contributing/!d}' README.md;
 }
 
 # Function to check that a file is there, or that it is not.
@@ -611,22 +622,22 @@ case_a_readme_example_that_reads_a_file() {
   printf '%s\n' '' '## A file' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(void) {' '  FILE *file = fopen("words.txt", "r");' '  if (file == NULL) {' \
     '    fprintf(stderr, "Error: there is no words.txt.\n");' '    return EXIT_FAILURE;' '  }' '  int letter = getc(file);' '  printf("%c\n", letter);' '  fprintf(stderr, "Now the input:\n");' '  letter = getchar();' '  printf("%c\n", letter);' \
     '  fclose(file);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'With this file:' '' "${fence}text" 'word' "$fence" '' 'it prints:' '' "${fence}text" 'w' 'Now the input:' 'w' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
   expect_lines unit-tests 'Error: there is no words.txt.' 1;
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
-  expect passes unit-tests "==> README.md: example 2, on line 53, isn't compared: it ends with an error here";
+  expect passes unit-tests "==> README.md: example 2, on line 70, isn't compared: it ends with an error here";
   replace .github/library.conf 'FAILING_EXAMPLES="2"' 'SPECIAL_EXAMPLES="2 reads words.txt: the reader has to bring the words."';
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
 
   # It is compared too when it ends with an error, because it has all that it needs.
   replace README.md $'  fclose(file);\n  return EXIT_SUCCESS;' $'  fclose(file);\n  return EXIT_FAILURE;';
-  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md $'Now the input:\nw' $'Now the input:\nx';
-  expect fails unit-tests "README.md: example 2, on line 53, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 70, doesn't print what the README shows.";
   sed -i '/^With this file:/,$d' README.md;
-  expect fails unit-tests 'README.md: example 2, on line 53, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
+  expect fails unit-tests 'README.md: example 2, on line 70, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
 }
 
 # Each command of the block is a run of the program. One of them ends with an error.
@@ -635,11 +646,11 @@ case_a_readme_example_with_commands() {
   printf '%s\n' '' '## A program' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(int argc, char *argv[]) {' '  if (argc < 2) {' '    fprintf(stderr, "Error: a word is missing.\n");' \
     '    return EXIT_FAILURE;' '  }' '  printf("%d: %s\n", argc, argv[argc - 1]);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'It answers:' '' "${fence}console" '$ ./words one two' '3: two' '' \
     '$ ./words' 'Error: a word is missing.' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md '3: two' '2: two';
-  expect fails unit-tests "README.md: example 2, on line 53, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 70, doesn't print what the README shows.";
   replace README.md '$ ./words one two' '$ ./words "one two"';
   expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
 
@@ -650,7 +661,7 @@ case_a_readme_example_with_commands() {
   # Without a command the example can't run, and a reason doesn't change that.
   sed -i 's/^\$ \.\/words/% .\/words/' README.md;
   echo 'SPECIAL_EXAMPLES="2 differs: it changes each time."' >> .github/library.conf;
-  expect fails unit-tests 'README.md: example 2, on line 53, has a console block without a command';
+  expect fails unit-tests 'README.md: example 2, on line 70, has a console block without a command';
 }
 
 # A program that prints for ever fills no disk, and an endless line doesn't fill the log.
@@ -1041,6 +1052,7 @@ case_forms_that_brackets_break() {
 # The job runs that check too: a loop says in its head when it ends.
 case_a_loop_that_is_always_true() {
   local message='write the condition into the head of the loop, so that a reader sees there when it ends.';
+  drop_license;
   add_file endless-loop.c src/endless_loop.c;
   expect fails unit-tests "$message";
   replace src/endless_loop.c 'for (;;)' 'while (1)';
@@ -1145,6 +1157,7 @@ case_the_functions_for_three_types() {
     '238: example_sumf | sum += (double)values[i]; | sum += values[i];'
     '240: example_sumf | return (float)sum; | return sum;'
   );
+  drop_license;
   add_three_types;
   expect_no_report types.sh .github/types.txt include/bounds.h include/example.h include/three_types.h;
   expect passes unit-tests;
@@ -1262,7 +1275,7 @@ case_the_order_of_the_functions() {
   expect_report statements.sh "$CASE_PATH/expected.txt" tests/order_of_functions.c;
 }
 
-# What the README says about the sources, its longest line, and what a license asks for.
+# What the README says about the sources, its longest line, and about a contribution.
 # The README of this repository follows its own rules.
 case_the_readme_of_this_repository() {
   local script='';
@@ -1276,6 +1289,7 @@ case_the_readme_of_this_repository() {
 case_a_readme_that_leaves_something_out() {
   local sentence='A library reads the file, and gives each line to the function that the program has chosen for the';
   expect passes unit-tests;
+  echo 'You may do what you want.' > LICENSE;
   # A line of 100 characters, one of them with two bytes; one more; a table, a block of
   # code and a link that nobody can split. The second block names no language.
   printf '%s\n' "$sentence é." "$sentence size." "| $sentence size |" '```text' "$sentence size." '```' '  ```' '  7' '  ```' "- https://example.invalid/$(printf 'a%.0s' {1..100})" > README.md;
@@ -1290,8 +1304,11 @@ case_a_readme_that_leaves_something_out() {
     'README.md:5: leave my_example.c out: src/ has no such file.' 'README.md:5: leave old.c out: src/ has no such file.' > "$CASE_PATH/expected.txt";
   expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE src/example.c src/reader.c src/writer.c;
 
-  # The section itself, and the one that the GPL needs.
+  # The section itself, and the one that Apache-2.0 and the GPL need.
   printf '%s\n' '# libexample' > README.md;
+  cp "$REPOSITORY_PATH/LICENSE" .;
+  printf '%s\n' 'README.md: write the section "## Contributing": a contribution has to be under the license of the library too.' > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
   printf '%s\n' '                    GNU GENERAL PUBLIC LICENSE' > LICENSE;
   expect fails unit-tests 'write the section "## How it is built"';
   expect_lines unit-tests 'write the section "## Contributing"' 1;
@@ -1751,7 +1768,7 @@ case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
   replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
-  expect_failures 'unit-tests' "src/example.c:11: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:14: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1890,6 +1907,7 @@ case_a_risky_call_behind_an_if() {
 
 # gcc would write this message with fwrite(), which belongs to another job.
 case_a_message_without_a_number() {
+  drop_license;
   echo 'MESSAGE_CALLS="The self-test asks for it."' >> .github/library.conf;
   add_file a-text-without-a-number.c src/planted.c;
   expect passes unit-tests;
@@ -1900,7 +1918,7 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:25: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:28: malloc() has one place: take liballocator.';
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
@@ -1925,6 +1943,7 @@ case_a_word_with_two_spellings() {
 # passes too.
 case_a_readme_with_the_way_to_build() {
   local fence='```';
+  drop_license;
   printf '%s\n' '# libexample' '## Requirements' '`.github/build.sh` fetches the header.' > README.md;
   expect_no_report readme.sh README.md LICENSE;
   printf '%s\n' '# libexample' '## Installation' 'It is small. To build the library yourself, clone the repository, run' '`.github/build.sh`, and then `sudo' \
@@ -1939,6 +1958,7 @@ case_a_readme_with_the_way_to_build() {
 case_a_readme_that_installs_what_nobody_built() {
   local fence='```';
   local problem='tell both steps in these words: "To build the library yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`." In a fresh clone nothing is built, so the second step alone ends with an error.';
+  drop_license;
   printf '%s\n' '# libexample' '## Installation' 'Clone the repository and run `.github/build.sh install`.' > README.md;
   printf '%s\n' "README.md:3: $problem" > "$CASE_PATH/expected.txt";
   expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE;
@@ -1951,6 +1971,7 @@ case_a_readme_that_installs_what_nobody_built() {
 }
 
 case_a_readme_without_code() {
+  drop_license;
   printf '%s\n' '# libexample' '' '## How it is built' '' '`example.c` has both functions.' > README.md;
   expect passes unit-tests 'README.md: there is no example that can run, because no C block has an int main(). 0 fragment(s) left out.';
   rm README.md;
@@ -1998,10 +2019,12 @@ case_a_header_only_library() {
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
   printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return (example_double(2) == 4) ? 0 : 1;' '}' >> tests/main.c;
+  sed -i "s|^ \* @brief .*|&\n *\n * Copyright 2026 Adrián Morelos\n * SPDX-License-Identifier: Apache-2.0|" include/example.h tests/main.c;
   expect_failures '';
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.so;
-  expect_attached 'v1.2.3 include/example.h';
+  prepare_release;
+  expect_attached 'v1.2.3 include/example.h LICENSE NOTICE';
 }
 
 # The question of the README is answered with no under Valgrind, and with yes everywhere else.
@@ -2265,6 +2288,7 @@ case_a_letter_that_turns_the_order() {
 
 # What the library takes from the stack counts, and not what a test takes.
 case_a_large_array_on_the_stack() {
+  drop_license;
   add_file warnings/stack-usage.c tests/planted.c;
   expect_failures '';
   mv tests/planted.c src/;
@@ -2497,8 +2521,8 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:57: never run: return number;';
-  expect fails coverage '  include/example.h:36: never run: return 2 * number;';
+  expect_failures 'coverage' '  src/example.c:60: never run: return number;';
+  expect fails coverage '  include/example.h:39: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
   expect fails coverage 'src/example.c: lines 85.7% of 28, branches 88.8% of 18';
@@ -2514,13 +2538,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:20: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:23: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:20: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:23: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -2539,7 +2563,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:65: never run: return 1;';
+  expect fails coverage '  src/example.c:68: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -2573,7 +2597,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:57: never run: return number;';
+  expect fails coverage '  src/example.c:60: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -2618,6 +2642,7 @@ case_a_library_without_code() {
 
 # gcov only knows what was compiled, and no test compiles this header.
 case_a_header_that_nothing_includes() {
+  drop_license;
   start_file include/extra.h;
   printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' >> include/extra.h;
   expect_failures 'coverage' '  include/extra.h:18: never run: return 2 * number;';
@@ -2632,7 +2657,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:57: never run: return number;';
+  expect fails coverage '  src/example.c:60: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 
@@ -2933,6 +2958,7 @@ case_the_requirements_of_a_library() {
   local wrong='README.md:10: write 1.0.0 for libword, and no other version on this line: .github/deps.txt names this one.';
   local place='It repeats a text and adds two numbers.';
   local link='[libword](https://example.invalid/libword#installation)';
+  drop_license;
   add_pin public;
   use_pin word;
   expect fails unit-tests "$missing";
@@ -3034,6 +3060,7 @@ case_a_requirement_that_nothing_uses() {
 # A source and a header of the tests include it. The library is built without it, and
 # a program that uses the installed library links nothing else.
 case_a_library_for_the_tests() {
+  drop_license;
   add_pin public;
   keep_pin_for_the_tests;
   start_file tests/words.h;
@@ -3253,6 +3280,7 @@ case_the_environment_does_not_count() {
 case_the_hardened_files() {
   local library_file='';
   local symbol='';
+  drop_license;
   add_file copy-of-any-length.c src/count.c;
   mkdir "$CASE_PATH/programs";
   printf '%s\n' '#!/bin/bash' 'exec gcc -U_FORTIFY_SOURCE -fno-stack-protector -fno-stack-clash-protection -Wl,-z,norelro -Wl,-z,lazy "$@"' > "$CASE_PATH/programs/compiler";
@@ -3299,6 +3327,7 @@ expect_direct_calls() {
 
 # The functions of a library call each other directly, in one file and from file to file.
 case_the_calls_inside_a_library() {
+  drop_license;
   add_pin public;
   add_file internal-calls.h src/letters.h;
   add_file internal-calls.c src/letters.c;
@@ -3315,6 +3344,7 @@ case_the_calls_inside_a_library() {
 # A program sees what a header of include/ declares, and nothing else. A name that only a
 # comment has is no declaration.
 case_the_names_that_a_program_sees() {
+  drop_license;
   start_file src/table.h;
   printf '%s\n' '#ifndef TABLE_H' '#define TABLE_H' '' '/**' ' * The numbers that two files share.' ' */' 'extern const int example_table[2];' '' '#endif // TABLE_H' >> src/table.h;
   start_file src/table.c;
@@ -3333,6 +3363,7 @@ case_the_names_that_a_program_sees() {
 
 # A public header declares two variables, and a program may see both.
 case_the_variables_that_a_program_sees() {
+  drop_license;
   start_file src/limits.c;
   printf '%s\n' '#include "../include/example.h"' '' '/** {@inheritdoc} */' 'const int example_limits[2] = {1, 2};' '' '/** {@inheritdoc} */' 'const int example_limit = 3;' >> src/limits.c;
   name_source src/limits.c;
@@ -3366,23 +3397,40 @@ case_the_install() {
   expect_file present ../prefix/lib/libexample.so;
   expect_file present ../prefix/lib/libexample.a;
   expect_file present ../prefix/include/example.h;
+  expect_file present ../prefix/share/doc/libexample/LICENSE;
+  expect_file present ../prefix/share/doc/libexample/NOTICE;
+
+  # The folder for the license can't be made.
+  rm -r "$PREFIX/share";
+  echo 'This is a file.' > "$PREFIX/share";
+  expect fails install 'cannot copy LICENSE into';
 }
 
-# Function to check what the attach job uploads, with a gh that only writes
-# down its arguments.
+# Function to prepare a release: a gh that only writes down its arguments, and version 1.2.3 in
+# CITATION.cff.
+#
+# Usage:
+#   prepare_release;
+prepare_release() {
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
+  chmod +x "$CASE_PATH/programs/gh";
+  export PATH="$CASE_PATH/programs:$PATH";
+  if [ -f CITATION.cff ]; then
+    sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
+  fi;
+}
+
+# Function to check what the attach job uploads.
 #
 # Arguments:
 #   $1 - The tag and the files, as gh must get them.
 #
 # Usage:
-#   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a';
+#   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
 expect_attached() {
   local expected=$1;
   local attached='';
-  mkdir "$CASE_PATH/programs";
-  printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
-  chmod +x "$CASE_PATH/programs/gh";
-  export PATH="$CASE_PATH/programs:$PATH";
   expect passes 'attach v1.2.3';
   attached=$(sed "s#$CASE_PATH/library/##g" "$CASE_PATH/gh.txt");
   if [ "$attached" != "release upload $expected --clobber" ]; then
@@ -3394,7 +3442,104 @@ case_the_release_files() {
   expect fails 'attach v1.2.3' 'run .github/build.sh first';
   expect passes unit-tests;
   expect fails attach "attach needs the release's tag";
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a';
+  prepare_release;
+  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+}
+
+# The version of a release. With another one in CITATION.cff, nothing is attached.
+case_a_release_with_another_version() {
+  expect passes unit-tests;
+  prepare_release;
+  expect fails 'attach v1.2.4' 'CITATION.cff: write the line "version: 1.2.4", as this release has it, and not 1.2.3.';
+  expect_file absent ../gh.txt;
+  # The copyright of a library that is older has two years.
+  sed -i 's/Copyright 2026 /Copyright 2024-2026 /' NOTICE src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  # Nobody wrote what a build made.
+  touch bin/made.sh;
+  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+}
+
+# A library that somebody keeps under another license. Nothing is asked of it, and it has no NOTICE.
+case_a_library_with_another_license() {
+  export PREFIX="$CASE_PATH/prefix";
+  echo 'You may do what you want.' > LICENSE;
+  rm NOTICE CITATION.cff;
+  sed -i '/SPDX-License-Identifier/d' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  expect passes unit-tests;
+  expect passes install;
+  expect_file present ../prefix/share/doc/libexample/LICENSE;
+  expect_file absent ../prefix/share/doc/libexample/NOTICE;
+  prepare_release;
+  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE';
+}
+
+# Each file that a library under Apache-2.0 needs. Without LICENSE and NOTICE, there is no
+# license to look for.
+case_a_library_that_lost_its_license() {
+  local file='';
+  local message='';
+  for message in 'LICENSE: take the text of ' 'NOTICE: write the file: ' 'CITATION.cff: write the file: '; do
+    file=${message%%:*};
+    mv "$file" "$CASE_PATH/";
+    expect fails unit-tests "$message";
+    mv "$CASE_PATH/$file" .;
+  done;
+  sed -i '/^## License/,$d' README.md;
+  expect fails unit-tests 'write the section "## License"';
+  rm LICENSE NOTICE;
+  expect passes unit-tests;
+}
+
+# Each kind of file: six C files, two scripts and three workflows. The files of a build don't count.
+case_a_file_without_its_author() {
+  cp .github/workflows/release.yml .github/workflows/other.yaml;
+  printf '%s\n' '#!/bin/bash' '#' '# Prints a word.' '' 'echo word;' > tests/word.sh;
+  expect fails unit-tests 'tests/word.sh: end the first comment with these two lines: "Copyright 2026 Adrián Morelos" and "SPDX-License-Identifier: Apache-2.0".';
+  expect_lines unit-tests 'end the first comment' 1;
+  sed -i '/SPDX-License-Identifier/d' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.y*ml;
+  mkdir -p build;
+  touch build/made.c;
+  expect fails unit-tests;
+  expect_lines unit-tests 'end the first comment' 11;
+}
+
+# The README names the version that it installs, and CITATION.cff names the same one. So the pull
+# request that forgets one of them fails, and not the release after it.
+case_a_citation_behind_the_readme() {
+  local fence='```';
+  printf '%s\n' '' '## Installation' '' '1. Download the library:' '' "   ${fence}bash" '   VERSION=v1.3.0' "   $fence" >> README.md;
+  sed -i 's/^version: .*/version: 1.2.9/' CITATION.cff;
+  expect fails unit-tests 'CITATION.cff: write the line "version: 1.3.0", as the README installs it, and not 1.2.9.';
+  sed -i 's/^version: .*/version: 1.3.0/' CITATION.cff;
+  expect passes unit-tests;
+
+  # The last line of the README is read too when nothing ends it.
+  printf '%s' 'VERSION=v1.4.0' >> README.md;
+  expect fails unit-tests 'CITATION.cff: write the line "version: 1.4.0", as the README installs it, and not 1.3.0.';
+}
+
+# An accent stands in the line of the copyright, and nowhere else. A mark that nobody sees stands
+# in none.
+case_the_letters_of_the_author() {
+  printf '/**\n * @file planted.c\n * @brief Hold a number.\n *\n * Written by one author, Copyright 2026 Adri\xC3\xA1n Morelos.\n * Copyright 2026 Adri\xC3\xA1n\xE2\x80\x8B Morelos\n * Copyright 2024-2026 Adri\xC3\xA1n Morelos\n */\n\n// Copyright 2026 Adri\xC3\xA1n Morelos\n' > src/planted.c;
+  printf '%s\n' 'src/planted.c:5: write only ASCII: the line holds the byte 0xC3.' 'src/planted.c:6: write only ASCII: the line holds the byte 0xE2.' \
+    'src/planted.c:10: write only ASCII: the line holds the byte 0xC3.' 'src/planted.c:10: write a comment outside a function as a doc comment, /** ... */.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+}
+
+# This repository follows its own rules, and its example is released with it.
+case_the_license_of_this_repository() {
+  local line='';
+  cd "$REPOSITORY_PATH" || exit 1;
+  expect_no_report license.sh c-library-ci README.md scripts/*.sh scripts/*.c tests/*.sh .github/build.sh .github/workflows/*.yml;
+  line=$(grep '^version: ' CITATION.cff);
+  if ! grep -qxF "$line" example/CITATION.cff; then
+    report "example/CITATION.cff has another version than CITATION.cff, which has the $line.";
+  fi;
+  line=$(sed -n 2p NOTICE);
+  if ! grep -qxF "$line" example/NOTICE; then
+    report "example/NOTICE has another copyright than NOTICE: $line.";
+  fi;
 }
 
 # Function to make a folder a git repository with one commit, which has all of

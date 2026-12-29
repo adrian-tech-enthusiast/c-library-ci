@@ -1,6 +1,9 @@
 /**
  * @file greeting_main.c
  * @brief A program whose output is compared with a file.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include <stdio.h>

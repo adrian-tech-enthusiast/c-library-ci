@@ -1,6 +1,9 @@
 /**
  * @file main.c
  * @brief The tests of both functions, also with a malloc() that fails.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include <limits.h>

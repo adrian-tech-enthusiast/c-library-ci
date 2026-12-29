@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Name the library with its author and its address."
+title: libexample
+authors:
+  - family-names: Lovelace
+    given-names: Ada
+version: 1.0
+license: Apache-2.0
+repository-code: https://example.org/ada/libexample

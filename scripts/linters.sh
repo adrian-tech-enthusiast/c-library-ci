@@ -23,6 +23,9 @@
 #            -march
 #
 # It ends with 1 when there is a finding, and when it can't do its work.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;

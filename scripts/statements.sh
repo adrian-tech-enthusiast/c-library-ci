@@ -15,6 +15,9 @@
 # @usage
 #   statements.sh include/*.h src/*.c
 #   LONGEST_FUNCTION=20 statements.sh include/*.h src/*.c   # a smaller limit for the library
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.

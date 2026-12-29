@@ -1,5 +1,8 @@
 # Builds a library and attaches the files to its release, called from the
 # library's own release.yml.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 name: Release
 
 on:

@@ -14,6 +14,9 @@
  *
  * A function that is missing here stops the job with its name. See check_thread_functions()
  * in helper.sh.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 /**

@@ -27,6 +27,9 @@
 #
 # @usage
 #   types.sh <the library's list> include/*.h
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;

@@ -34,6 +34,9 @@
 #
 # @usage
 #   style.sh include/*.h src/*.c README.md
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;
@@ -95,6 +98,9 @@ COMMENT_LINE_PATTERN='^ */[/*]';
 # A line with one word, such as an address, or with a tag and one word.
 LONELY_WORD_PATTERN='^ *(//|/\*\*|\*)? *(@[a-z]+ +)?[^ ]+$';
 SPLIT_PATH_PATTERN='^ *(//|\*).*[A-Za-z0-9]/[^ ]*-$';
+# The line that names the author, and a letter of a name that has an accent: two bytes.
+COPYRIGHT_PATTERN='^ \* Copyright ([0-9]{4}-)?[0-9]{4} ';
+ACCENT_LETTER=$'[\xC3-\xC9][\x80-\xBF]';
 TIGHT_STAR_PATTERN='^ *\*[^ /*]';
 TIGHT_SLASHES_PATTERN='^ *//[^ /]';
 DOC_START_PATTERN='^ */\*\*';
@@ -728,10 +734,15 @@ check_comment_text() {
 # Usage:
 #   check_line_end;
 check_line_end() {
+  local text=$LINE;
   local rest='';
   local byte='';
-  if [[ "$LINE" == *[![:ascii:]]* ]]; then
-    rest=${LINE#"${LINE%%[![:ascii:]]*}"};
+  # The author's name keeps its letters.
+  if [[ "$IS_IN_COMMENT" -eq 1 && "$LINE" =~ $COPYRIGHT_PATTERN ]]; then
+    text=${LINE//$ACCENT_LETTER/};
+  fi;
+  if [[ "$text" == *[![:ascii:]]* ]]; then
+    rest=${text#"${text%%[![:ascii:]]*}"};
     printf -v byte '%02X' "'${rest:0:1}";
     report "write only ASCII: the line holds the byte 0x${byte: -2}.";
   fi;

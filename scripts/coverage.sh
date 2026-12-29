@@ -13,6 +13,9 @@
 #
 # @usage
 #   coverage.sh <library folder> <library name> <C standard> <gcov's counts> [write]
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # A letter is a byte, and the files have the same order on every machine.
 export LC_ALL=C;

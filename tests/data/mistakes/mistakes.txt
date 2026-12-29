@@ -228,3 +228,29 @@ comment-in-front-of-a-comment.c | a doc comment right in front of another one | 
 example-with-a-long-comment.md | long line of a comment in an example | style.sh | split this line of the comment: it has 104 characters, and 100 are the limit.
 example-without-its-parameters.md | @param missing in an example | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 example-without-its-result.md | @return missing in an example | style.sh | the doc comment says "@return ": write "@return int".
+# What license.sh says about a library whose license or author is missing somewhere. Each folder
+# of license/ has the file with the mistake, and the others are in license/clean/.
+license/changed-license/LICENSE | one digit of the license changed | license.sh | take the text of https://www.apache.org/licenses/LICENSE-2.0.txt as it is: this one differs.
+license/another-name/NOTICE | NOTICE names another library | license.sh | write the library's name, libexample.
+license/copyright-without-a-year/NOTICE | copyright without a year | license.sh | write the copyright, as in "Copyright 2026 Ada Lovelace".
+license/no-page-of-the-author/NOTICE | no page of the author | license.sh | write the address of the author's page, which starts with https://.
+license/page-of-another-library/NOTICE | page of another library | license.sh | write the address of the library's page, which starts with https:// and ends with its name, libexample.
+license/one-line-more/NOTICE | one line more in NOTICE | license.sh | leave out what follows the 4 lines: everybody who passes the library on has to carry it.
+license/source-without-the-lines/src/example.c | source without its author | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/lines-in-a-second-comment/src/example.c | author in a second comment | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/source-with-another-license/src/example.c | source with another license | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/header-with-another-year/include/example.h | header with another year | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/script-without-the-lines/.github/build.sh | script without its author | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/workflow-without-the-lines/.github/workflows/release.yml | workflow without its author | license.sh | end the first comment with these two lines: "Copyright 2026 Ada Lovelace" and "SPDX-License-Identifier: Apache-2.0".
+license/readme-without-a-license/README.md | README without a license | license.sh | write the section "## License"
+license/readme-without-the-notice/README.md | README without NOTICE | license.sh | name [NOTICE](NOTICE) in the section "## License"
+license/contribution-under-another-license/README.md | contribution under another license | license.sh | name Apache-2.0 in the section "## Contributing"
+license/citation-in-an-old-format/CITATION.cff | citation in an old format | license.sh | write the line "cff-version: 1.2.0".
+license/citation-of-another-library/CITATION.cff | citation of another library | license.sh | write the line "title: libexample".
+license/citation-with-half-a-version/CITATION.cff | citation with half a version | license.sh | write the version of the next release, as in "version: 1.0.0".
+license/citation-with-another-version/CITATION.cff | citation with another version than the release | license.sh | write the line "version: 1.0.0", as this release has it, and not 1.0.1.
+license/citation-behind-the-readme/CITATION.cff | citation with an older version than the README | license.sh | write the line "version: 1.1.0", as the README installs it, and not 1.0.0.
+license/citation-with-another-license/CITATION.cff | citation with another license | license.sh | write the line "license: Apache-2.0".
+license/citation-with-another-page/CITATION.cff | citation with another page | license.sh | write the line "repository-code: https://example.org/ada/libexample".
+license/citation-without-a-message/CITATION.cff | citation without a message | license.sh | write the part "message".
+license/citation-without-authors/CITATION.cff | citation without authors | license.sh | write the part "authors".

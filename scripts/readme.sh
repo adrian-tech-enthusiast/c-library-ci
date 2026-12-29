@@ -5,8 +5,8 @@
 #
 # A reader who opens a library wants to know which file does what. So the section
 # "## How it is built" names each source of src/, and none that isn't there. A library
-# under the GPL also says how somebody can contribute, in "## Contributing": the license
-# asks more of a contribution than others do.
+# under the GPL or Apache-2.0 also says how somebody can contribute, in "## Contributing": both
+# licenses say something about a contribution. license.sh looks at what stands there.
 #
 # A README that tells how to install the library from its clone names both steps. In a fresh
 # clone nothing is built yet, so ".github/build.sh install" alone ends with an error. The steps
@@ -27,6 +27,9 @@
 #   $1    - The README.
 #   $2    - The license.
 #   $3... - The sources of src/; none for a library that has only headers.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character. A character outside ASCII has more than one byte, and each
 # byte behind its first one is one of these.
@@ -36,7 +39,8 @@ MORE_BYTES=$'[\x80-\xBF]';
 MAX_LINE_LENGTH=100;
 DESIGN_SECTION='## How it is built';
 CONTRIBUTING_SECTION='## Contributing';
-GPL_PATTERN='GNU GENERAL PUBLIC LICENSE';
+# The licenses that say something about a contribution, by the first line of their text.
+LICENSE_PATTERN='^[[:blank:]]*(GNU GENERAL PUBLIC LICENSE|Apache License)[[:blank:]]*$';
 BUILD_SENTENCE='To build the library yourself, clone the repository, run `.github/build.sh`, and then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.';
 
 # What the README looks like.
@@ -240,7 +244,7 @@ check_build_steps;
 if [ "$#" -gt 0 ]; then
   check_design "$@";
 fi;
-if [[ -z "${HAS_SECTION[$CONTRIBUTING_SECTION]:-}" ]] && grep -qsF "$GPL_PATTERN" "$LICENSE"; then
-  report "$README" "write the section \"$CONTRIBUTING_SECTION\": the library is under the GPL, so a contribution has to be under it too.";
+if [[ -z "${HAS_SECTION[$CONTRIBUTING_SECTION]:-}" ]] && grep -qsE "$LICENSE_PATTERN" "$LICENSE"; then
+  report "$README" "write the section \"$CONTRIBUTING_SECTION\": a contribution has to be under the license of the library too.";
 fi;
 exit "$STATUS";

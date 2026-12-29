@@ -1,5 +1,8 @@
 # Each release of this repository also releases the example, so the release
 # workflow runs before a library uses it.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 name: Release the example
 
 on:
