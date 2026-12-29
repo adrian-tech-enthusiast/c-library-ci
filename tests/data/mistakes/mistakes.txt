@@ -219,3 +219,8 @@ dropped-without-a-reason.c | result dropped without a reason | forms.sh | write 
 early-prototype.c | prototype of a static function | statements.sh | leave the prototype out, and write add_one() above the functions that call it.
 question-that-changes.c | question that changes a value | statements.sh | example_has_value() answers yes or no, and changes nothing: make what values points to const.
 cut-long-double.c | long double cut off | forms.sh | write 36 digits or more: with 22, the number is cut off
+long-line-of-a-comment.c | long line of a comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
+long-line-of-a-step.c | long line of a step's comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
+example-with-a-long-comment.md | long line of a comment in an example | style.sh | split this line of the comment: it has 104 characters, and 100 are the limit.
+example-without-its-parameters.md | @param missing in an example | style.sh | the doc comment has 0 @param, and the function 1 parameters.
+example-without-its-result.md | @return missing in an example | style.sh | the doc comment says "@return ": write "@return int".

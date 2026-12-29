@@ -63,6 +63,10 @@ int example_change(int *value);
 /**
  * Double a value.
  *
+ * This line has a hundred characters, and that is as many as a line of a comment may have in files.
+ *
+ * @see https://example.invalid/an-address-that-is-longer-than-a-hundred-characters/and-that-nobody-can-split-into-two-lines
+ *
  * @param int value
  *   It.
  *

@@ -20,7 +20,11 @@
 # line holds all that a doc comment has to match.
 #
 # The examples of a README have the same layout. They are short, and the text around them
-# explains them, so their functions need no doc comments.
+# explains them, so their functions need no doc comments. One that names a parameter or the
+# result names all of them.
+#
+# A line of a comment has at most 100 characters, as a line of text in the README. A comment
+# behind code isn't meant, and one long word, such as an address, can't be split.
 #
 # The script reads each file line by line. For each line it has three texts:
 #   LINE        the line as it stands in the file
@@ -83,7 +87,13 @@ SPACED_LIST_PATTERN='\{ +[^ ]|[^ ] +\}';
 STATEMENT_IN_BRACES_PATTERN='\{[^}]*;';
 NAMELESS_TYPE_PATTERN='(^|[^A-Za-z_0-9])(struct|union|enum) *\{';
 
+MAX_COMMENT_LENGTH=100;
+
 # What a comment looks like.
+# A line that holds nothing but a comment. Inside of /** ... */ every line does.
+COMMENT_LINE_PATTERN='^ */[/*]';
+# A line with one word, such as an address, or with a tag and one word.
+LONELY_WORD_PATTERN='^ *(//|/\*\*|\*)? *(@[a-z]+ +)?[^ ]+$';
 SPLIT_PATH_PATTERN='^ *(//|\*).*[A-Za-z0-9]/[^ ]*-$';
 TIGHT_STAR_PATTERN='^ *\*[^ /*]';
 TIGHT_SLASHES_PATTERN='^ *//[^ /]';
@@ -281,6 +291,19 @@ check_comment_form() {
   fi;
 }
 
+# Function to check that a line of a comment isn't too long.
+#
+# Usage:
+#   check_comment_length;
+check_comment_length() {
+  if [[ "${#LINE}" -le "$MAX_COMMENT_LENGTH" || "$LINE" =~ $LONELY_WORD_PATTERN ]]; then
+    return;
+  fi;
+  if [[ "$IS_IN_COMMENT" -eq 1 || "$LINE" =~ $COMMENT_LINE_PATTERN ]]; then
+    report "split this line of the comment: it has ${#LINE} characters, and $MAX_COMMENT_LENGTH are the limit.";
+  fi;
+}
+
 # Function to check the name in the @file of a file.
 #
 # Arguments:
@@ -466,13 +489,13 @@ check_order() {
 }
 
 # Function to check the doc comment above a function against the function's own
-# line.
+# line. In an example of a README, a comment that is only a sentence is enough.
 #
 # Usage:
 #   check_function;
 check_function() {
   local parameters=${CODE#*'('};
-  if [ "$IS_EXAMPLE" -eq 1 ]; then
+  if [[ "$IS_EXAMPLE" -eq 1 && "${#DOC_PARAMETERS[@]}" -eq 0 && "$HAS_RETURN" -eq 0 ]]; then
     return;
   fi;
   if [[ -z "$COMMENT_KIND" && "$CODE" == *'{' ]]; then
@@ -481,7 +504,9 @@ check_function() {
   if [[ "$COMMENT_KIND" != 'doc' || "$IS_INHERITED" -eq 1 ]]; then
     return;
   fi;
-  check_order;
+  if [ "$IS_EXAMPLE" -eq 0 ]; then
+    check_order;
+  fi;
   parameters=${parameters%[;\{]};
   parameters=${parameters% };
   split_parameters "${parameters%)}";
@@ -801,6 +826,7 @@ check_code_line() {
 check_line() {
   check_line_end;
   check_empty_lines;
+  check_comment_length;
   check_comment_form;
   if [[ "$IS_IN_COMMENT" -eq 1 || "$LINE" =~ $COMMENT_START_PATTERN ]]; then
     read_comment;
