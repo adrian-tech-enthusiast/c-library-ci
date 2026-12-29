@@ -701,6 +701,12 @@ job: one that never stops asking for more would otherwise take the whole machine
 `ASAN_OPTIONS`, which is the limit of gcc's part of the `sanitizers` job, and in `TSAN_OPTIONS` for
 `thread-sanitizer`.
 
+Each program of the tests has 10 minutes. One that never ends would otherwise hold the job until
+GitHub stops it after 30, and nobody would learn which one it was. The job stops it, with everything
+that it started, and names it and the last line that it printed. `TEST_SECONDS=1200` makes it 20
+minutes. The programs get no input, and the job shows what they printed when they have ended: first
+the output, then the messages.
+
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
 
 ### Move to a new version
