@@ -159,6 +159,19 @@ find_shown_output() {
   fi;
 }
 
+# Function to print the end of what an example printed: its last lines, but not all of an endless
+# line.
+#
+# Arguments:
+#   $1 - The file with what it printed.
+#
+# Usage:
+#   print_output_end "$build_path/example_1.txt";
+print_output_end() {
+  tail -n 20 "$1" | tail -c 4000;
+  echo '';
+}
+
 # Function to run an example once, and to add what it prints to a file. It returns the
 # example's exit code. The two streams come in the order that a terminal shows, because stdbuf
 # lets the program write each line at once. An example that waits for ever, or prints for ever,
@@ -189,18 +202,19 @@ start_example() {
 
   # timeout ends with 124; a program that a signal stops, with 128 or more.
   if [ "$exit_code" -eq 124 ]; then
-    tail -n 20 "$output_file";
+    print_output_end "$output_file";
     fail "$name still ran after $EXAMPLE_SECONDS seconds.";
   fi;
   if [ "$exit_code" -ge 128 ]; then
-    tail -n 20 "$output_file";
+    print_output_end "$output_file";
     fail "$name crashed: exit code $exit_code.";
   fi;
   return "$exit_code";
 }
 
 # Function to run an example with each command of its console block. The file then holds the
-# commands too, as the block does, with an empty line between two of them.
+# commands too, as the block does, with an empty line between two of them. A block without a
+# command is refused, because the example would never run.
 #
 # Arguments:
 #   $1 - The example's name, for the messages.
@@ -218,12 +232,14 @@ run_example_commands() {
   local lines=();
   local line='';
   local words=();
+  local command_count=0;
   local exit_code=0;
   mapfile -t lines <<< "$SHOWN_OUTPUT";
   for line in "${lines[@]}"; do
     if [[ ! "$line" =~ $COMMAND_PATTERN ]]; then
       continue;
     fi;
+    command_count=$((command_count + 1));
     line=${line#'$ '};
     if [[ "$line" =~ $SHELL_LETTERS_PATTERN ]]; then
       fail "$name: the check starts the command \"$line\" without a shell, so it needs plain words, without quotes, redirections and variables.";
@@ -235,6 +251,9 @@ run_example_commands() {
     read -ra words <<< "$line";
     start_example "$name" "$run_path" "$input_file" "$output_file" "${words[@]:1}" || exit_code=$?;
   done;
+  if [ "$command_count" -eq 0 ]; then
+    fail "$name has a console block without a command, such as \$ ./my_program, so it can't run.";
+  fi;
   return "$exit_code";
 }
 

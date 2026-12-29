@@ -619,7 +619,7 @@ and the next C block, in one of three forms:
 - **A block,** mostly with the language `text`. The first block that isn't `bash` counts.
 - **A block with the language `console`,** for a program that takes arguments. Each line such as
   `$ ./photos resize sea.jpg` is a run of the example with these words, without a shell, and what it
-  prints stands below. An empty line stands between two runs.
+  prints stands below. An empty line stands between two runs, and a block without a run is refused.
 
 What goes to `stderr` counts too, in the order that a terminal shows. An example that prints
 something, and whose output the README doesn't show, fails the job as well.

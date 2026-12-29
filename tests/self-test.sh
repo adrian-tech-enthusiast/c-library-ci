@@ -580,6 +580,8 @@ case_a_readme_example_without_its_output() {
   expect fails unit-tests "$missing";
   replace README.md '## The output' $'```bash\ngcc my_program.c -lexample\n```';
   expect passes unit-tests 'README.md: 1 of 1 example(s) print what the README shows.';
+  replace README.md $'```bash\ngcc my_program.c -lexample\n```' $'```c\nint count = 0;\n```';
+  expect fails unit-tests "$missing";
 }
 
 # Its first block is the file, and the second one is the output. The program reads the file by its
@@ -620,12 +622,28 @@ case_a_readme_example_with_commands() {
   expect fails unit-tests "README.md: example 2, on line 53, doesn't print what the README shows.";
   replace README.md '$ ./words one two' '$ ./words "one two"';
   expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
+
+  # The error counts too when a command behind it goes well.
+  replace README.md $'$ ./words "one two"\n2: two\n\n$ ./words\nError: a word is missing.' $'$ ./words\nError: a word is missing.\n\n$ ./words one two\n3: two';
+  expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
+
+  # Without a command the example can't run, and a reason doesn't change that.
+  sed -i 's/^\$ \.\/words/% .\/words/' README.md;
+  echo 'SPECIAL_EXAMPLES="2 differs: it changes each time."' >> .github/library.conf;
+  expect fails unit-tests 'README.md: example 2, on line 53, has a console block without a command';
 }
 
-# A program that prints for ever fills no disk.
+# A program that prints for ever fills no disk, and an endless line doesn't fill the log.
 case_a_readme_example_that_prints_for_ever() {
+  local log_size=0;
   replace README.md '  free(text);' $'  free(text);\n  while (puts("again") != EOF) {\n  }\n  abort();';
   expect fails unit-tests 'README.md: example 1, on line 22, crashed: exit code';
+  replace README.md 'puts("again")' "putchar('a')";
+  expect fails unit-tests 'README.md: example 1, on line 22, crashed: exit code';
+  log_size=$(wc -c < "$CASE_PATH/unit-tests.log");
+  if [ "$log_size" -gt 100000 ]; then
+    report "the log has $log_size bytes.";
+  fi;
 }
 
 case_the_special_examples_of_a_library() {
