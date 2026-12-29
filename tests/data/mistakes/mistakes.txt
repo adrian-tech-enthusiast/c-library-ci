@@ -223,6 +223,7 @@ question-that-changes.c | question that changes a value | statements.sh | exampl
 cut-long-double.c | long double cut off | forms.sh | write 36 digits or more: with 22, the number is cut off
 long-line-of-a-comment.c | long line of a comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
 long-line-of-a-step.c | long line of a step's comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
+comment-in-front-of-a-comment.c | a doc comment right in front of another one | style.sh | this comment describes nothing, because another one follows it: delete it, or put it back above its function.
 example-with-a-long-comment.md | long line of a comment in an example | style.sh | split this line of the comment: it has 104 characters, and 100 are the limit.
 example-without-its-parameters.md | @param missing in an example | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 example-without-its-result.md | @return missing in an example | style.sh | the doc comment says "@return ": write "@return int".

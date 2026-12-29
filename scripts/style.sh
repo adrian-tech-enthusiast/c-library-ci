@@ -837,6 +837,9 @@ check_line() {
         fi;
         IS_FILE_COMMENT=0;
         forget_comment;
+      elif [[ "$GOES_ON" -eq 0 && "$COMMENT_KIND" == 'doc' && "${FILE_LINES[NUMBER]:-}" =~ $DOC_START_PATTERN ]]; then
+        # An introduction to a group of functions has an empty line under it.
+        report 'this comment describes nothing, because another one follows it: delete it, or put it back above its function.';
       fi;
       return;
     fi;
