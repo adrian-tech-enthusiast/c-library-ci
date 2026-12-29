@@ -529,6 +529,9 @@ And the file compiles without the line, with gcc and with clang. These lines may
 - **`size_t` and `NULL` need one line, and not two.** Most system headers have both names. For one
   other than `<stddef.h>` they are a use only when no other line of the file has them.
 
+**A file includes a header once.** The job names the second line. The branches of an `#if` can each
+have a line for the same header, because only one of them is read.
+
 The lines have one order in all files: the headers of the system first, then those of other
 libraries, in `<>`, and then the ones of this library, in `""`. So a reader sees at once what a file
 needs from outside. The job names each line that stands too far down.
