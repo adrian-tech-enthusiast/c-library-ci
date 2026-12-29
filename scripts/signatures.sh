@@ -14,6 +14,9 @@
 #
 # @usage
 #   signatures.sh include/*.h src/*.c tests/*.c
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;

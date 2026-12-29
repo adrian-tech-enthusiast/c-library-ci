@@ -15,6 +15,9 @@
 #
 # @usage
 #   source example_output.sh;
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # What stands behind an example in the README.
 HEADING_PATTERN='^#{1,6} ';

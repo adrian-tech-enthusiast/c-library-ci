@@ -1,5 +1,8 @@
 # This repository's own CI: the self-test, and the example checked the way a
 # library is.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 name: Self-test
 
 on:

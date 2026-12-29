@@ -25,6 +25,9 @@
 #            -ffunction-sections -fdata-sections, so that each call keeps its name,
 #            its function and its line
 #   sources  the C files that the objects come from, from the library's folder
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;

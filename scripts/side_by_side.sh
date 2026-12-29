@@ -7,6 +7,9 @@
 #   source side_by_side.sh;
 #   check_side_by_side check_file src/*.c;
 #   print_results || exit 1;
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Function to end the script with a message.
 #

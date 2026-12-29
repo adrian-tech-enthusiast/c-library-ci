@@ -26,6 +26,9 @@
 #           separated by spaces; empty leaves this check out, and those of the
 #           place of _internal_ and of a static function.
 #   $3... - The files.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;

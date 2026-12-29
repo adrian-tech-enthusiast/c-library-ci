@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "To credit these scripts, name them with their author and their address."
+title: c-library-ci
+type: software
+authors:
+  - family-names: Morelos
+    given-names: Adrián
+    website: https://github.com/adrian-tech-enthusiast
+version: 1.32.0
+license: Apache-2.0
+repository-code: https://github.com/adrian-tech-enthusiast/c-library-ci

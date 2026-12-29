@@ -24,6 +24,9 @@
 #
 # @usage
 #   source tokens.sh;
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Whether the tokens of a directive are wanted one by one. A script sets it to 1
 # after it has loaded this file.

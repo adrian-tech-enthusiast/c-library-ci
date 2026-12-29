@@ -1,4 +1,7 @@
 # The checks every library runs, called from its own unit-tests.yml.
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 name: Checks
 
 on:
