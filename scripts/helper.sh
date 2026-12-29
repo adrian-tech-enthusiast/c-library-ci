@@ -1528,6 +1528,7 @@ run_clang_check() {
   local JOB='clang';   # So its pins have a folder of their own.
   local last_line='';
   echo "==> the tests with clang's check for undefined behavior";
+  "$COMPILER" --version | head -n 1;
   prepare_flags "${CLANG_FLAGS[@]}";
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
