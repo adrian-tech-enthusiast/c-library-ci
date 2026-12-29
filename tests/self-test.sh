@@ -1300,19 +1300,21 @@ case_a_readme_that_leaves_something_out() {
 }
 
 # A test that reads a file of the repository, and one whose file has the same name in
-# each run: both pass alone.
+# each run: both pass alone. The job shows what a run that failed wrote to stderr too.
 case_tests_that_need_their_folder() {
   local start='  int failures = test_example_repeat();';
   local message='failed when they ran twice at the same time in an empty folder.';
-  replace tests/main.c "$start" "$start"$'\n  FILE *stream = fopen("README.md", "rb");\n  failures += check("the file is there", stream != NULL);\n  if (stream != NULL) {\n    fclose(stream);\n  }';
+  replace tests/main.c "$start" "$start"$'\n  FILE *stream = fopen("README.md", "rb");\n  failures += check("the file is there", stream != NULL);\n  if (stream != NULL) {\n    fclose(stream);\n  } else {\n    fprintf(stderr, "stderr: nothing to read\\n");\n  }';
   expect fails unit-tests "$message";
   expect_lines unit-tests 'FAIL: the file is there' 2;
+  expect_lines unit-tests 'stderr: nothing to read' 2;
   replace tests/main.c 'fopen("README.md", "rb")' 'fopen("build/count.txt", "wbx")';
   replace tests/main.c '    fclose(stream);' $'    thrd_sleep(&(struct timespec){.tv_sec = 2}, NULL);\n    fclose(stream);\n    remove("build/count.txt");';
   replace tests/main.c '#include <string.h>' $'#include <string.h>\n#include <threads.h>';
   echo 'THREADS="yes"' >> .github/library.conf;
   expect fails unit-tests "$message";
   expect_lines unit-tests 'FAIL: the file is there' 1;
+  expect_lines unit-tests 'stderr: nothing to read' 1;
 }
 
 # Two checks that print the same line, and the number that only goes down.
