@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
@@ -323,6 +323,45 @@ of `<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own
 `are`, `has`, `have` or `can` in its name. The check can't see another one, such as
 `reader_goes_on()`.
 
+### The functions for three types: `.github/types.txt`
+
+A header can have a function three times: `num_sum()` for `double`, `num_sumf()` for `float` and
+`num_suml()` for `long double`. C has no better way without a macro. But a change in one of them
+belongs into the two others, and nothing else asks for it. So the unit tests job writes the function
+for `double` as it should stand for the other type, and names each line that differs:
+
+```text
+include/num.h:753: num_sumf | double sum = 0.0; | float sum = 0.0F;
+```
+
+First comes what the function has, and then what it should have. `nothing` stands for a line that
+only one of them has. This is written in another way for each type:
+
+| For `double` | For `float` | For `long double` |
+|---|---|---|
+| `double`, also in a comment | `float` | `long double` |
+| `exp(x)`, and each other function of `<math.h>` with three forms | `expf(x)` | `expl(x)` |
+| `num_sum(values, 3)`, when the function is there for the other type too | `num_sumf(values, 3)` | `num_suml(values, 3)` |
+| `0.5`, `1e-3` | `0.5F`, `1e-3F` | `0.5L`, `1e-3L` |
+| `DBL_MAX`, `HUGE_VAL` | `FLT_MAX`, `HUGE_VALF` | `LDBL_MAX`, `HUGE_VALL` |
+
+- **In a comment, each sentence counts as a line,** so the lines may break at other places. A
+  formula may keep `exp(x)`.
+- **When only two of the three are there,** the third one is a difference too.
+- **Only a function whose code is in `include/`** is compared.
+
+Some differences are meant, such as a sum of floats that is a `double`. The file
+`.github/types.txt` names them, with the reason at the end:
+
+```text
+include/num.h | num_sumf | double sum = 0.0; | float sum = 0.0F; | a float would lose too much
+```
+
+It holds both sides, so a later change in one of them shows too. Two equal differences in one
+function need two lines in the list. A line that starts with `#` is a comment. The job fails for a
+difference that isn't in the list, for a line of the list that fits none, and for one without a
+reason.
+
 ### How the library is built
 
 A reader wants to know after one minute which parts a library has, and how a call goes through them.
@@ -619,6 +658,10 @@ workflows name another commit than it does.
 
 **From v1.27.0 to v1.28.0,** the parts of a doc comment stand apart: an empty line of the comment
 above the first `@param`, above `@return` and above `@var`. The log names each place.
+
+A library that has a function for `double`, `float` and `long double` lists
+[what differs on purpose](#the-functions-for-three-types-githubtypestxt) in `.github/types.txt`. The
+log names each place, with both texts for the line in the list.
 
 It also takes the step that fetches the shared scripts as it stands in
 [the example](example/.github/build.sh). The old one went on when it could not make a folder for

@@ -1100,8 +1100,9 @@ build_library() {
 # statements.sh), the forms inside them (see forms.sh), and the types of pointers to
 # functions (see signatures.sh). It reads every C file but those a build makes, and
 # the README's C code. Each word of both has the American spelling (see
-# spelling.sh). Then it checks that the README names each standard and paper of the
-# library's own code (see sources.sh).
+# spelling.sh). It compares the functions of the headers that are there for double,
+# float and long double (see types.sh). Then it checks that the README names each
+# standard and paper of the library's own code (see sources.sh).
 #
 # Usage:
 #   check_code_style;
@@ -1110,12 +1111,16 @@ check_code_style() {
   local code_file='';
   local named_files=();
   local library_files=();
+  local header_files=();
   local source_files=();
   while IFS= read -r -d '' code_file; do
     code_file=${code_file#./};
     code_files+=("$code_file");
     if [[ "$code_file" == include/* || "$code_file" == src/* ]]; then
       library_files+=("$code_file");
+    fi;
+    if [[ "$code_file" == include/*.h ]]; then
+      header_files+=("$code_file");
     fi;
     if [[ "$code_file" == src/*.c ]]; then
       source_files+=("$code_file");
@@ -1144,6 +1149,10 @@ check_code_style() {
   "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+  fi;
+  "$SCRIPTS_PATH/types.sh" .github/types.txt "${header_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "a function has to do the same for double, float and long double. README.md of c-library-ci says how a difference is listed.";
   fi;
   "$SCRIPTS_PATH/spelling.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
