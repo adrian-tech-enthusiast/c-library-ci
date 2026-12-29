@@ -188,3 +188,22 @@ static int fill_structs(int side) {
   empty = (struct rules_size){0};
   return empty.width + zeros.width + named.width + unnamed.width + pair.sizes[0].width + other.sizes[0].width + list[0] + sizes[0].width + chosen[0]->width;
 }
+
+static int answers_in_sums(const char *text, double value, int count) {
+  count += isdigit(text[0]);
+  count += (isdigit(text[1]) != 0);
+  count = count - isnan(value);
+  count = isupper(text[2]) * 3 + (0 != islower(text[3]));
+  count = 2 + ((isspace(text[4]) == 0));
+  count = (isfinite(value) > 0) ? count : signbit(value) != count;
+  count += isdigit(text[5]) ? 1 : 0;
+  count += (isdigit(text[6]) ? 1 : 0) + !isalpha(text[7]) * 2;
+  count += isgreater(value, 1.0) - isless(value, 1.0);
+  count += rules_is_ready(count);
+  count += (isdigit(text[8]) && isalpha(text[9])) ? 2 : 3;
+  count += rules_print("a", isdigit(text[10]));
+  if (count + 1 > 2 && isdigit(text[11]) && -count < 3) {
+    count = 4;
+  }
+  return count;
+}

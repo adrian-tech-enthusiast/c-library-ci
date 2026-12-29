@@ -59,6 +59,7 @@ bare-count.c | bare count | forms.sh | with NULL when it is a pointer, and with 
 answer-compared-with-1.c | answer compared with 1 | forms.sh | compare is_ready with 0: each number but 0 is a yes.
 bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
 question-with-a-comparison.c | isnan() != 0 | forms.sh | isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
+answer-in-a-sum.c | isnan() added to a count | forms.sh | isnan() answers yes with any number but 0, such as 2048: write (isnan(...) ? 1 : 0) where its answer is a number.
 parentheses-around-a-test.c | (a > b) && c | forms.sh | leave out the parentheses around this test
 and-with-or.c | && mixed with or | gcc | [-Werror=parentheses]
 plus-with-shift.c | + with << | gcc | [-Werror=parentheses]

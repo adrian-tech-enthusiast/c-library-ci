@@ -50,14 +50,23 @@ for word in __attribute __attribute__ __asm __asm__ __typeof __typeof__ __extens
   LEFT_OUT[$word]='C11 does not have it.';
 done;
 
-# The functions of <math.h> and <ctype.h> that answer yes or no.
+# The functions of <math.h> and <ctype.h> that answer yes or no. The first ones answer yes with any
+# number but 0: isdigit('7') is 2048 with glibc. The comparisons behind them answer it with 1.
 declare -A IS_C_QUESTION=();
-for word in isfinite isinf isnan isnormal signbit isgreater isgreaterequal isless islessequal islessgreater isunordered \
+for word in isfinite isinf isnan isnormal signbit \
   isalnum isalpha isblank iscntrl isdigit isgraph islower isprint ispunct isspace isupper isxdigit; do
-  IS_C_QUESTION[$word]=1;
+  IS_C_QUESTION[$word]='any';
 done;
-ANSWER_AFTER_PATTERN='^[!=]= (0|1|true|false)$';
-ANSWER_BEFORE_PATTERN='^(0|1|true|false) [!=]=$';
+for word in isgreater isgreaterequal isless islessequal islessgreater isunordered; do
+  IS_C_QUESTION[$word]='one';
+done;
+ANSWER_AFTER_PATTERN='^([!=<>]=|[<>]) (0|1|true|false)$';
+ANSWER_BEFORE_PATTERN='^(0|1|true|false) ([!=<>]=|[<>])$';
+
+# The marks beside a number that is calculated or compared, and those that take everything
+# behind them.
+CALCULATION_PATTERN='^([-+*]|[!=<>]=|[<>])$';
+SUM_PATTERN='^[-+*]=$';
 
 # The words that stand for a type, so a pair of brackets around one is a cast.
 declare -A TYPE_WORDS=(
@@ -669,8 +678,38 @@ check_else() {
   fi;
 }
 
+# Function to tell whether the value of tokens is added, subtracted, multiplied or
+# compared.
+#
+# Arguments:
+#   $1 - The index of the first token.
+#   $2 - The index after the last one.
+#
+# Usage:
+#   if is_used_as_number 12 15; then
+is_used_as_number() {
+  local start=$1;
+  local end=$2;
+
+  # Parentheses around it change nothing, but those of a call and of an if do.
+  while [[ "${CODE_TEXTS[start - 1]}" == '(' && "${PARTNERS[start - 1]}" == "$end" && "${CODE_KINDS[start - 2]}" == 'mark' && "${CODE_TEXTS[start - 2]}" != [\)\]] ]]; do
+    start=$((start - 1));
+    end=$((end + 1));
+  done;
+  if [ "${CODE_TEXTS[start - 1]}" = '!' ]; then
+    # A ! makes a 1 or a 0 of it.
+    return 1;
+  fi;
+  if [[ "${CODE_TEXTS[end]:-}" =~ $CALCULATION_PATTERN || "${CODE_TEXTS[start - 1]}" =~ $CALCULATION_PATTERN ]]; then
+    return 0;
+  fi;
+
+  # In count += isdigit(c) ? 1 : 0 the answer isn't what is added.
+  [[ "${CODE_TEXTS[start - 1]}" =~ $SUM_PATTERN && "${CODE_TEXTS[end]:-}" == [\;\,\)] ]];
+}
+
 # Function to report a question, a function that answers yes or no, whose answer is
-# compared with a number.
+# compared with a number, or used as one that it isn't.
 #
 # Arguments:
 #   $1 - The index of its name, which stands before a (.
@@ -680,8 +719,9 @@ check_else() {
 check_question() {
   local index=$1;
   local name=${CODE_TEXTS[index]};
-  local after=$((PARTNERS[index + 1] + 1));
+  local end=$((PARTNERS[index + 1] + 1));
   local start=$index;
+  local is_compared=0;
   if [[ -z "${IS_C_QUESTION[$name]:-}" && ! "$name" =~ $QUESTION_PATTERN ]]; then
     return;
   fi;
@@ -690,7 +730,16 @@ check_question() {
   while [[ "${CODE_TEXTS[start - 1]}" == '->' || "${CODE_TEXTS[start - 1]}" == '.' ]]; do
     start=$((start - 2));
   done;
-  if [[ "${CODE_TEXTS[*]:after:2}" =~ $ANSWER_AFTER_PATTERN || "${CODE_TEXTS[*]:start - 2:2}" =~ $ANSWER_BEFORE_PATTERN ]]; then
+  if [[ "${CODE_TEXTS[*]:end:2}" =~ $ANSWER_AFTER_PATTERN ]]; then
+    is_compared=1;
+    end=$((end + 2));
+  elif [[ "${CODE_TEXTS[*]:start - 2:2}" =~ $ANSWER_BEFORE_PATTERN ]]; then
+    is_compared=1;
+    start=$((start - 2));
+  fi;
+  if [ "${IS_C_QUESTION[$name]:-}" = 'any' ] && is_used_as_number "$start" "$end"; then
+    report "${CODE_LINES[index]}" "$name() answers yes with any number but 0, such as 2048: write ($name(...) ? 1 : 0) where its answer is a number.";
+  elif [ "$is_compared" -eq 1 ]; then
     report "${CODE_LINES[index]}" "$name() answers yes or no: write $name(...) or !$name(...), without a comparison.";
   fi;
 }

@@ -303,6 +303,7 @@ the code does:
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
+| `count += isdigit(c);`, `isnan(a) == isnan(b)` | `count += isdigit(c) ? 1 : 0;`: most questions of `<ctype.h>` and `<math.h>` answer yes with any number but 0, and `isdigit('7')` is 2048 with glibc. `isgreater()` and the other comparisons answer it with 1 |
 | `(first > 0) && ready` | `first > 0 && ready`: `&&` and `||` come after a comparison anyway. Parentheses around an `&&`, an `\|\|`, a `?:` or a bit operation stay |
 | `if`, `else if`, and no `else` at the end | the `else`, with a comment in it when nothing is left to do |
 | `sizeof *name` | `sizeof(*name)`, as in `sizeof(name)` and `sizeof(int)`: a type needs the brackets, so everything has them |

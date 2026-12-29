@@ -28,6 +28,7 @@ src/rules_for_forms.c:88: can_grow() answers yes or no: write can_grow(...) or !
 src/rules_for_forms.c:88: rules_has_room() answers yes or no: write rules_has_room(...) or !rules_has_room(...), without a comparison.
 src/rules_for_forms.c:91: can_grow() answers yes or no: write can_grow(...) or !can_grow(...), without a comparison.
 src/rules_for_forms.c:97: compare is_number with 0: each number but 0 is a yes.
+src/rules_for_forms.c:103: signbit() answers yes with any number but 0, such as 2048: write (signbit(...) ? 1 : 0) where its answer is a number.
 src/rules_for_forms.c:106: isspace() answers yes or no: write isspace(...) or !isspace(...), without a comparison.
 src/rules_for_forms.c:111: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:114: leave out the parentheses around this test: && and || come after it anyway.
@@ -44,3 +45,11 @@ src/rules_for_forms.c:178: write the name of each field, such as {.size = 3}: tw
 src/rules_for_forms.c:180: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
 src/rules_for_forms.c:182: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
 src/rules_for_forms.c:187: write the name of each field, such as {.size = 3}: two values that change places stay unseen without it.
+src/rules_for_forms.c:193: isdigit() answers yes with any number but 0, such as 2048: write (isdigit(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:194: isdigit() answers yes with any number but 0, such as 2048: write (isdigit(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:195: isnan() answers yes with any number but 0, such as 2048: write (isnan(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:196: islower() answers yes with any number but 0, such as 2048: write (islower(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:196: isupper() answers yes with any number but 0, such as 2048: write (isupper(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:197: isspace() answers yes with any number but 0, such as 2048: write (isspace(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:198: isfinite() answers yes or no: write isfinite(...) or !isfinite(...), without a comparison.
+src/rules_for_forms.c:198: signbit() answers yes with any number but 0, such as 2048: write (signbit(...) ? 1 : 0) where its answer is a number.
