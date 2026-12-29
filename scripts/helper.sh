@@ -10,6 +10,9 @@
 # @usage
 #   source helper.sh;
 
+# What runs the README's examples and compares their output.
+source "$SCRIPTS_PATH/example_output.sh" || exit 1;
+
 # The flags every compile uses. Without -fno-semantic-interposition, gcc calls each function
 # of the library that isn't static through a table, because a program could replace it.
 BASE_FLAGS=(-O3 -march="$MARCH" -ffp-contract=off -fno-semantic-interposition -g -fpic -save-temps);
@@ -60,6 +63,10 @@ SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=address,undefined,float-cast-overf
 # Fill a new block to its end, and not only its first 4,096 bytes, with a byte that
 # isn't 0. Otherwise a value that nobody set often looks like a 0.
 SANITIZER_OPTIONS='max_malloc_fill_size=100000000';
+# clang's check sees an address that is made from NULL, such as &items[3], and gcc's doesn't.
+# The program stops at the mistake and says nothing, so it needs no library of clang's. The
+# warnings are left to gcc.
+CLANG_FLAGS=(-w -gdwarf-4 -U_FORTIFY_SOURCE -fsanitize=undefined -fsanitize-trap=undefined);
 # It looks for two threads that use the same memory at once without a lock. It can't be in
 # one program with the sanitizers above, so it has a job of its own.
 THREAD_SANITIZER_FLAGS=(-U_FORTIFY_SOURCE -fsanitize=thread);
@@ -128,6 +135,7 @@ ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
 CHECKS_OFF='';             # What clang-tidy and cppcheck leave out, such as misc-no-recursion.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
+SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else than the README shows.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
@@ -187,7 +195,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -221,6 +229,7 @@ read_settings() {
   if [[ ! "$FAILING_EXAMPLES" =~ ^([1-9][0-9]*( [1-9][0-9]*)*)?$ ]]; then
     fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
   fi;
+  read_special_examples;
   if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
     fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
   fi;
@@ -1236,47 +1245,6 @@ check_readme_includes() {
   done;
 }
 
-# Function to run one example in an empty folder, and to check how it ends.
-#
-# Arguments:
-#   $1 - Its name, for the messages.
-#   $2 - The example's number in the README, from 1.
-#   $3 - The folder. The program stands beside it, with .app at the end.
-#
-# Usage:
-#   with_memory_limit run_example_program 'example 1' 1 "$build_path/example_1";
-run_example_program() {
-  local name=$1;
-  local example_number=$2;
-  local run_path=$3;
-  local expected='success';
-  local exit_code=0;
-
-  # An example that waits for ever, or for an answer, must not hold the job.
-  clean_folder "$run_path";
-  cd "$run_path" || exit 1;
-  LD_LIBRARY_PATH="$PROJECT_PATH/bin:$PINS_PATH/lib" timeout "$EXAMPLE_SECONDS" "$run_path.app" < /dev/null;
-  exit_code=$?;
-  cd "$PROJECT_PATH" || exit 1;
-
-  # timeout ends with 124; a program that a signal stops, with 128 or more.
-  if [ "$exit_code" -eq 124 ]; then
-    fail "$name still ran after $EXAMPLE_SECONDS seconds.";
-  fi;
-  if [ "$exit_code" -ge 128 ]; then
-    fail "$name crashed: exit code $exit_code.";
-  fi;
-  if [[ " $FAILING_EXAMPLES " == *" $example_number "* ]]; then
-    expected='an error';
-  fi;
-  if [ "$expected" = 'success' ] && [ "$exit_code" -ne 0 ]; then
-    fail "$name ended with exit code $exit_code. If it must, name it in FAILING_EXAMPLES.";
-  fi;
-  if [ "$expected" = 'an error' ] && [ "$exit_code" -eq 0 ]; then
-    fail "$name ended without an error, but library.conf names it in FAILING_EXAMPLES.";
-  fi;
-}
-
 # Function to read the commands of the README that link a program. Each entry of
 # LINK_COMMANDS has the libraries of one, such as "-ljson -lm" or "libjson.a -lm".
 #
@@ -1384,8 +1352,8 @@ check_link_commands() {
   done;
 }
 
-# Function to compile one example as a user would, against the built library,
-# and to run it.
+# Function to compile one example as a user would, against the built library, to run it, and
+# to compare what it prints with the README.
 #
 # Arguments:
 #   $1 - The file with the example.
@@ -1402,8 +1370,8 @@ run_readme_example() {
   local line='';
   local name='';
   line=${source_file##*_};
-  line=${line%.c};
-  name="README.md: example $example_number, on line $((10#$line)),";
+  line=$((10#${line%.c}));
+  name="README.md: example $example_number, on line $line,";
   if [ -d "$PROJECT_PATH/src" ]; then
     library_flags=(-L"$PROJECT_PATH/bin" -l"${NAME#lib}");
   fi;
@@ -1411,7 +1379,10 @@ run_readme_example() {
   if [ $? -ne 0 ]; then
     fail "$name does not compile.";
   fi;
+  read_blocks_behind "$PROJECT_PATH/README.md" "$line";
+  find_shown_output "$name" "$example_number";
   with_memory_limit run_example_program "$name" "$example_number" "$run_path";
+  compare_example_output "$name" "$example_number" "$run_path.txt";
 }
 
 # Function to compile and run the examples of README.md: its C blocks with a
@@ -1430,6 +1401,7 @@ check_readme() {
   local example_number='';
   local examples=();
   LINK_COMMANDS=();
+  COMPARED_COUNT=0;
   clean_folder "$build_path";
   if [ -f "$PROJECT_PATH/README.md" ]; then
     extract_readme_blocks "$PROJECT_PATH/README.md" "$build_path";
@@ -1449,8 +1421,18 @@ check_readme() {
       fail "library.conf: FAILING_EXAMPLES names example $example_number, but README.md has $example_count.";
     fi;
   done;
+  for example_number in "${!EXAMPLE_FILES[@]}" "${!DIFFERENCE_REASONS[@]}"; do
+    if [ "$example_number" -gt "$example_count" ]; then
+      fail "library.conf: SPECIAL_EXAMPLES names example $example_number, but README.md has $example_count.";
+    fi;
+  done;
   check_link_commands "$build_path" "${examples[@]}";
+  if [ "$example_count" -eq 0 ]; then
+    echo "README.md: there is no example that can run, because no C block has an int main(). ${#blocks[@]} fragment(s) left out.";
+    return 0;
+  fi;
   echo "README.md: $example_count example(s) compiled and run, $((${#blocks[@]} - example_count)) fragment(s) left out.";
+  echo "README.md: $COMPARED_COUNT of $example_count example(s) print what the README shows.";
 }
 
 # Function to check that the README names each library that a program needs too, with the
@@ -1532,18 +1514,54 @@ run_unit_tests() {
   check_readme "$build_path/readme";
 }
 
+# Function to run the tests with clang's check for undefined behavior. A program that it stops
+# says nothing, so the last line of the tests tells how far they came.
+#
+# Arguments:
+#   $1 - The folder of the job.
+#
+# Usage:
+#   run_clang_check "$PROJECT_PATH/build/sanitizers";
+run_clang_check() {
+  local build_path="$1/clang";
+  local COMPILER='clang';
+  local JOB='clang';   # So its pins have a folder of their own.
+  local last_line='';
+  echo "==> the tests with clang's check for undefined behavior";
+  "$COMPILER" --version | head -n 1;
+  prepare_flags "${CLANG_FLAGS[@]}";
+  clean_folder "$build_path";
+  build_tests "$build_path" "$build_path";
+  build_languages "$build_path";
+
+  # In a shell of its own, so that this one can say more when the tests fail.
+  (with_memory_limit run_tests "$build_path" "$build_path" stdbuf -oL > "$build_path/run.txt" 2> "$build_path/errors.txt");
+  if [ $? -ne 0 ]; then
+    print_failures "$build_path/run.txt";
+    tail -n 20 "$build_path/errors.txt" >&2;
+    last_line=$(tail -n 1 "$build_path/run.txt");
+    fail "the tests pass with gcc's sanitizers, and not with clang's check for undefined behavior. It stops a program without a word at a mistake, such as an address that is made from NULL. When no check of the tests failed, the mistake comes after the last line that they printed: $last_line";
+  fi;
+  echo "The tests passed with clang's check too.";
+}
+
 # Function to run the tests under the sanitizers, which end the run at the
-# first finding.
+# first finding: first gcc's, and then clang's check for undefined behavior.
 #
 # Usage:
 #   run_sanitizers;
 run_sanitizers() {
   local build_path="$PROJECT_PATH/build/sanitizers";
+  local token=${GH_TOKEN:-};   # clang needs pins of its own, and prepare_flags() removes it.
+  if ! command -v clang > /dev/null; then
+    fail "clang is not installed.";
+  fi;
   prepare_flags "${SANITIZER_FLAGS[@]}";
   clean_folder "$build_path";
   build_tests "$build_path" "$build_path";
   build_languages "$build_path";
   with_memory_limit run_tests "$build_path" "$build_path";
+  GH_TOKEN=$token run_clang_check "$build_path";
 }
 
 # Function to run the tests under the thread sanitizer, when the library has threads. It

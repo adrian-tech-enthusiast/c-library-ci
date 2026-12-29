@@ -28,10 +28,16 @@ int main(void) {
   if (text == NULL) {
     return EXIT_FAILURE;
   }
-  printf("%s\n", text);
+  printf("[%s]\n", text);
   free(text);
   return EXIT_SUCCESS;
 }
+```
+
+It prints:
+
+```text
+[hello hello ]
 ```
 
 `example_add()` says whether the sum fits:

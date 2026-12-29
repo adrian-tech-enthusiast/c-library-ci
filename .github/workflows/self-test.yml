@@ -23,9 +23,9 @@ jobs:
       - name: Checkout Repo
         uses: actions/checkout@v6
 
-      - name: Install Valgrind, clang-tidy and cppcheck
+      - name: Install Valgrind, clang, clang-tidy and cppcheck
         env:
-          PACKAGES: valgrind libc6-dbg clang-tidy-21 cppcheck
+          PACKAGES: valgrind libc6-dbg clang clang-tidy-21 cppcheck
         run: |
           # The runner's package server is very slow at times. A try that takes too long
           # is stopped, and the next one asks Ubuntu's own server.

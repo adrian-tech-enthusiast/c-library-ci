@@ -26,6 +26,8 @@ MISTAKES_PATH="$tests_path/data/mistakes";
 MARCH=x86-64-v2;
 # The first line of what Valgrind says about a mistake.
 VALGRIND_PATTERN='^==[0-9]+== (Invalid|Conditional jump|Use of uninit|Source and|Process terminating|.* definitely lost)';
+# The exit code of a program that clang's check stops: 128, and 4 for SIGILL.
+STOPPED_BY_CLANG=132;
 # What a file can get without a word about its mistake: the function belongs to
 # another library, nothing in this one file uses it, its header stands in src/ here, or
 # another mistake has the same pointer to a function.
@@ -104,7 +106,7 @@ compile_mistake() {
   done;
 }
 
-# Function to call a mistake, and to print what the sanitizers and Valgrind say.
+# Function to call a mistake, and to print what the sanitizers, clang's check and Valgrind say.
 #
 # Arguments:
 #   $1 - The number of its line in the list.
@@ -130,10 +132,15 @@ run_mistake() {
       echo "${FILES[number]} | sanitizers | ${line#*Sanitizer: }";
     fi;
   done <<< "$output";
+  # clang's check says nothing: it ends the program with an instruction that no CPU has.
+  output=$("$app-clang.app" "$number" 2>&1);
+  if [ $? -eq "$STOPPED_BY_CLANG" ]; then
+    echo "${FILES[number]} | clang | the program stops";
+  fi;
 }
 
-# Function to build two programs that can make each call of the list: one with the
-# sanitizers, and one for Valgrind.
+# Function to build three programs that can make each call of the list: one with gcc's
+# sanitizers, one with clang's check for undefined behavior, and one for Valgrind.
 #
 # Usage:
 #   build_calls;
@@ -161,6 +168,10 @@ build_calls() {
   "$COMPILER" "${SANITIZER_JOB_FLAGS[@]}" -w -o calls-sanitizers.app calls.c "${sources[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "the calls of the mistakes did not compile with the sanitizers.";
+  fi;
+  clang "${CLANG_JOB_FLAGS[@]}" -o calls-clang.app calls.c "${sources[@]}" -lm;
+  if [ $? -ne 0 ]; then
+    fail "the calls of the mistakes did not compile with clang's check.";
   fi;
   "$COMPILER" "${PLAIN_JOB_FLAGS[@]}" -w -o calls-plain.app calls.c "${sources[@]}" -lm;
   if [ $? -ne 0 ]; then
@@ -237,6 +248,8 @@ WARNING_FLAGS=("${COMPILE_FLAGS[@]}" "$STACK_FLAG");
 PLAIN_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
 prepare_flags "${SANITIZER_FLAGS[@]}";
 SANITIZER_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
+prepare_flags "${CLANG_FLAGS[@]}";
+CLANG_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
 JOB='analyzer';
 prepare_flags;
 ANALYZER_JOB_FLAGS=("${COMPILE_FLAGS[@]}");
