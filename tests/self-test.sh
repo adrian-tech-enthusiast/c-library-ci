@@ -2023,7 +2023,7 @@ case_a_header_only_library() {
   expect_failures '';
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.so;
-  prepare_release 2026;
+  prepare_release;
   expect_attached 'v1.2.3 include/example.h LICENSE NOTICE';
 }
 
@@ -3406,20 +3406,15 @@ case_the_install() {
   expect fails install 'cannot copy LICENSE into';
 }
 
-# Function to prepare a release: a gh that only writes down its arguments, a date that says a
-# year, and version 1.2.3 in CITATION.cff.
-#
-# Arguments:
-#   $1 - The year.
+# Function to prepare a release: a gh that only writes down its arguments, and version 1.2.3 in
+# CITATION.cff.
 #
 # Usage:
-#   prepare_release 2026;
+#   prepare_release;
 prepare_release() {
-  local year=$1;
-  mkdir -p "$CASE_PATH/programs";
+  mkdir "$CASE_PATH/programs";
   printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
-  printf '%s\n' '#!/bin/bash' "echo $year;" > "$CASE_PATH/programs/date";
-  chmod +x "$CASE_PATH/programs/gh" "$CASE_PATH/programs/date";
+  chmod +x "$CASE_PATH/programs/gh";
   export PATH="$CASE_PATH/programs:$PATH";
   if [ -f CITATION.cff ]; then
     sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
@@ -3447,19 +3442,18 @@ case_the_release_files() {
   expect fails 'attach v1.2.3' 'run .github/build.sh first';
   expect passes unit-tests;
   expect fails attach "attach needs the release's tag";
-  prepare_release 2026;
+  prepare_release;
   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
 }
 
-# The version and the year of a release. With a mistake, nothing is attached.
+# The version of a release. With another one in CITATION.cff, nothing is attached.
 case_a_release_with_another_version() {
   expect passes unit-tests;
-  prepare_release 2026;
+  prepare_release;
   expect fails 'attach v1.2.4' 'CITATION.cff: write the line "version: 1.2.4", as this release has it, and not 1.2.3.';
-  prepare_release 2031;
-  expect fails 'attach v1.2.3' 'NOTICE:2: let the years end with 2031';
   expect_file absent ../gh.txt;
-  sed -i 's/Copyright 2026 /Copyright 2026-2031 /' NOTICE src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  # The copyright of a library that is older has two years.
+  sed -i 's/Copyright 2026 /Copyright 2024-2026 /' NOTICE src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
   # Nobody wrote what a build made.
   touch bin/made.sh;
   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
@@ -3475,7 +3469,7 @@ case_a_library_with_another_license() {
   expect passes install;
   expect_file present ../prefix/share/doc/libexample/LICENSE;
   expect_file absent ../prefix/share/doc/libexample/NOTICE;
-  prepare_release 2026;
+  prepare_release;
   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE';
 }
 
@@ -3509,17 +3503,19 @@ case_a_file_without_its_author() {
   expect_lines unit-tests 'end the first comment' 11;
 }
 
-# The years of NOTICE and the newest tag. The commit of a library that has no tag says nothing.
-case_a_year_before_the_newest_release() {
-  export GIT_COMMITTER_DATE='2027-03-01T12:00:00Z';
-  commit_folder "$PWD";
+# The README names the version that it installs, and CITATION.cff names the same one. So the pull
+# request that forgets one of them fails, and not the release after it.
+case_a_citation_behind_the_readme() {
+  local fence='```';
+  printf '%s\n' '' '## Installation' '' '1. Download the library:' '' "   ${fence}bash" '   VERSION=v1.3.0' "   $fence" >> README.md;
+  sed -i 's/^version: .*/version: 1.2.9/' CITATION.cff;
+  expect fails unit-tests 'CITATION.cff: write the line "version: 1.3.0", as the README installs it, and not 1.2.9.';
+  sed -i 's/^version: .*/version: 1.3.0/' CITATION.cff;
   expect passes unit-tests;
-  GIT_COMMITTER_DATE='2025-03-01T12:00:00Z' git -c user.name=test -c user.email=test@example.invalid tag -a -m 'An old one' v9.0.0;
-  expect passes unit-tests;
-  git tag v1.0.0;
-  expect fails unit-tests 'NOTICE:2: let the years end with 2027, here and in each file: the newest release is from that year.';
-  sed -i 's/Copyright 2026 /Copyright 2026-2027 /' NOTICE src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
-  expect passes unit-tests;
+
+  # The last line of the README is read too when nothing ends it.
+  printf '%s' 'VERSION=v1.4.0' >> README.md;
+  expect fails unit-tests 'CITATION.cff: write the line "version: 1.4.0", as the README installs it, and not 1.3.0.';
 }
 
 # An accent stands in the line of the copyright, and nowhere else. A mark that nobody sees stands

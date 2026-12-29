@@ -86,7 +86,7 @@ print_messages() {
 }
 
 # Function to build the libraries of mistakes/license/, and to print what license.sh says about each
-# one, as for version 1.0.0, released in 2026.
+# one, as for the release 1.0.0.
 #
 # Usage:
 #   check_licenses;
@@ -102,7 +102,7 @@ check_licenses() {
       if [[ "$line" =~ ^([^:]+)(:[0-9]+)?:\ (.*)$ ]]; then
         echo "$name/${BASH_REMATCH[1]} | license.sh | ${BASH_REMATCH[3]}";
       fi;
-    done < <(RELEASE_VERSION='1.0.0' RELEASE_YEAR='2026' "$SCRIPTS_PATH/license.sh" libexample README.md src/example.c include/example.h .github/build.sh .github/workflows/release.yml 2>&1);
+    done < <(RELEASE_VERSION='1.0.0' "$SCRIPTS_PATH/license.sh" libexample README.md src/example.c include/example.h .github/build.sh .github/workflows/release.yml 2>&1);
   done;
   cd "$PROJECT_PATH" || exit 1;
 }

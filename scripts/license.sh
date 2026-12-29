@@ -12,12 +12,12 @@
 #   changed text is another license, and no program would know it.
 # - NOTICE has four lines: the library's name, the copyright, the author's page and the
 #   library's page. Everybody who passes the library on carries it, so it holds nothing else.
-#   Its last year isn't before the one of the newest release.
 # - The first comment of each file ends with the copyright of NOTICE and the short name of
 #   the license.
 # - The README says what the license allows, how to credit the library, and under which terms a
 #   contribution comes in.
-# - CITATION.cff has the same for a program that writes a list of references, and the version.
+# - CITATION.cff has the same for a program that writes a list of references, and the version
+#   that the README installs. So a forgotten version shows before the release, and not after it.
 #
 # The script prints each place, and ends with 1 when there is one.
 #
@@ -30,9 +30,8 @@
 #   $3... - The files that need the two lines. The other files stand in the folder that it runs in.
 #
 # Environment:
-#   RELEASE_VERSION  the version of the release that gets its files now, such as 1.2.0; without
-#                    it, CITATION.cff may have any
-#   RELEASE_YEAR     the year of the newest release; without it, NOTICE may end with any
+#   RELEASE_VERSION  the version of the release that gets its files now, such as 1.2.0; empty
+#                    when there is none
 #
 # Copyright 2026 Adrián Morelos
 # SPDX-License-Identifier: Apache-2.0
@@ -47,9 +46,11 @@ LICENSE_SHA256='cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
 # What the text of the license has, also when somebody changed a part of it.
 LICENSE_PATTERN='^[[:blank:]]*Apache License[[:blank:]]*$';
 SPDX_LINE="SPDX-License-Identifier: $LICENSE_NAME";
-COPYRIGHT_PATTERN='^Copyright ([0-9]{4}-)?([0-9]{4}) [^[:blank:]].*$';
+COPYRIGHT_PATTERN='^Copyright ([0-9]{4}-)?[0-9]{4} [^[:blank:]].*$';
 PAGE_PATTERN='^https://[^[:blank:]]+$';
 VERSION_PATTERN=$'\nversion: ([0-9]+\\.[0-9]+\\.[0-9]+)\n';
+# The line of the README's installation that names the version.
+INSTALLED_PATTERN='^[[:blank:]]*VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$';
 NOTICE_LINE_COUNT=4;
 
 # The parts of the README, and what each one has to hold.
@@ -106,9 +107,6 @@ check_notice() {
   fi;
   if [[ "${lines[1]:-}" =~ $COPYRIGHT_PATTERN ]]; then
     COPYRIGHT_LINE=${lines[1]};
-    if [[ -n "$RELEASE_YEAR" && "${BASH_REMATCH[2]}" -lt "$RELEASE_YEAR" ]]; then
-      report NOTICE:2 "let the years end with $RELEASE_YEAR, here and in each file: the newest release is from that year.";
-    fi;
   else
     report NOTICE:2 'write the copyright, as in "Copyright 2026 Ada Lovelace".';
   fi;
@@ -202,7 +200,7 @@ check_section() {
   done;
 }
 
-# Function to check what the README says about the license.
+# Function to check what the README says about the license, and to keep the version that it installs.
 #
 # Usage:
 #   check_readme;
@@ -213,6 +211,9 @@ check_readme() {
   while IFS= read -r line || [ -n "$line" ]; do
     if [[ "$line" =~ $FENCE_PATTERN ]]; then
       is_code=$((1 - is_code));
+    fi;
+    if [[ "$line" =~ $INSTALLED_PATTERN ]]; then
+      INSTALLED_VERSION=${BASH_REMATCH[1]};
     fi;
     if [[ "$is_code" -eq 0 && "$line" =~ $HEADING_PATTERN ]]; then
       section=$line;
@@ -253,6 +254,8 @@ check_citation() {
     report CITATION.cff 'write the version of the next release, as in "version: 1.0.0".';
   elif [[ -n "$RELEASE_VERSION" && "${BASH_REMATCH[1]}" != "$RELEASE_VERSION" ]]; then
     report CITATION.cff "write the line \"version: $RELEASE_VERSION\", as this release has it, and not ${BASH_REMATCH[1]}.";
+  elif [[ -n "$INSTALLED_VERSION" && "${BASH_REMATCH[1]}" != "$INSTALLED_VERSION" ]]; then
+    report CITATION.cff "write the line \"version: $INSTALLED_VERSION\", as the README installs it, and not ${BASH_REMATCH[1]}.";
   fi;
   for line in message authors; do
     if [[ "$content" != *$'\n'"$line:"* ]]; then
@@ -265,10 +268,10 @@ NAME=$1;
 README=$2;
 shift 2;
 RELEASE_VERSION=${RELEASE_VERSION:-};
-RELEASE_YEAR=${RELEASE_YEAR:-};
 STATUS=0;
 COPYRIGHT_LINE='';
 LIBRARY_PAGE='';
+INSTALLED_VERSION='';
 LAST_LINES=();
 declare -A SECTIONS=();
 

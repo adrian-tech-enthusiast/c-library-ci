@@ -406,7 +406,7 @@ this. A library with another license is left as it is.
 | `NOTICE` | four lines: the library's name, the copyright, the author's page and the library's page. Everybody who passes the library on carries this file, so it holds nothing else |
 | each `.c` and `.h` file, each script and each workflow | the line of the copyright, as in `NOTICE`, and `SPDX-License-Identifier: Apache-2.0`, at the end of the first comment. A single file can be copied too, and it still says whose it is |
 | `README.md` | in `## Contributing`, that a contribution comes under Apache-2.0 too. In `## License`, what somebody may do, what has to stay and how to credit the library, with links to `LICENSE`, `NOTICE` and `CITATION.cff` |
-| `CITATION.cff` | the same for a program that writes a list of references, in the [Citation File Format](https://citation-file-format.github.io) 1.2.0, with the version of the next release. GitHub shows it under "Cite this repository" |
+| `CITATION.cff` | the same for a program that writes a list of references, in the [Citation File Format](https://citation-file-format.github.io) 1.2.0, with the version that the README installs, in its line `VERSION=v1.2.0`. GitHub shows it under "Cite this repository" |
 
 [The example](example/) has all of them. A source starts like this:
 
@@ -419,9 +419,6 @@ this. A library with another license is left as it is.
  * SPDX-License-Identifier: Apache-2.0
  */
 ```
-
-The last year in `NOTICE` isn't before the year of the newest release. The job knows that year when
-the library's repository has its tags. On GitHub it has none, so there the job of the release looks.
 
 A release gets its files only when the version in `CITATION.cff` is the one of its tag. `LICENSE`
 and `NOTICE` are attached beside the library, and `.github/build.sh install` copies them to
@@ -750,7 +747,8 @@ workflows name another commit than it does.
 
 **From v1.31.0 to v1.32.0,** nothing changes for a library that keeps its license. One that moves to
 Apache-2.0 needs [these files and lines](#the-license) in the same pull request, and the log names
-each one that is missing. From then on, each release needs its version in `CITATION.cff` first.
+each one that is missing. From then on, the version stands in `CITATION.cff` too, and the pull
+request that raises it in the README raises it there.
 
 **From v1.28.0 to v1.29.0,** each example of the README has to print
 [what the README shows](#the-readmes-examples). The log names each one that doesn't:

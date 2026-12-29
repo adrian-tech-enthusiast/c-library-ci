@@ -1,5 +1,13 @@
 # libexample
 
+## Installation
+
+1. Download the library:
+
+   ```bash
+   VERSION=v1.0.0
+   ```
+
 ## Contributing
 
 What you send in comes under Apache-2.0 too.

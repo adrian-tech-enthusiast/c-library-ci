@@ -1295,32 +1295,19 @@ check_code_style() {
 #
 # Arguments:
 #   $1 - The version of the release that gets its files now; empty when there is none.
-#   $2 - The year of the newest release; empty when nobody knows it.
 #
 # Usage:
-#   check_license '1.2.0' '2026';
+#   check_license '1.2.0';
 check_license() {
   local release_version=$1;
-  local release_year=$2;
   local code_files=();
   local code_file='';
   while IFS= read -r -d '' code_file; do
     code_files+=("${code_file#./}");
   done < <(find . \( -path ./build -o -path ./bin -o -path ./.git \) -prune -o -type f \( -name '*.[ch]' -o -name '*.sh' -o -path './.github/workflows/*.y*ml' \) -print0 | sort -z);
-  RELEASE_VERSION="$release_version" RELEASE_YEAR="$release_year" "$SCRIPTS_PATH/license.sh" "$NAME" README.md "${code_files[@]}" >&2;
+  RELEASE_VERSION="$release_version" "$SCRIPTS_PATH/license.sh" "$NAME" README.md "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the places above don't say whose library this is, or what its license asks for. README.md of c-library-ci lists the rules.";
-  fi;
-}
-
-# Function to print the year of the newest release. It prints nothing when the library's own
-# repository isn't here, or has no tag, as on GitHub, which fetches one commit.
-#
-# Usage:
-#   year=$(print_release_year);
-print_release_year() {
-  if [ -e "$PROJECT_PATH/.git" ]; then
-    git -C "$PROJECT_PATH" for-each-ref --sort=-creatordate --count=1 --format='%(creatordate:format:%Y)' 'refs/tags/v*';
   fi;
 }
 
@@ -1658,7 +1645,7 @@ run_unit_tests() {
   check_requirements;
   check_readme "$build_path/readme";
   # This is last, so that the tests run for a new file that doesn't name its author yet.
-  check_license '' "$(print_release_year)";
+  check_license '';
 }
 
 # Function to run the tests with clang's check for undefined behavior. A program that it stops
@@ -2051,8 +2038,7 @@ install_library() {
 }
 
 # Function to attach the built files to a GitHub release: the two libraries,
-# or the headers of a header-only library, and the license. The year of the newest release is
-# this one, because the release is out already.
+# or the headers of a header-only library, and the license.
 #
 # Arguments:
 #   $1 - The release's tag.
@@ -2074,7 +2060,7 @@ attach_release_files() {
       fail "there is no $release_file: run .github/build.sh first.";
     fi;
   done;
-  check_license "${release_tag#v}" "$(date +%Y)";
+  check_license "${release_tag#v}";
   for release_file in "$PROJECT_PATH/LICENSE" "$PROJECT_PATH/NOTICE"; do
     if [ -f "$release_file" ]; then
       release_files+=("$release_file");
