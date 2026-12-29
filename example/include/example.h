@@ -1,6 +1,9 @@
 /**
  * @file example.h
  * @brief Repeat a text, and add two numbers without an overflow.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #ifndef EXAMPLE_H

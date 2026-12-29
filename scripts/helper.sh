@@ -9,6 +9,9 @@
 #
 # @usage
 #   source helper.sh;
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # What runs the README's examples and compares their output.
 source "$SCRIPTS_PATH/example_output.sh" || exit 1;
@@ -1287,6 +1290,40 @@ check_code_style() {
   fi;
 }
 
+# Function to check that a library under Apache-2.0 has its license, and names its author in each
+# file of code (see license.sh): the C files, the scripts and the workflows.
+#
+# Arguments:
+#   $1 - The version of the release that gets its files now; empty when there is none.
+#   $2 - The year of the newest release; empty when nobody knows it.
+#
+# Usage:
+#   check_license '1.2.0' '2026';
+check_license() {
+  local release_version=$1;
+  local release_year=$2;
+  local code_files=();
+  local code_file='';
+  while IFS= read -r -d '' code_file; do
+    code_files+=("${code_file#./}");
+  done < <(find . \( -path ./build -o -path ./bin -o -path ./.git \) -prune -o -type f \( -name '*.[ch]' -o -name '*.sh' -o -path './.github/workflows/*.y*ml' \) -print0 | sort -z);
+  RELEASE_VERSION="$release_version" RELEASE_YEAR="$release_year" "$SCRIPTS_PATH/license.sh" "$NAME" README.md "${code_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the places above don't say whose library this is, or what its license asks for. README.md of c-library-ci lists the rules.";
+  fi;
+}
+
+# Function to print the year of the newest release. It prints nothing when the library's own
+# repository isn't here, or has no tag, as on GitHub, which fetches one commit.
+#
+# Usage:
+#   year=$(print_release_year);
+print_release_year() {
+  if [ -e "$PROJECT_PATH/.git" ]; then
+    git -C "$PROJECT_PATH" for-each-ref --sort=-creatordate --count=1 --format='%(creatordate:format:%Y)' 'refs/tags/v*';
+  fi;
+}
+
 # Function to write each C block of README.md to a file of its own,
 # block_<line>.c, where <line> is the block's first line in the README. A
 # #line at the top makes the compiler name the README's lines.
@@ -1596,7 +1633,7 @@ check_threads_setting() {
 }
 
 # Function to check the code style, to build the library and its tests into bin/, to
-# run the tests, and to check the README's requirements and examples.
+# run the tests, and to check the README's requirements and examples, and the license.
 #
 # Usage:
 #   run_unit_tests;
@@ -1620,6 +1657,8 @@ run_unit_tests() {
   check_test_lines "$build_path/run_1.txt";
   check_requirements;
   check_readme "$build_path/readme";
+  # This is last, so that the tests run for a new file that doesn't name its author yet.
+  check_license '' "$(print_release_year)";
 }
 
 # Function to run the tests with clang's check for undefined behavior. A program that it stops
@@ -1976,16 +2015,17 @@ run_coverage() {
 }
 
 # Function to copy the built library and its headers where the compiler finds
-# them.
+# them, and its license to share/doc/: who passes the library on has to pass it on too.
 #
 # Arguments:
-#   $1 - The folder with lib/ and include/.
+#   $1 - The folder with lib/, include/ and share/.
 #
 # Usage:
 #   install_library /usr/local;
 install_library() {
   local install_path=$1;
   local public_headers=();
+  local license_file='';
   list_files public_headers '*.h' "$PROJECT_PATH/include";
   if [ -d "$PROJECT_PATH/src" ] && [ ! -f "$PROJECT_PATH/bin/$NAME.so" ]; then
     fail "there is no bin/$NAME.so: run .github/build.sh first.";
@@ -2000,10 +2040,19 @@ install_library() {
       fail "cannot copy the library into $install_path.";
     fi;
   fi;
+  for license_file in LICENSE NOTICE; do
+    if [ -f "$PROJECT_PATH/$license_file" ]; then
+      mkdir -p "$install_path/share/doc/$NAME" && cp "$PROJECT_PATH/$license_file" "$install_path/share/doc/$NAME/";
+      if [ $? -ne 0 ]; then
+        fail "cannot copy $license_file into $install_path.";
+      fi;
+    fi;
+  done;
 }
 
 # Function to attach the built files to a GitHub release: the two libraries,
-# or the headers of a header-only library.
+# or the headers of a header-only library, and the license. The year of the newest release is
+# this one, because the release is out already.
 #
 # Arguments:
 #   $1 - The release's tag.
@@ -2023,6 +2072,12 @@ attach_release_files() {
   for release_file in "${release_files[@]}"; do
     if [ ! -f "$release_file" ]; then
       fail "there is no $release_file: run .github/build.sh first.";
+    fi;
+  done;
+  check_license "${release_tag#v}" "$(date +%Y)";
+  for release_file in "$PROJECT_PATH/LICENSE" "$PROJECT_PATH/NOTICE"; do
+    if [ -f "$release_file" ]; then
+      release_files+=("$release_file");
     fi;
   done;
   gh release upload "$release_tag" "${release_files[@]}" --clobber;

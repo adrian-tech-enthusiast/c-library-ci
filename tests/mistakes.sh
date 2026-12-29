@@ -4,7 +4,9 @@
 # @brief Checks what the jobs say about each mistake in tests/data/mistakes/.
 #
 # Each file there holds one mistake, but for clean.c, clean.md, change.c and example.h.
-# A .md file is a README, and its mistake stands in an example.
+# A .md file is a README, and its mistake stands in an example. Each folder in license/ is a library
+# whose license or author is missing somewhere: it has the file with the mistake, and gets the others
+# from license/clean/.
 # mistakes.txt says what is wrong, who finds it, and a part of the message; or
 # why nobody does. This script lets the scripts, the compiler, the analyzer, the
 # sanitizers and Valgrind look at every file, and compares. A mistake that is no
@@ -13,6 +15,9 @@
 # @usage
 #   tests/mistakes.sh            # prints each difference and the count
 #   tests/mistakes.sh messages   # prints every message: file | who | message
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;
@@ -78,6 +83,28 @@ print_messages() {
       echo "${BASH_REMATCH[2]} | $job | ${BASH_REMATCH[4]}";
     fi;
   done;
+}
+
+# Function to build the libraries of mistakes/license/, and to print what license.sh says about each
+# one, as for version 1.0.0, released in 2026.
+#
+# Usage:
+#   check_licenses;
+check_licenses() {
+  local folder='';
+  local name='';
+  local line='';
+  for folder in "$MISTAKES_PATH"/license/*; do
+    name="license/${folder##*/}";
+    name=${name//-/_};
+    mkdir -p "$PROJECT_PATH/src/$name" && cd "$PROJECT_PATH/src/$name" && cp "$REPOSITORY_PATH/LICENSE" . && cp -r "$MISTAKES_PATH/license/clean/." . && cp -r "$folder/." . || exit 1;
+    while IFS= read -r line; do
+      if [[ "$line" =~ ^([^:]+)(:[0-9]+)?:\ (.*)$ ]]; then
+        echo "$name/${BASH_REMATCH[1]} | license.sh | ${BASH_REMATCH[3]}";
+      fi;
+    done < <(RELEASE_VERSION='1.0.0' RELEASE_YEAR='2026' "$SCRIPTS_PATH/license.sh" libexample README.md src/example.c include/example.h .github/build.sh .github/workflows/release.yml 2>&1);
+  done;
+  cd "$PROJECT_PATH" || exit 1;
 }
 
 # Function to compile a file as the jobs do, and to print the messages.
@@ -268,6 +295,7 @@ build_calls;
     "$SCRIPTS_PATH/signatures.sh" src/*.[ch] 2>&1 | print_messages signatures.sh;
   fi;
   "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
+  check_licenses;
   "$SCRIPTS_PATH/linters.sh" '' src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages linters.sh;
   check_side_by_side compile_mistake src/*.[ch];
   print_results;

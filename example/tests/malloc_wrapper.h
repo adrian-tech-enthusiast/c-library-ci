@@ -1,6 +1,9 @@
 /**
  * @file malloc_wrapper.h
  * @brief Let a test make the next malloc() fail.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #ifndef MALLOC_WRAPPER_H

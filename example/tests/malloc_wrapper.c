@@ -1,6 +1,9 @@
 /**
  * @file malloc_wrapper.c
  * @brief The malloc() that the linker puts in the place of the real one.
+ *
+ * Copyright 2026 Adrián Morelos
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include "malloc_wrapper.h"

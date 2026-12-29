@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs [the examples](#the-readmes-examples) of the library's README, which have to print what it shows |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, that each file under Apache-2.0 [names its author](#the-license), and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs [the examples](#the-readmes-examples) of the library's README, which have to print what it shows |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win. Then it runs the tests with [clang's check](#the-check-of-clang) for undefined behavior |
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
@@ -19,7 +19,8 @@ The first four compile with the same strict warnings, and a warning is an error.
 includes a function that takes more than 8,192 bytes of the stack. CI runs all
 seven on every pull request. When a release is published, its workflow builds `lib<name>.so` and
 `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
-them. For a header-only library, one without `src/`, it attaches the headers.
+them. For a header-only library, one without `src/`, it attaches the headers. `LICENSE` and `NOTICE`
+are attached too.
 
 ### The hardening
 
@@ -250,7 +251,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
 | Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
-| Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent |
+| Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in the line of [the copyright](#the-license) |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
 The check knows an order by its first word: a capital and small letters, not one `s` at the end, and
@@ -382,16 +383,49 @@ The way of one call through the parts belongs there too, but nobody can check th
 The job looks at four more things. A line of the README has at most 100 characters, but for a table,
 a block of code and a link that is longer on its own. Each block of code names its language behind
 the ` ``` `, and an output is `text`: so an example and what it prints look different. A library
-under the GPL has a section `## Contributing`, because its license asks more of a contribution than
-others do. And a README that names `.github/build.sh install` tells both steps, because in a fresh
-clone nothing is built yet, and the second step alone ends with an error. The sentence is the same
-in every library, with any line breaks:
+under the GPL or Apache-2.0 has a section `## Contributing`, because both licenses say something
+about a contribution. And a README that names `.github/build.sh install` tells both steps, because
+in a fresh clone nothing is built yet, and the second step alone ends with an error. The sentence is
+the same in every library, with any line breaks:
 
 > To build the library yourself, clone the repository, run `.github/build.sh`, and then
 > `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own
 before the second step.
+
+### The license
+
+Apache-2.0 lets everybody use, change and pass on a library. In return, its notices have to stay. So
+the unit tests job looks at a library whose `LICENSE` is the Apache License, and asks for all of
+this. A library with another license is left as it is.
+
+| Where | What it holds |
+|---|---|
+| `LICENSE` | the text of <https://www.apache.org/licenses/LICENSE-2.0.txt>, byte for byte |
+| `NOTICE` | four lines: the library's name, the copyright, the author's page and the library's page. Everybody who passes the library on carries this file, so it holds nothing else |
+| each `.c` and `.h` file, each script and each workflow | the line of the copyright, as in `NOTICE`, and `SPDX-License-Identifier: Apache-2.0`, at the end of the first comment. A single file can be copied too, and it still says whose it is |
+| `README.md` | in `## Contributing`, that a contribution comes under Apache-2.0 too. In `## License`, what somebody may do, what has to stay and how to credit the library, with links to `LICENSE`, `NOTICE` and `CITATION.cff` |
+| `CITATION.cff` | the same for a program that writes a list of references, in the [Citation File Format](https://citation-file-format.github.io) 1.2.0, with the version of the next release. GitHub shows it under "Cite this repository" |
+
+[The example](example/) has all of them. A source starts like this:
+
+```text
+/**
+ * @file example.c
+ * @brief The two functions of the library, with every check of what they get.
+ *
+ * Copyright 2026 Ada Lovelace
+ * SPDX-License-Identifier: Apache-2.0
+ */
+```
+
+The last year in `NOTICE` isn't before the year of the newest release. The job knows that year when
+the library's repository has its tags. On GitHub it has none, so there the job of the release looks.
+
+A release gets its files only when the version in `CITATION.cff` is the one of its tag. `LICENSE`
+and `NOTICE` are attached beside the library, and `.github/build.sh install` copies them to
+`share/doc/<name>/`: whoever passes the built library on has to pass them on too.
 
 ### The tests
 
@@ -676,7 +710,7 @@ A library with [pins](#libraries-it-needs-githubdepstxt) needs their folder in f
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
 .github/build.sh sanitizers      # or thread-sanitizer, valgrind, analyzer, linters or coverage
 .github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
-.github/build.sh install         # copies the library and its headers into /usr/local, or into $PREFIX
+.github/build.sh install         # copies the library, its headers and its license into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
 ```
 
@@ -713,6 +747,10 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
+
+**From v1.31.0 to v1.32.0,** nothing changes for a library that keeps its license. One that moves to
+Apache-2.0 needs [these files and lines](#the-license) in the same pull request, and the log names
+each one that is missing. From then on, each release needs its version in `CITATION.cff` first.
 
 **From v1.28.0 to v1.29.0,** each example of the README has to print
 [what the README shows](#the-readmes-examples). The log names each one that doesn't:
@@ -832,8 +870,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 217 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 190 of 217 planted mistakes. Found means that a message is about
+The self-test holds 241 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 214 of 241 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -846,9 +884,11 @@ Bug reports and pull requests are welcome.
 2. Make the change with a case for it in `tests/self-test.sh`, and run `.github/build.sh`.
 3. Open a pull request that says what you changed and why.
 
+What you send in comes under Apache-2.0 too, as section 5 of the license says.
+
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 217 mistakes. To try a change on a library before it is released:
+about the 241 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
@@ -856,4 +896,13 @@ C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
 
 ## License
 
-[GNU General Public License v3.0](LICENSE)
+[Apache License 2.0](LICENSE), from v1.32.0 on. You may use, change and pass on these scripts, also
+in a project that is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have to
+stay with them. The versions before stay under the GNU General Public License v3.0.
+
+To credit the scripts, name them with their author and their address:
+
+> c-library-ci by Adrián Morelos,
+> https://github.com/adrian-tech-enthusiast/c-library-ci
+
+[CITATION.cff](CITATION.cff) has the same for a program that writes a list of references.

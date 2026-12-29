@@ -13,7 +13,8 @@
 # Jobs:
 #   unit-tests      check the code style, build the library and its tests
 #                   into bin/, run the tests and the README's examples, and
-#                   compare what these print with the README; the default
+#                   compare what these print with the README, and check the
+#                   license; the default
 #   sanitizers      run the tests under gcc's address, leak and
 #                   undefined-behavior sanitizers, and then with clang's
 #                   check for undefined behavior
@@ -26,8 +27,8 @@
 #   coverage        measure which lines and branches the tests run, and compare
 #                   the others with .github/coverage.txt, and the result with
 #                   the badges; "coverage write" writes the list and the badges
-#   install         copy the built library and its headers into $PREFIX
-#   attach <tag>    attach the built release files to a GitHub release
+#   install         copy the built library, its headers and its license into $PREFIX
+#   attach <tag>    attach the built release files and the license to a GitHub release
 #
 # Environment:
 #   MARCH           the CPU to build for: by default this machine's own for the
@@ -44,6 +45,9 @@
 #   GH_TOKEN        the token that reads the private pins, and that attaches
 #                   the release files
 #   PREFIX          where the install job copies to; /usr/local by default
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 # The library's folder and the job.
 PROJECT_PATH=$(readlink -f "$1");

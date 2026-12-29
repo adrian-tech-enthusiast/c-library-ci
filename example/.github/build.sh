@@ -14,6 +14,9 @@
 #
 # Environment:
 #   C_LIBRARY_CI_PATH  a local copy of c-library-ci to use instead
+#
+# Copyright 2026 Adrián Morelos
+# SPDX-License-Identifier: Apache-2.0
 
 COMMIT='0000000000000000000000000000000000000000';   # c-library-ci v0.0.0; the two workflows name the same one.
 REPOSITORY='https://github.com/adrian-tech-enthusiast/c-library-ci.git';

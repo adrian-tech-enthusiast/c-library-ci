@@ -46,3 +46,20 @@ It prints:
 int sum = 0;
 int status = example_add(2, 3, &sum);
 ```
+
+## Contributing
+
+Bug reports and pull requests are welcome in [c-library-ci](../README.md#contributing). What you
+send in for the library comes under Apache-2.0 too, as section 5 of the license says.
+
+## License
+
+[Apache License 2.0](LICENSE). You may use, change and pass on the library, also in a program that
+is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have to stay with it.
+
+To credit the library, name it with its author and its address:
+
+> libexample by Adrián Morelos,
+> https://github.com/adrian-tech-enthusiast/c-library-ci/tree/main/example#libexample
+
+[CITATION.cff](CITATION.cff) has the same for a program that writes a list of references.
