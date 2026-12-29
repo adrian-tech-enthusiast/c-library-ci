@@ -17,12 +17,16 @@
 #   CASE_SECONDS    the time one case may take; 300 by default
 
 # Find the repository, and make a folder for the cases. This script starts itself again for
-# each case, and then CASES_PATH names the folder that is there already.
+# each case, and then CASES_PATH names the folder that is there already. The case itself
+# doesn't see it: some cases start this script too.
 script_path=$(readlink -f "$0");
 tests_path=$(dirname "$script_path");
 REPOSITORY_PATH=$(dirname "$tests_path");
 WORK_PATH=${CASES_PATH:-};
+IS_ONE_CASE='yes';
+unset CASES_PATH;
 if [ -z "$WORK_PATH" ]; then
+  IS_ONE_CASE='no';
   WORK_PATH=$(mktemp -d);
   if [ $? -ne 0 ]; then
     echo "Error: cannot create a folder for the cases." >&2;
@@ -2152,7 +2156,7 @@ case_a_case_that_never_ends() {
   cp -r "$REPOSITORY_PATH/example" "$REPOSITORY_PATH/scripts" "$REPOSITORY_PATH/tests" "$copy_path";
   cd "$copy_path" || exit 1;
   replace tests/self-test.sh $'\ncase_a_script_in_another_language() {' $'\ncase_it_stands_still() {\n  echo "the first line" > "$CASE_PATH/unit-tests.log";\n  sleep 100;\n}\n\ncase_a_script_in_another_language() {';
-  CASES_PATH='' CASE_SECONDS=10 tests/self-test.sh it_stands_still a_script_in_another_language > "$CASE_PATH/copy.log" 2>&1;
+  CASE_SECONDS=10 tests/self-test.sh it_stands_still a_script_in_another_language > "$CASE_PATH/copy.log" 2>&1;
   if [ $? -ne 1 ]; then
     report 'a case that was stopped counts as passed.';
   fi;
@@ -3585,7 +3589,7 @@ run_case_in_time() {
 }
 
 # The one case that run_case_in_time() asks for.
-if [ -n "${CASES_PATH:-}" ]; then
+if [ "$IS_ONE_CASE" = 'yes' ]; then
   run_case "$1";
   exit 0;
 fi;
