@@ -12,10 +12,11 @@
 #
 # Jobs:
 #   unit-tests      check the code style, build the library and its tests
-#                   into bin/, and run the tests and the README's examples;
-#                   the default
-#   sanitizers      run the tests under the address, leak and
-#                   undefined-behavior sanitizers
+#                   into bin/, run the tests and the README's examples, and
+#                   compare what these print with the README; the default
+#   sanitizers      run the tests under gcc's address, leak and
+#                   undefined-behavior sanitizers, and then with clang's
+#                   check for undefined behavior
 #   thread-sanitizer
 #                   look for two threads that use the same memory at once, when
 #                   library.conf sets THREADS="yes"

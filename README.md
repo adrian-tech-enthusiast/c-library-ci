@@ -7,8 +7,8 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs the examples of the library's README |
-| `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs [the examples](#the-readmes-examples) of the library's README, which have to print what it shows |
+| `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win. Then it runs the tests with [clang's check](#the-check-of-clang) for undefined behavior |
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
@@ -104,6 +104,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `OUTPUT_TESTS` | the test programs whose output is compared with a file: for `print`, the output of `tests/print_main.c` with `tests/expected/print.txt` |
 | `THREADS` | `"yes"` when the library or its tests start threads, which turns on the job [`thread-sanitizer`](#two-threads-at-the-same-memory) |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
+| `SPECIAL_EXAMPLES` | the README's examples that [read a file](#the-readmes-examples), or that print something else than the README shows, each with the reason: `"1 reads cities.csv: the reader brings the table; 2 differs: each line has the time"` |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
@@ -607,7 +608,37 @@ Every C block of the library's `README.md` that has an `int main` is an example.
 as a user would, with `-Wall -Wextra -pedantic` and the library's C standard, linked with the built
 library, and run in an empty folder for 60 seconds at most (`EXAMPLE_SECONDS` changes that). A
 warning, a crash or an exit code other than 0 fails the job. The other C blocks are fragments:
-the log says how many there are, so that you notice an example that isn't checked.
+the log says how many there are, so that you notice an example that isn't checked. It also says when
+no example can run.
+
+**An example prints what the README shows.** This stands behind the example, before the next heading
+and the next C block, in one of three forms:
+
+- **A sentence** on the first line, for a short output: ``It prints `The sum is 5.` `` and then the
+  rest of the line.
+- **A block,** mostly with the language `text`. The first block that isn't `bash` counts.
+- **A block with the language `console`,** for a program that takes arguments. Each line such as
+  `$ ./photos resize sea.jpg` is a run of the example with these words, without a shell, and what it
+  prints stands below. An empty line stands between two runs.
+
+What goes to `stderr` counts too, in the order that a terminal shows. An example that prints
+something, and whose output the README doesn't show, fails the job as well.
+
+`SPECIAL_EXAMPLES` in `library.conf` names an example that needs more, with the reason:
+
+```bash
+SPECIAL_EXAMPLES="1 reads cities.csv: the reader brings it; 2 differs: each line has the time"
+```
+
+- **`reads`** is for a program that needs a file. The first block behind the example is this file,
+  and the next one is the output. The program finds it by its name in its folder, and also on its
+  standard input, as with `./my_program < cities.csv`.
+- **`differs`** is for an output that changes, or that goes into a file. The log shows the reason.
+  When the two are equal after all, the entry has to go.
+
+An example in `FAILING_EXAMPLES` is compared when the README has all that it needs: the file of
+`reads`, or a `console` block. Any other one isn't, because it ends with an error only here, and the
+log says so. An example may print 10 MB, and write no larger file.
 
 In both, the installed headers are included with angle brackets: `#include <json.h>`.
 
@@ -620,6 +651,23 @@ files.
 The job links an example with everything in `LINK`, and a user has only what the README says. So
 when the README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`,
 one of them has to link the example too, and each command has to link one of the examples.
+
+### The check of clang
+
+gcc's check for undefined behavior doesn't see an address that is made from `NULL`, such as
+`&items[count]` when `items` is `NULL` and `count` is 3. The program goes on, until another compiler
+or another flag counts on it that this can't happen. clang's check sees it. So the job `sanitizers`
+builds the tests a second time, with clang, and runs them once more.
+
+This check ends the program at the mistake without a word. The job then shows the last line that the
+tests printed, and the mistake is in what comes after it. `gdb` shows the line of the code:
+
+```bash
+gdb -ex run -ex backtrace build/sanitizers/clang/lib<name>.app
+```
+
+A library with [pins](#libraries-it-needs-githubdepstxt) needs their folder in front of it:
+`LD_LIBRARY_PATH=build/deps/clang/lib:build/deps/clang/tests/lib`.
 
 ### Commands
 
@@ -658,6 +706,16 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
+
+**From v1.28.0 to v1.29.0,** each example of the README has to print
+[what the README shows](#the-readmes-examples). The log names each one that doesn't:
+
+| What | Where |
+|---|---|
+| the output of an example, behind it | `README.md` |
+| `SPECIAL_EXAMPLES`, for an example that reads a file, or whose output changes. With its file, it leaves `FAILING_EXAMPLES`, unless the README shows the error | `library.conf` |
+
+The job `sanitizers` needs `clang` on your own machine too. GitHub's has it.
 
 **From v1.27.0 to v1.28.0,** the parts of a doc comment stand apart: an empty line of the comment
 above the first `@param`, above `@return` and above `@var`. The log names each place.
@@ -767,8 +825,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 214 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 187 of 214 planted mistakes. Found means that a message is about
+The self-test holds 215 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 188 of 215 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -783,7 +841,7 @@ Bug reports and pull requests are welcome.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 214 mistakes. To try a change on a library before it is released:
+about the 215 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

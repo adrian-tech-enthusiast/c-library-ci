@@ -1,8 +1,9 @@
 # The planted mistakes, one in each file, and what the checks say about them. mistakes.sh
 # compares. A line holds:
 #   file | what is wrong | who finds it | a part of the message | the call that shows it
-# The one who finds it is a script, gcc, the analyzer, the sanitizers or Valgrind. The last two see
-# it only when it runs, so those lines need the call.
+# The one who finds it is a script, gcc, the analyzer, the sanitizers (gcc's), clang (its check for
+# undefined behavior) or Valgrind. The last three see it only when it runs, so those lines need the
+# call.
 #
 # "nobody" stands for a mistake that the checks don't see, with the reason in place of the message:
 #   gcc can't see it          the code is correct C, or only its result is wrong
@@ -114,6 +115,7 @@ pointer-from-a-number.c | pointer from a number | linters.sh | [performance-no-i
 zero-for-null.c | 0 for NULL | gcc | [-Werror=zero-as-null-pointer-constant]
 memcmp-of-structs.c | memcmp of structs | linters.sh | [bugprone-suspicious-memory-comparison]
 memcpy-onto-itself.c | memcpy onto itself | sanitizers | memcpy-param-overlap | example_memcpy_onto_itself(5)
+address-made-from-null.c | address made from NULL | clang | the program stops | example_address_made_from_null(NULL, 3)
 memcpy-of-null-0-bytes.c | memcpy of NULL, 0 bytes | sanitizers | null pointer passed as argument 2, which is declared to never be null | example_memcpy_of_null_0_bytes(NULL, 0)
 no-overflow-check.c | no overflow check | nobody | gcc can't see it: C lets a product of unsigned numbers wrap | free(example_no_overflow_check((size_t)1 << 61))
 wrong-type-s-size.c | wrong type's size | analyzer | [-Werror=analyzer-allocation-size]

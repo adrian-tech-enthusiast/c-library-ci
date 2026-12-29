@@ -548,6 +548,101 @@ case_a_readme_example_that_ends_with_an_error() {
   expect_failures "$CHECKS" 'FAILING_EXAMPLES must hold';
 }
 
+case_a_readme_example_that_prints_something_else() {
+  expect passes unit-tests 'README.md: 1 of 1 example(s) print what the README shows.';
+  replace README.md '[hello hello ]' '[hello hello]';
+  expect fails unit-tests "README.md: example 1, on line 22, doesn't print what the README shows.";
+  expect_lines unit-tests '< [hello hello]' 1;
+  expect_lines unit-tests '> [hello hello ]' 1;
+
+  # With a reason it passes, and the log shows the reason. Without a difference it's too much.
+  echo 'SPECIAL_EXAMPLES="1 differs: the text changes with each run."' >> .github/library.conf;
+  expect passes unit-tests "==> README.md: example 1, on line 22, isn't compared: the text changes with each run.";
+  expect_lines unit-tests 'README.md: 0 of 1 example(s) print what the README shows.' 1;
+  replace README.md '[hello hello]' '[hello hello ]';
+  expect fails unit-tests 'Take the entry out.';
+}
+
+# Only the first line behind the example can be the sentence with the output, and a block behind
+# the next heading belongs to something else.
+case_a_readme_example_without_its_output() {
+  local fence='```';
+  local shown='';
+  local missing="README.md: example 1, on line 22, prints something, and the README doesn't show it.";
+  shown=$(printf '%s\n' 'It prints:' '' "${fence}text" '[hello hello ]' "$fence");
+  replace README.md "$shown" 'It prints a text.';
+  expect fails unit-tests "$missing";
+  replace README.md 'It prints a text.' 'It prints `[hello hello ]`, and then it ends.';
+  expect passes unit-tests 'README.md: 1 of 1 example(s) print what the README shows.';
+  replace README.md 'It prints `[hello hello ]`, and' $'It says this:\n\nIt prints `[hello hello ]`, and';
+  expect fails unit-tests "$missing";
+  replace README.md 'It says this:' $'## The output\n\n'"$shown";
+  expect fails unit-tests "$missing";
+  replace README.md '## The output' $'```bash\ngcc my_program.c -lexample\n```';
+  expect passes unit-tests 'README.md: 1 of 1 example(s) print what the README shows.';
+}
+
+# Its first block is the file, and the second one is the output. The program reads the file by its
+# name and from the standard input, and its message comes in the order of the lines.
+case_a_readme_example_that_reads_a_file() {
+  local fence='```';
+  printf '%s\n' '' '## A file' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(void) {' '  FILE *file = fopen("words.txt", "r");' '  if (file == NULL) {' \
+    '    fprintf(stderr, "Error: there is no words.txt.\n");' '    return EXIT_FAILURE;' '  }' '  int letter = getc(file);' '  printf("%c\n", letter);' '  fprintf(stderr, "Now the input:\n");' '  letter = getchar();' '  printf("%c\n", letter);' \
+    '  fclose(file);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'With this file:' '' "${fence}text" 'word' "$fence" '' 'it prints:' '' "${fence}text" 'w' 'Now the input:' 'w' "$fence" >> README.md;
+  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  expect_lines unit-tests 'Error: there is no words.txt.' 1;
+  echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
+  expect passes unit-tests "==> README.md: example 2, on line 53, isn't compared: it ends with an error here";
+  replace .github/library.conf 'FAILING_EXAMPLES="2"' 'SPECIAL_EXAMPLES="2 reads words.txt: the reader has to bring the words."';
+  expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
+
+  # It is compared too when it ends with an error, because it has all that it needs.
+  replace README.md $'  fclose(file);\n  return EXIT_SUCCESS;' $'  fclose(file);\n  return EXIT_FAILURE;';
+  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
+  expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
+  replace README.md $'Now the input:\nw' $'Now the input:\nx';
+  expect fails unit-tests "README.md: example 2, on line 53, doesn't print what the README shows.";
+  sed -i '/^With this file:/,$d' README.md;
+  expect fails unit-tests 'README.md: example 2, on line 53, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
+}
+
+# Each command of the block is a run of the program. One of them ends with an error.
+case_a_readme_example_with_commands() {
+  local fence='```';
+  printf '%s\n' '' '## A program' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(int argc, char *argv[]) {' '  if (argc < 2) {' '    fprintf(stderr, "Error: a word is missing.\n");' \
+    '    return EXIT_FAILURE;' '  }' '  printf("%d: %s\n", argc, argv[argc - 1]);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'It answers:' '' "${fence}console" '$ ./words one two' '3: two' '' \
+    '$ ./words' 'Error: a word is missing.' "$fence" >> README.md;
+  expect fails unit-tests 'README.md: example 2, on line 53, ended with exit code 1.';
+  echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
+  expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
+  replace README.md '3: two' '2: two';
+  expect fails unit-tests "README.md: example 2, on line 53, doesn't print what the README shows.";
+  replace README.md '$ ./words one two' '$ ./words "one two"';
+  expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
+}
+
+# A program that prints for ever fills no disk.
+case_a_readme_example_that_prints_for_ever() {
+  replace README.md '  free(text);' $'  free(text);\n  while (puts("again") != EOF) {\n  }\n  abort();';
+  expect fails unit-tests 'README.md: example 1, on line 22, crashed: exit code';
+}
+
+case_the_special_examples_of_a_library() {
+  local entry='';
+  echo 'SPECIAL_EXAMPLES=""' >> .github/library.conf;
+  for entry in 'all' '1' '1 differs' '1 reads: the reader has the file' '1 reads ../words.txt: the reader has it' '1 differs: it changes each time;2 differs: it changes each time'; do
+    sed -i "s|^SPECIAL_EXAMPLES=.*|SPECIAL_EXAMPLES=\"$entry\"|" .github/library.conf;
+    expect fails unit-tests "library.conf: SPECIAL_EXAMPLES can't have the entry \"$entry\".";
+  done;
+  sed -i 's|^SPECIAL_EXAMPLES=.*|SPECIAL_EXAMPLES="1 differs: time"|' .github/library.conf;
+  expect_failures "$CHECKS" 'SPECIAL_EXAMPLES must hold the reason why example 1 is special.';
+  sed -i 's|^SPECIAL_EXAMPLES=.*|SPECIAL_EXAMPLES="1 reads words.txt: the reader has it; 1 differs: it has the time"|' .github/library.conf;
+  expect fails unit-tests 'SPECIAL_EXAMPLES names example 1 twice.';
+  sed -i 's|^SPECIAL_EXAMPLES=.*|SPECIAL_EXAMPLES="2 differs: each line has the time"|' .github/library.conf;
+  expect fails unit-tests 'SPECIAL_EXAMPLES names example 2, but README.md has 1.';
+}
+
 # The job links an example with every library of LINK. A user has only the commands, one
 # with the shared libraries and one with the static ones. The one with -c links nothing.
 case_the_commands_of_a_readme() {
@@ -580,13 +675,14 @@ case_an_installed_header_in_quotes() {
   expect fails unit-tests 'README.md: write #include <example.h>';
 }
 
-# The example uses a pin, stands in a list, writes a file, and finds no input.
+# The example uses a pin, stands in a list with its output, writes a file, and finds no input.
 case_a_readme_example_in_a_list() {
   add_pin public;
   printf '%s\n' '1. Copy a word:' '' '    ```C' '    #include <stdio.h>' '    #include <stdlib.h>' '    #include <word.h>' '' '    int main() {' \
     '      char *word = word_copy("hello");' '      FILE *file = fopen("word.txt", "wx");' '      if (word == NULL || file == NULL || getchar() != EOF) {' '        return 1;' '      }' \
-    '      fputs(word, file);' '      fclose(file);' '      free(word);' '      return 0;' '    }' '    ```' >> README.md;
+    '      fputs(word, file);' '      fclose(file);' '      free(word);' '      printf("done\n  twice\n");' '      return 0;' '    }' '    ```' '' '    It prints:' '' '    ```text' '    done' '      twice' '    ```' >> README.md;
   expect passes unit-tests 'README.md: 2 example(s) compiled and run, 1 fragment(s) left out.' <<< 'an answer';
+  expect_lines unit-tests 'README.md: 2 of 2 example(s) print what the README shows.' 1;
   expect passes unit-tests;
   expect_file absent word.txt;
 }
@@ -1454,6 +1550,14 @@ case_a_tool_of_another_version() {
   PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-tidy 21.1 is not installed.';
 }
 
+# The machine has every other program.
+case_a_machine_without_clang() {
+  mkdir "$CASE_PATH/programs";
+  ln -s /usr/bin/* "$CASE_PATH/programs/";
+  rm -f "$CASE_PATH/programs/clang";
+  PATH="$CASE_PATH/programs" expect fails sanitizers 'clang is not installed.';
+}
+
 # A file that a tool can't read could hide a mistake.
 case_a_file_that_the_linters_cannot_read() {
   echo 'int example_broken(' >> src/example.c;
@@ -1808,7 +1912,7 @@ case_a_readme_that_installs_what_nobody_built() {
 
 case_a_readme_without_code() {
   printf '%s\n' '# libexample' '' '## How it is built' '' '`example.c` has both functions.' > README.md;
-  expect passes unit-tests 'README.md: 0 example(s) compiled and run, 0 fragment(s) left out.';
+  expect passes unit-tests 'README.md: there is no example that can run, because no C block has an int main(). 0 fragment(s) left out.';
   rm README.md;
   expect passes unit-tests;
 }
@@ -2009,6 +2113,15 @@ case_a_large_array_on_the_stack() {
 case_a_number_too_large_for_an_int() {
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  double large = strtod("1e10", NULL);\n  int number = (int)large;\n  printf("%d\\n", number);';
   expect_failures 'sanitizers' 'outside the range of representable values';
+}
+
+# gcc's part of the job passes, and clang's stops the program. The message has the last line.
+case_an_address_made_from_null() {
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const int *numbers = NULL;\n  size_t place = strtoul("3", NULL, 10);\n  const int *number = &numbers[place];\n  printf("%d\\n", number == NULL);';
+  expect_failures 'sanitizers' 'the mistake comes after the last line that the tests printed: PASS: no memory gives NULL';
+  expect_lines sanitizers 'PASS: no place for the sum is refused' 1;
+  replace tests/main.c 'strtoul("3", NULL, 10)' 'strtoul("0", NULL, 10)';
+  expect passes sanitizers "The tests passed with clang's check too.";
 }
 
 # Function to let the example's tests read a value that nobody set. It stands behind
@@ -2921,7 +3034,8 @@ case_a_token_the_tests_must_not_see() {
   export GH_TOKEN=not-a-token;
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *token = getenv("GH_TOKEN");\n  failures += check("no token", token == NULL);';
   expect passes unit-tests 'PASS: no token';
-  if grep -rqF not-a-token build bin "$CASE_PATH/unit-tests.log"; then
+  expect passes sanitizers 'PASS: no token';
+  if grep -rqF not-a-token build bin "$CASE_PATH/unit-tests.log" "$CASE_PATH/sanitizers.log"; then
     report "the token is in a file.";
   fi;
 }
