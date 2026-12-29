@@ -202,6 +202,13 @@ static int answers_in_sums(const char *text, double value, int count) {
   count += rules_is_ready(count);
   count += (isdigit(text[8]) && isalpha(text[9])) ? 2 : 3;
   count += rules_print("a", isdigit(text[10]));
+  count -= isalnum(text[12]);
+  count *= isblank(text[13]);
+  count = (iscntrl(text[14]) < count) ? 7 : 8;
+  count = (0 < isinf(value)) ? 5 : 6;
+  count = rules_print("b", count += isxdigit(text[15]), 2);
+  count = rules_count(isgraph(text[16])) + 1;
+  count = rules_counts[0](isprint(text[17])) + 1;
   if (count + 1 > 2 && isdigit(text[11]) && -count < 3) {
     count = 4;
   }

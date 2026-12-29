@@ -826,8 +826,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 215 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 189 of 216 planted mistakes. Found means that a message is about
+The self-test holds 217 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 190 of 217 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -842,7 +842,7 @@ Bug reports and pull requests are welcome.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 216 mistakes. To try a change on a library before it is released:
+about the 217 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

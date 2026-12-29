@@ -53,3 +53,9 @@ src/rules_for_forms.c:196: isupper() answers yes with any number but 0, such as 
 src/rules_for_forms.c:197: isspace() answers yes with any number but 0, such as 2048: write (isspace(...) ? 1 : 0) where its answer is a number.
 src/rules_for_forms.c:198: isfinite() answers yes or no: write isfinite(...) or !isfinite(...), without a comparison.
 src/rules_for_forms.c:198: signbit() answers yes with any number but 0, such as 2048: write (signbit(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:205: isalnum() answers yes with any number but 0, such as 2048: write (isalnum(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:206: isblank() answers yes with any number but 0, such as 2048: write (isblank(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:207: iscntrl() answers yes with any number but 0, such as 2048: write (iscntrl(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:208: isinf() answers yes or no: write isinf(...) or !isinf(...), without a comparison.
+src/rules_for_forms.c:209: isxdigit() answers yes with any number but 0, such as 2048: write (isxdigit(...) ? 1 : 0) where its answer is a number.
+src/rules_for_forms.c:209: set one variable in each statement, and nothing else.
