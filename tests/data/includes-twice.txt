@@ -1,0 +1,8 @@
+README.md:18: remove this line: the file includes <limits.h> already
+src/passed_on.c:3: remove this line: the file includes "passing.h" already
+src/wrong.c:6: remove this line: the file includes <float.h> already
+src/wrong.c:7: remove this line: the file includes <stdio.h> already
+src/wrong.c:3: remove this line: the file uses no name of <stdio.h>, and compiles without it
+src/wrong_branch.c:4: remove this line: the file includes <limits.h> already
+src/wrong_branch.c:6: remove this line: the file includes <limits.h> already
+src/wrong.h:7: remove this line: the file includes <limits.h> already

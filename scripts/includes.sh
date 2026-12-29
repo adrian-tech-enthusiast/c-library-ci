@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # @file includes.sh
-# @brief Lists the headers that a C file includes and doesn't use, those out of their order, and
-#   those that it uses and doesn't include.
+# @brief Lists the headers that a C file includes and doesn't use, those that it includes twice,
+#   those out of their order, and those that it uses and doesn't include.
 #
 # A line #include is named when both hold:
 # - No name that the header declares stands in the file's code. A word counts as a name
@@ -18,7 +18,10 @@
 # - size_t and NULL come with many system headers. For one other than <stddef.h>, they
 #   are a use only when no other system header of the file has them.
 #
-# A line is also named when it stands too far down. The headers of the system come first,
+# A line is also named when the file has the same header further up already. The branches of an
+# #if can each have a line for it, because only one of them is read.
+#
+# So is a line that stands too far down. The headers of the system come first,
 # then those of other libraries, in <>, and then the ones of this library, in "".
 #
 # A header is named as missing when the file uses a name that C11 has in this header, and
@@ -48,6 +51,7 @@
 export LC_ALL=C;
 
 INCLUDE_LINE_PATTERN='^[[:blank:]]*#[[:blank:]]*include[[:blank:]]*(<[^>]+>|"[^"]+")';
+BRANCH_PATTERN='^[[:blank:]]*#[[:blank:]]*(if|ifdef|ifndef|elif|else|endif)([^A-Za-z0-9_]|$)';
 PLACE_PATTERN='^#line ([0-9]+) "(.+)"$';
 # Where the compiler says which file the next lines are from. The number 3 stands
 # behind the ones of the system.
@@ -499,6 +503,51 @@ find_missing_headers() {
   done;
 }
 
+# Function to name each line for a header that the file has already at that place, and to take
+# it out. It reads the arrays of tokens.sh.
+#
+# A branch of an #if begins with the headers from before the #if, and so do the lines behind
+# its end: nobody knows which branch was read. The guard of a header is an #if too, and the
+# lines in it are of one branch.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   remove_repeated_headers src/csv.c;
+remove_repeated_headers() {
+  local file=$1;
+  local i=0;
+  local index=0;
+  local header='';
+  local included=' ';
+  local included_before=();
+  for i in "${!TOKEN_KINDS[@]}"; do
+    if [ "${TOKEN_KINDS[i]}" != 'directive' ]; then
+      continue;
+    fi;
+    if [[ "${TOKEN_TEXTS[i]}" =~ $INCLUDE_LINE_PATTERN ]]; then
+      header=${BASH_REMATCH[1]};
+      index=$((TOKEN_LINES[i] - 1));
+      if [[ "$included" == *" $header "* ]]; then
+        report_line "$file" "$index" "remove this line: the file includes $header already";
+        unset 'INCLUDED_HEADERS[index]';
+        FILE_LINES[index]='';
+      fi;
+      included+="$header ";
+    elif [[ "${TOKEN_TEXTS[i]}" =~ $BRANCH_PATTERN ]]; then
+      case "${BASH_REMATCH[1]}" in
+        if*) included_before+=("$included") ;;
+        el*) included=${included_before[-1]} ;;
+        endif)
+          included=${included_before[-1]};
+          unset 'included_before[-1]';
+          ;;
+      esac;
+    fi;
+  done;
+}
+
 # Function to check a file.
 #
 # A line that is named is taken out before the next one is looked at. So of two headers
@@ -525,6 +574,7 @@ check_file() {
   fi;
   read_tokens "$file" || return 1;
   find_include_lines;
+  remove_repeated_headers "$file";
   find_missing_headers "$file";
   used_names=$(list_used_names);
   for i in "${!INCLUDED_HEADERS[@]}"; do
