@@ -1539,7 +1539,7 @@ run_clang_check() {
     print_failures "$build_path/run.txt";
     tail -n 20 "$build_path/errors.txt" >&2;
     last_line=$(tail -n 1 "$build_path/run.txt");
-    fail "the tests pass with gcc's sanitizers, and not with clang's check for undefined behavior. It stops a program without a word at a mistake such as an address that is made from NULL, and the mistake comes after the last line that the tests printed: $last_line";
+    fail "the tests pass with gcc's sanitizers, and not with clang's check for undefined behavior. It stops a program without a word at a mistake, such as an address that is made from NULL. When no check of the tests failed, the mistake comes after the last line that they printed: $last_line";
   fi;
   echo "The tests passed with clang's check too.";
 }

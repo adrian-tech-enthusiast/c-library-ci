@@ -697,7 +697,7 @@ computes like this.
 Each program of the tests, and each example of the README, gets 12 GB of memory at most, in every
 job: one that never stops asking for more would otherwise take the whole machine's.
 `MEMORY_LIMIT=20` makes it 20. A lower limit of your own stays, and so does a `hard_rss_limit_mb` in
-`ASAN_OPTIONS`, which is the limit of the `sanitizers` job, and in `TSAN_OPTIONS` for
+`ASAN_OPTIONS`, which is the limit of gcc's part of the `sanitizers` job, and in `TSAN_OPTIONS` for
 `thread-sanitizer`.
 
 Every job but the last step of `unit-tests` runs the tests in the library's folder.

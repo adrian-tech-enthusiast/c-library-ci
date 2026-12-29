@@ -1971,14 +1971,17 @@ case_the_digits_of_a_long_double() {
   expect_failures 'valgrind' 'FAIL: the digits of a long double';
 }
 
-# A block that is only asked for counts, but the sanitizers count what is used.
+# A block that is only asked for counts, but gcc's sanitizers count what is used. The second part
+# of their job, with clang's check, counts as the other jobs do.
 case_the_memory_limit() {
   # The compiler would remove a block that nothing uses, so print where it is.
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  char *block = malloc(2000000000);\n  printf("%p\\n", (void *)block);\n  failures += check("2 GB of memory", block != NULL);\n  free(block);';
   expect_failures '';
 
   export MEMORY_LIMIT=1;
-  expect_failures 'unit-tests valgrind coverage' 'It had at most 1 GB of memory.';
+  expect_failures 'unit-tests sanitizers valgrind coverage' 'It had at most 1 GB of memory.';
+  expect_lines sanitizers 'PASS: 2 GB of memory' 1;
+  expect_lines sanitizers 'FAIL: 2 GB of memory' 1;
   export MEMORY_LIMIT=1.5;
   expect_failures "$CHECKS" 'MEMORY_LIMIT must be';
 }
@@ -2118,7 +2121,7 @@ case_a_number_too_large_for_an_int() {
 # gcc's part of the job passes, and clang's stops the program. The message has the last line.
 case_an_address_made_from_null() {
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const int *numbers = NULL;\n  size_t place = strtoul("3", NULL, 10);\n  const int *number = &numbers[place];\n  printf("%d\\n", number == NULL);';
-  expect_failures 'sanitizers' 'the mistake comes after the last line that the tests printed: PASS: no memory gives NULL';
+  expect_failures 'sanitizers' 'the mistake comes after the last line that they printed: PASS: no memory gives NULL';
   expect_lines sanitizers 'PASS: no place for the sum is refused' 1;
   replace tests/main.c 'strtoul("3", NULL, 10)' 'strtoul("0", NULL, 10)';
   expect passes sanitizers "The tests passed with clang's check too.";
