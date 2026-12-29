@@ -241,7 +241,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
-| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */`. In a doc comment, an empty line stands above the first `@param`, above `@return` and above `@var` |
+| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */`. In a doc comment, an empty line stands above the first `@param`, above `@return` and above `@var`. No doc comment stands right in front of another one: the first would describe nothing. An introduction to a group of functions has an empty line under it |
 | Empty lines | one above a comment that starts a new step of a function, as between two paragraphs, and one above the first field of a struct with its doc comment. A comment at the start of a block or in a list needs none. None beside another brace, and never two in a row |
 | Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
@@ -826,7 +826,7 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 ## What the checks find
 
 The self-test holds 215 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 188 of 215 planted mistakes. Found means that a message is about
+a name in capitals. The checks find 189 of 216 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -841,7 +841,7 @@ Bug reports and pull requests are welcome.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 215 mistakes. To try a change on a library before it is released:
+about the 216 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

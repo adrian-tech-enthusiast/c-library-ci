@@ -132,6 +132,7 @@ src/more_wrong_style.c:320: write a list without spaces inside: {1, 2}.
 src/more_wrong_style.c:336: the doc comment has 0 @param, and the function 1 parameters.
 src/more_wrong_style.c:336: the doc comment says "@return ": write "@return char**".
 src/more_wrong_style.c:349: the doc comment says "@return ": write "@return int".
+src/more_wrong_style.c:356: this comment describes nothing, because another one follows it: delete it, or put it back above its function.
 src/more_wrong_style.c:367: put a space before the text of the comment.
 src/more_wrong_style.c:374: write */ on a line of its own.
 src/more_wrong_style.c:376: write /** {@inheritdoc} */ on one line.

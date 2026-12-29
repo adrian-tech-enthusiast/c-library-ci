@@ -276,3 +276,34 @@ struct rules_values {
    */
   int count;
 };
+
+/** {@inheritdoc} */
+/**
+ * What a run counts.
+ */
+struct rules_counts {
+
+  /**
+   * This was the comment of a field that is gone.
+   */
+  /**
+   * How many there are.
+   *
+   * @var int count.
+   */
+  int count;
+};
+
+/**
+ * The two values below belong together. An empty line parts this from the first.
+ */
+
+/**
+ * The smaller one.
+ */
+static const int smaller_value = 1;
+
+/**
+ * The larger one.
+ */
+static const int larger_value = 2;

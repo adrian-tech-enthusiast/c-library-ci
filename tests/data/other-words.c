@@ -37,4 +37,3 @@ int example_mark(char mark, unsigned flags) {
   // It isn't AndThis's name.
   return mark == '\'' && flags == 0xFFu && example_text[0] == 'A' && flags > EXAMPLE_SIZE_TWO;
 }
-/** {@inheritdoc} */

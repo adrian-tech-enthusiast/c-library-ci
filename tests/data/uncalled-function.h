@@ -21,17 +21,3 @@ static inline int example_twice(int number) {
  *   The same number.
  */
 int example_one(int number);
-
-/**
- * Add two numbers whose sum may not fit.
- *
- * @param int first
- *   The first number.
- * @param int second
- *   The second number.
- * @param int *sum
- *   Receives the sum.
- *
- * @return int
- *   0 on success, otherwise 1.
- */
