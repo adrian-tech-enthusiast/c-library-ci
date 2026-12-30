@@ -3549,6 +3549,7 @@ case_a_citation_behind_the_readme() {
 # The box of the license holds the author's name with its accents, and it is no doc comment. It
 # may stand in the first lines of a file only, and nothing else has an accent.
 case_the_box_of_a_file() {
+  local fence='```';
   printf '/**\n * @file planted.c\n * @brief Hold a number of Adri\xC3\xA1n.\n */\n' > src/planted.c;
   add_box src/planted.c;
   # The first line under the box is checked again.
@@ -3567,9 +3568,17 @@ case_the_box_of_a_file() {
   printf '/**\n  +---+\n  | Adri\xC3\xA1n |\n*/\n' > src/planted.c;
   printf '%s\n' 'src/planted.c:3: write only ASCII: the line holds the byte 0xC3.' > "$CASE_PATH/expected.txt";
   expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
-  printf '%s\n' '/*' '  +---+' '  A number.' '*/' > src/planted.c;
   printf '%s\n' 'src/planted.c:1: write // for a step or a note, and /** ... */ for the rest; never /* ... */.' > "$CASE_PATH/expected.txt";
+  printf '%s\n' '/*' '  +---+' '  A number.' '*/' > src/planted.c;
   expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+  printf '%s\n' '/*' '  | A number |' '*/' > src/planted.c;
+  expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+  # The box of one example hides nothing in the next one.
+  printf '%s\n' "${fence}c" > words.md;
+  sed '/^\*\/$/q' include/example.h >> words.md;
+  printf '%s\n' '' 'int number = 1;' "$fence" '' "${fence}c" '/*' '  | A number |' '*/' "$fence" >> words.md;
+  printf '%s\n' 'words.md:21: write // for a step or a note, and /** ... */ for the rest; never /* ... */.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" words.md;
 }
 
 # Where a box differs, the message names the line. A name with an accent has a line as long as
