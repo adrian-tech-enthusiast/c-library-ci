@@ -1,5 +1,18 @@
 #!/bin/bash
 #
+# +----------------------------------------------------------------------+
+# | Copyright 2026 Adrián Morelos                                        |
+# +----------------------------------------------------------------------+
+# | This source file is subject to the Apache License 2.0 that is        |
+# | bundled with this package in the file LICENSE, and is available      |
+# | through the World Wide Web at                                        |
+# | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+# |                                                                      |
+# | SPDX-License-Identifier: Apache-2.0                                  |
+# +----------------------------------------------------------------------+
+# | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+# +----------------------------------------------------------------------+
+
 # @file license.sh
 # @brief Checks that a library under Apache-2.0 has its license, and names its author in every file.
 #
@@ -12,8 +25,8 @@
 #   changed text is another license, and no program would know it.
 # - NOTICE has four lines: the library's name, the copyright, the author's page and the
 #   library's page. Everybody who passes the library on carries it, so it holds nothing else.
-# - The first comment of each file ends with the copyright of NOTICE and the short name of
-#   the license.
+# - Each file starts with a box that has the copyright and the author's page of NOTICE, where the
+#   license stands, and its short name. An empty line stands under it.
 # - The README says what the license allows, how to credit the library, and under which terms a
 #   contribution comes in.
 # - CITATION.cff has the same for a program that writes a list of references, and the version
@@ -27,14 +40,11 @@
 # Arguments:
 #   $1    - The library's name.
 #   $2    - The README.
-#   $3... - The files that need the two lines. The other files stand in the folder that it runs in.
+#   $3... - The files that need the box. The other files stand in the folder that it runs in.
 #
 # Environment:
 #   RELEASE_VERSION  the version of the release that gets its files now, such as 1.2.0; empty
 #                    when there is none
-#
-# Copyright 2026 Adrián Morelos
-# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, so a name may have any letter.
 export LC_ALL=C;
@@ -45,13 +55,18 @@ LICENSE_ADDRESS='https://www.apache.org/licenses/LICENSE-2.0.txt';
 LICENSE_SHA256='cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
 # What the text of the license has, also when somebody changed a part of it.
 LICENSE_PATTERN='^[[:blank:]]*Apache License[[:blank:]]*$';
-SPDX_LINE="SPDX-License-Identifier: $LICENSE_NAME";
-COPYRIGHT_PATTERN='^Copyright ([0-9]{4}-)?[0-9]{4} [^[:blank:]].*$';
+COPYRIGHT_PATTERN='^Copyright ([0-9]{4}-)?[0-9]{4} ([^[:blank:]].*)$';
 PAGE_PATTERN='^https://[^[:blank:]]+$';
 VERSION_PATTERN=$'\nversion: ([0-9]+\\.[0-9]+\\.[0-9]+)\n';
 # The line of the README's installation that names the version.
 INSTALLED_PATTERN='^[[:blank:]]*VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$';
 NOTICE_LINE_COUNT=4;
+
+# The box: the letters between "| " and "|", the line that has the license's short name, and a border.
+ROW_LENGTH=69;
+SPDX_TAG='SPDX-License-Identifier:';
+BOX_PATTERN="^(  |# )\\| $SPDX_TAG";
+BORDER_PATTERN='^(  |# )\+-';
 
 # The parts of the README, and what each one has to hold.
 HEADING_PATTERN='^##?[[:blank:]]';
@@ -90,8 +105,8 @@ check_license() {
   fi;
 }
 
-# Function to check the four lines of NOTICE, and to keep the copyright and the library's page for
-# the other files.
+# Function to check the four lines of NOTICE, and to keep the copyright, the author and the two
+# pages for the other files.
 #
 # Usage:
 #   check_notice;
@@ -107,10 +122,13 @@ check_notice() {
   fi;
   if [[ "${lines[1]:-}" =~ $COPYRIGHT_PATTERN ]]; then
     COPYRIGHT_LINE=${lines[1]};
+    AUTHOR=${BASH_REMATCH[2]};
   else
     report NOTICE:2 'write the copyright, as in "Copyright 2026 Ada Lovelace".';
   fi;
-  if ! [[ "${lines[2]:-}" =~ $PAGE_PATTERN ]]; then
+  if [[ "${lines[2]:-}" =~ $PAGE_PATTERN ]]; then
+    AUTHOR_PAGE=${lines[2]};
+  else
     report NOTICE:3 "write the address of the author's page, which starts with https://.";
   fi;
   if [[ "${lines[3]:-}" =~ $PAGE_PATTERN && "${lines[3]}" == *[/#]"$NAME" ]]; then
@@ -123,56 +141,103 @@ check_notice() {
   fi;
 }
 
-# Function to give the last two lines of the first comment of a file, without the signs of the
-# comment. The comment of a C file begins in its first line. In a script or a workflow, it is
-# all lines from the first one on that begin with a "#".
+# Function to put a text between the two sides of the box. A letter with an accent has more than
+# one byte, and it counts once.
+#
+# Arguments:
+#   $1 - The text.
+#
+# Usage:
+#   add_row 'Copyright 2026 Ada Lovelace';
+add_row() {
+  local text=$1;
+  local letters=${text//[$'\x80'-$'\xBF']/};
+  local padding='';
+  if [ "${#letters}" -lt "$ROW_LENGTH" ]; then
+    printf -v padding '%*s' "$((ROW_LENGTH - ${#letters}))" '';
+  fi;
+  BOX+=("| $text$padding|");
+}
+
+# Function to build the box that each file starts with, from the copyright and the author's page
+# of NOTICE. It has the form of the one in the sources of PHP.
+#
+# Usage:
+#   build_box;
+build_box() {
+  local border='';
+  printf -v border '%*s' "$((ROW_LENGTH + 1))" '';
+  border="+${border// /-}+";
+  BOX=("$border");
+  add_row "$COPYRIGHT_LINE";
+  BOX+=("$border");
+  add_row 'This source file is subject to the Apache License 2.0 that is';
+  add_row 'bundled with this package in the file LICENSE, and is available';
+  add_row 'through the World Wide Web at';
+  add_row '<https://www.apache.org/licenses/LICENSE-2.0>.';
+  add_row '';
+  add_row "$SPDX_TAG $LICENSE_NAME";
+  BOX+=("$border");
+  add_row "Author: $AUTHOR <$AUTHOR_PAGE>";
+  BOX+=("$border");
+}
+
+# Function to check that a file starts with the box, has it once, and an empty line under it.
 #
 # Arguments:
 #   $1 - The file.
 #
 # Usage:
-#   read_first_comment src/example.c;
-#   echo "${LAST_LINES[@]}";
-read_first_comment() {
+#   check_file src/example.c;
+check_file() {
   local file=$1;
-  local line='';
-  local start='#';
-  local is_first=1;
-  LAST_LINES=('' '');
+  local index=0;
+  local start=0;
+  local is_at_start=0;
+  local lines=();
+  local expected=("${BOX[@]/#/# }");
+  local places=();
+  mapfile -t lines < "$file";
   if [[ "$file" == *.[ch] ]]; then
-    start=' *';
+    expected=('/*' "${BOX[@]/#/  }" '*/');
+    start=1;
+  elif [[ "${lines[0]:-}" == '#!'* ]]; then
+    expected=("${lines[0]}" '#' "${expected[@]}");
+    start=2;
   fi;
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [[ "$is_first" -eq 1 && "$start" == ' *' ]]; then
-      is_first=0;
-      if [[ "$line" != '/*'* || "$line" == *'*/'* ]]; then
-        return;
-      fi;
-      continue;
-    fi;
-    if [[ "$line" == *'*/'* && "$start" == ' *' ]] || [[ "$line" != "$start"* ]]; then
-      return;
-    fi;
-    line=${line#"$start"};
-    LAST_LINES=("${LAST_LINES[1]}" "${line# }");
-  done < "$file";
-}
 
-# Function to check that the first comment of each file ends with the two lines.
-#
-# Arguments:
-#   $1... - The files.
-#
-# Usage:
-#   check_files src/example.c .github/build.sh;
-check_files() {
-  local file='';
-  for file in "$@"; do
-    read_first_comment "$file";
-    if [[ "${LAST_LINES[0]}" != "$COPYRIGHT_LINE" || "${LAST_LINES[1]}" != "$SPDX_LINE" ]]; then
-      report "$file" "end the first comment with these two lines: \"$COPYRIGHT_LINE\" and \"$SPDX_LINE\".";
+  # The line with the short name of the license tells where a box is.
+  for index in "${!lines[@]}"; do
+    if [[ "${lines[index]}" =~ $BOX_PATTERN ]]; then
+      places+=("$((index + 1))");
     fi;
   done;
+  if [ "${#places[@]}" -eq 0 ]; then
+    report "$file" "start the file with the box of the license: it names the author, and says where the license stands.";
+    return;
+  fi;
+  for ((index = 0; index <= start; index++)); do
+    if [[ "${lines[index]:-}" =~ $BORDER_PATTERN ]]; then
+      is_at_start=1;
+    fi;
+  done;
+  if [ "$is_at_start" -eq 0 ]; then
+    report "$file:${places[0]}" 'move this box to the start of the file.';
+    return;
+  fi;
+  for index in "${!expected[@]}"; do
+    if [ "${lines[index]:-}" != "${expected[index]}" ]; then
+      report "$file:$((index + 1))" "write this line of the box as \"${expected[index]}\".";
+      return;
+    fi;
+  done;
+  index=${#expected[@]};
+  if [[ -n "${lines[index]:-}" || -z "${lines[index + 1]:-}" ]]; then
+    report "$file:$((index + 1))" 'leave one empty line under the box.';
+  fi;
+  if [ "${#places[@]}" -gt 1 ]; then
+    report "$file:${places[1]}" 'leave out this box: the file starts with one.';
+  fi;
 }
 
 # Function to check that a section of the README is there, and holds some texts.
@@ -270,9 +335,11 @@ shift 2;
 RELEASE_VERSION=${RELEASE_VERSION:-};
 STATUS=0;
 COPYRIGHT_LINE='';
+AUTHOR='';
+AUTHOR_PAGE='';
 LIBRARY_PAGE='';
 INSTALLED_VERSION='';
-LAST_LINES=();
+BOX=();
 declare -A SECTIONS=();
 
 if [[ -e LICENSE || ! -e NOTICE ]] && ! grep -qsE "$LICENSE_PATTERN" LICENSE; then
@@ -280,8 +347,11 @@ if [[ -e LICENSE || ! -e NOTICE ]] && ! grep -qsE "$LICENSE_PATTERN" LICENSE; th
 fi;
 check_license;
 check_notice;
-if [ -n "$COPYRIGHT_LINE" ]; then
-  check_files "$@";
+if [[ -n "$COPYRIGHT_LINE" && -n "$AUTHOR_PAGE" ]]; then
+  build_box;
+  for file in "$@"; do
+    check_file "$file";
+  done;
 fi;
 if [ -r "$README" ]; then
   check_readme;

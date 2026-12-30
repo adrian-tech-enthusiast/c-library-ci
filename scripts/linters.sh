@@ -1,5 +1,18 @@
 #!/bin/bash
 #
+# +----------------------------------------------------------------------+
+# | Copyright 2026 Adrián Morelos                                        |
+# +----------------------------------------------------------------------+
+# | This source file is subject to the Apache License 2.0 that is        |
+# | bundled with this package in the file LICENSE, and is available      |
+# | through the World Wide Web at                                        |
+# | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+# |                                                                      |
+# | SPDX-License-Identifier: Apache-2.0                                  |
+# +----------------------------------------------------------------------+
+# | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+# +----------------------------------------------------------------------+
+
 # @file linters.sh
 # @brief Lists what clang-tidy and cppcheck find in C files.
 #
@@ -23,9 +36,6 @@
 #            -march
 #
 # It ends with 1 when there is a finding, and when it can't do its work.
-#
-# Copyright 2026 Adrián Morelos
-# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character.
 export LC_ALL=C;
