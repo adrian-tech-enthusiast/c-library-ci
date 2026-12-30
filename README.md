@@ -238,11 +238,11 @@ The unit tests job also refuses code that is written in more than one way:
 | Indentation | 2 spaces for each level, no tabs, nothing at the end of a line |
 | The `*` of a result | at its type: `char* name(void)`, `const char* const* names(void)`, `FILE* (*open_function)(const char *path)`. So a reader sees what the function gives back |
 | Every other pointer, casts, blocks | `char *name`, `(int)value`, `if (ready) {`, `} else {`, and `malloc()` without a cast. The `{` stands at the end of a line, except under a `#pragma omp` |
-| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Whoever opens the file knows at once whether it is the right one. An empty line follows, and the file ends without one |
+| The start of a file | each `.c` and `.h` file, also in `tests/`, starts with a block that has `@file` with the file's name and `@brief` with a sentence about what stands in it. In a header, the include guard may come first. Only [the box of the license](#the-license) stands above. Whoever opens the file knows at once whether it is the right one. An empty line follows, and the file ends without one |
 | Headers | one include guard with the file's name, `JSON_H` for `json.h`, and `#endif // JSON_H` at the end |
 | Includes | quotes for the library's own headers, and `<word.h>` for every other one |
 | Structs, unions and enums | each has a name |
-| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */`. In a doc comment, an empty line stands above the first `@param`, above `@return` and above `@var`. No doc comment stands right in front of another one: the first would describe nothing. An introduction to a group of functions has an empty line under it |
+| Comments | outside a function `/** ... */`, with `/**` and ` */` on lines of their own; inside one, and at the end of a line, `//`. Such a note stands one space behind the code. Never `/* ... */`, except for the box of the license. In a doc comment, an empty line stands above the first `@param`, above `@return` and above `@var`. No doc comment stands right in front of another one: the first would describe nothing. An introduction to a group of functions has an empty line under it |
 | Empty lines | one above a comment that starts a new step of a function, as between two paragraphs, and one above the first field of a struct with its doc comment. A comment at the start of a block or in a list needs none. None beside another brace, and never two in a row |
 | Functions | each has a doc comment above it, or `/** {@inheritdoc} */` when a header has it. In a header, its declaration has one. The block starts with what the function does, as an order: "Count the values", not "Counts the values", "The number of values" or "Whether a value is there" |
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
@@ -251,7 +251,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
 | Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
-| Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in the line of [the copyright](#the-license) |
+| Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in [the box of the license](#the-license) |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
 The check knows an order by its first word: a capital and small letters, not one `s` at the end, and
@@ -404,21 +404,33 @@ this. A library with another license is left as it is.
 |---|---|
 | `LICENSE` | the text of <https://www.apache.org/licenses/LICENSE-2.0.txt>, byte for byte |
 | `NOTICE` | four lines: the library's name, the copyright, the author's page and the library's page. Everybody who passes the library on carries this file, so it holds nothing else |
-| each `.c` and `.h` file, each script and each workflow | the line of the copyright, as in `NOTICE`, and `SPDX-License-Identifier: Apache-2.0`, at the end of the first comment. A single file can be copied too, and it still says whose it is |
-| `README.md` | in `## Contributing`, that a contribution comes under Apache-2.0 too. In `## License`, what somebody may do, what has to stay and how to credit the library, with links to `LICENSE`, `NOTICE` and `CITATION.cff` |
+| each `.c` and `.h` file, each script and each workflow | the box below, in its first lines, with the copyright and the author's page of `NOTICE`. A single file can be copied too, and it still says whose it is |
+| `README.md` | in `## Contributing`, that a contribution comes under Apache-2.0 too. In `## License`, what somebody may do, what has to stay, that a changed file says so, and how to credit the library, with links to `LICENSE`, `NOTICE` and `CITATION.cff` |
 | `CITATION.cff` | the same for a program that writes a list of references, in the [Citation File Format](https://citation-file-format.github.io) 1.2.0, with the version that the README installs, in its line `VERSION=v1.2.0`. GitHub shows it under "Cite this repository" |
 
-[The example](example/) has all of them. A source starts like this:
+[The example](example/) has all of them. A C file starts with this box, as the sources of PHP do. An
+empty line stands under it, and then the comment with `@file`:
 
 ```text
-/**
- * @file example.c
- * @brief The two functions of the library, with every check of what they get.
- *
- * Copyright 2026 Ada Lovelace
- * SPDX-License-Identifier: Apache-2.0
- */
+/*
+  +----------------------------------------------------------------------+
+  | Copyright 2026 Ada Lovelace                                          |
+  +----------------------------------------------------------------------+
+  | This source file is subject to the Apache License 2.0 that is        |
+  | bundled with this package in the file LICENSE, and is available      |
+  | through the World Wide Web at                                        |
+  | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+  |                                                                      |
+  | SPDX-License-Identifier: Apache-2.0                                  |
+  +----------------------------------------------------------------------+
+  | Author: Ada Lovelace <https://example.org/ada>                       |
+  +----------------------------------------------------------------------+
+*/
 ```
+
+In a script or a workflow, `# ` stands in front of each line instead, without the `/*` and the `*/`.
+A script keeps `#!/bin/bash` as its first line, with a `#` alone under it. The job compares every
+line of the box, and the log says how the first wrong one has to be.
 
 A release gets its files only when the version in `CITATION.cff` is the one of its tag. `LICENSE`
 and `NOTICE` are attached beside the library, and `.github/build.sh install` copies them to
@@ -745,6 +757,10 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
+**From v1.32.0 to v1.33.0,** nothing changes for a library that keeps its license. Under Apache-2.0,
+each file starts with [the box of the license](#the-license), and the two lines at the end of its
+first comment go.
+
 **From v1.31.0 to v1.32.0,** nothing changes for a library that keeps its license. One that moves to
 Apache-2.0 needs [these files and lines](#the-license) in the same pull request, and the log names
 each one that is missing. From then on, the version stands in `CITATION.cff` too, and the pull
@@ -868,8 +884,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 241 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 214 of 241 planted mistakes. Found means that a message is about
+The self-test holds 248 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 221 of 248 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -886,7 +902,7 @@ What you send in comes under Apache-2.0 too, as section 5 of the license says.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 241 mistakes. To try a change on a library before it is released:
+about the 248 mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
@@ -896,7 +912,8 @@ C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh
 
 [Apache License 2.0](LICENSE), from v1.32.0 on. You may use, change and pass on these scripts, also
 in a project that is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have to
-stay with them. The versions before stay under the GNU General Public License v3.0.
+stay with them, and a file that you change has to say so. The versions before stay under the GNU
+General Public License v3.0.
 
 To credit the scripts, name them with their author and their address:
 

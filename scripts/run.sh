@@ -1,5 +1,18 @@
 #!/bin/bash
 #
+# +----------------------------------------------------------------------+
+# | Copyright 2026 Adrián Morelos                                        |
+# +----------------------------------------------------------------------+
+# | This source file is subject to the Apache License 2.0 that is        |
+# | bundled with this package in the file LICENSE, and is available      |
+# | through the World Wide Web at                                        |
+# | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+# |                                                                      |
+# | SPDX-License-Identifier: Apache-2.0                                  |
+# +----------------------------------------------------------------------+
+# | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+# +----------------------------------------------------------------------+
+
 # @file run.sh
 # @brief Runs one job on a C library: a check, or one of its release's steps.
 #
@@ -45,9 +58,6 @@
 #   GH_TOKEN        the token that reads the private pins, and that attaches
 #                   the release files
 #   PREFIX          where the install job copies to; /usr/local by default
-#
-# Copyright 2026 Adrián Morelos
-# SPDX-License-Identifier: Apache-2.0
 
 # The library's folder and the job.
 PROJECT_PATH=$(readlink -f "$1");

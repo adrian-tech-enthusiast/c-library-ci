@@ -1,5 +1,18 @@
 #!/bin/bash
 #
+# +----------------------------------------------------------------------+
+# | Copyright 2026 Adrián Morelos                                        |
+# +----------------------------------------------------------------------+
+# | This source file is subject to the Apache License 2.0 that is        |
+# | bundled with this package in the file LICENSE, and is available      |
+# | through the World Wide Web at                                        |
+# | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+# |                                                                      |
+# | SPDX-License-Identifier: Apache-2.0                                  |
+# +----------------------------------------------------------------------+
+# | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+# +----------------------------------------------------------------------+
+
 # @file self-test.sh
 # @brief Checks that each job passes on a sound library and fails on a faulty one.
 #
@@ -15,9 +28,6 @@
 #
 # Environment:
 #   CASE_SECONDS    the time one case may take; 300 by default
-#
-# Copyright 2026 Adrián Morelos
-# SPDX-License-Identifier: Apache-2.0
 
 # Find the repository, and make a folder for the cases. This script starts itself again for
 # each case, and then CASES_PATH names the folder that is there already. The case itself
@@ -345,6 +355,23 @@ drop_license() {
   rm LICENSE NOTICE;
 }
 
+# Function to start files of a case with the box of the license, as the example's files have it.
+#
+# Arguments:
+#   $1... - The files, in C.
+#
+# Usage:
+#   add_box include/extra.h;
+add_box() {
+  local file='';
+  for file in "$@"; do
+    sed '/^\*\/$/q' "$REPOSITORY_PATH/example/src/example.c" > "$CASE_PATH/box.txt";
+    echo >> "$CASE_PATH/box.txt";
+    cat "$file" >> "$CASE_PATH/box.txt";
+    cp "$CASE_PATH/box.txt" "$file";
+  done;
+}
+
 # Function to take the example code out of the README, and leave the other sections.
 #
 # Usage:
@@ -622,22 +649,22 @@ case_a_readme_example_that_reads_a_file() {
   printf '%s\n' '' '## A file' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(void) {' '  FILE *file = fopen("words.txt", "r");' '  if (file == NULL) {' \
     '    fprintf(stderr, "Error: there is no words.txt.\n");' '    return EXIT_FAILURE;' '  }' '  int letter = getc(file);' '  printf("%c\n", letter);' '  fprintf(stderr, "Now the input:\n");' '  letter = getchar();' '  printf("%c\n", letter);' \
     '  fclose(file);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'With this file:' '' "${fence}text" 'word' "$fence" '' 'it prints:' '' "${fence}text" 'w' 'Now the input:' 'w' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
   expect_lines unit-tests 'Error: there is no words.txt.' 1;
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
-  expect passes unit-tests "==> README.md: example 2, on line 70, isn't compared: it ends with an error here";
+  expect passes unit-tests "==> README.md: example 2, on line 71, isn't compared: it ends with an error here";
   replace .github/library.conf 'FAILING_EXAMPLES="2"' 'SPECIAL_EXAMPLES="2 reads words.txt: the reader has to bring the words."';
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
 
   # It is compared too when it ends with an error, because it has all that it needs.
   replace README.md $'  fclose(file);\n  return EXIT_SUCCESS;' $'  fclose(file);\n  return EXIT_FAILURE;';
-  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md $'Now the input:\nw' $'Now the input:\nx';
-  expect fails unit-tests "README.md: example 2, on line 70, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 71, doesn't print what the README shows.";
   sed -i '/^With this file:/,$d' README.md;
-  expect fails unit-tests 'README.md: example 2, on line 70, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
+  expect fails unit-tests 'README.md: example 2, on line 71, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
 }
 
 # Each command of the block is a run of the program. One of them ends with an error.
@@ -646,11 +673,11 @@ case_a_readme_example_with_commands() {
   printf '%s\n' '' '## A program' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(int argc, char *argv[]) {' '  if (argc < 2) {' '    fprintf(stderr, "Error: a word is missing.\n");' \
     '    return EXIT_FAILURE;' '  }' '  printf("%d: %s\n", argc, argv[argc - 1]);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'It answers:' '' "${fence}console" '$ ./words one two' '3: two' '' \
     '$ ./words' 'Error: a word is missing.' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 70, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md '3: two' '2: two';
-  expect fails unit-tests "README.md: example 2, on line 70, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 71, doesn't print what the README shows.";
   replace README.md '$ ./words one two' '$ ./words "one two"';
   expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
 
@@ -661,7 +688,7 @@ case_a_readme_example_with_commands() {
   # Without a command the example can't run, and a reason doesn't change that.
   sed -i 's/^\$ \.\/words/% .\/words/' README.md;
   echo 'SPECIAL_EXAMPLES="2 differs: it changes each time."' >> .github/library.conf;
-  expect fails unit-tests 'README.md: example 2, on line 70, has a console block without a command';
+  expect fails unit-tests 'README.md: example 2, on line 71, has a console block without a command';
 }
 
 # A program that prints for ever fills no disk, and an endless line doesn't fill the log.
@@ -1768,7 +1795,7 @@ case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
   replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
-  expect_failures 'unit-tests' "src/example.c:14: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:26: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1918,7 +1945,7 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:28: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:40: malloc() has one place: take liballocator.';
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
@@ -2019,7 +2046,7 @@ case_a_header_only_library() {
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
   printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return (example_double(2) == 4) ? 0 : 1;' '}' >> tests/main.c;
-  sed -i "s|^ \* @brief .*|&\n *\n * Copyright 2026 Adrián Morelos\n * SPDX-License-Identifier: Apache-2.0|" include/example.h tests/main.c;
+  add_box include/example.h tests/main.c;
   expect_failures '';
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.so;
@@ -2521,8 +2548,8 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:60: never run: return number;';
-  expect fails coverage '  include/example.h:39: never run: return 2 * number;';
+  expect_failures 'coverage' '  src/example.c:72: never run: return number;';
+  expect fails coverage '  include/example.h:51: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
   expect fails coverage 'src/example.c: lines 85.7% of 28, branches 88.8% of 18';
@@ -2538,13 +2565,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:23: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:35: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:23: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:35: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -2563,7 +2590,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:68: never run: return 1;';
+  expect fails coverage '  src/example.c:80: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -2597,7 +2624,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:60: never run: return number;';
+  expect fails coverage '  src/example.c:72: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -2657,7 +2684,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:60: never run: return number;';
+  expect fails coverage '  src/example.c:72: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 
@@ -3453,7 +3480,8 @@ case_a_release_with_another_version() {
   expect fails 'attach v1.2.4' 'CITATION.cff: write the line "version: 1.2.4", as this release has it, and not 1.2.3.';
   expect_file absent ../gh.txt;
   # The copyright of a library that is older has two years.
-  sed -i 's/Copyright 2026 /Copyright 2024-2026 /' NOTICE src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  sed -i 's/Copyright 2026 /Copyright 2024-2026 /' NOTICE;
+  sed -i 's/Copyright 2026 \(.*\)     |$/Copyright 2024-2026 \1|/' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
   # Nobody wrote what a build made.
   touch bin/made.sh;
   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
@@ -3494,13 +3522,13 @@ case_a_library_that_lost_its_license() {
 case_a_file_without_its_author() {
   cp .github/workflows/release.yml .github/workflows/other.yaml;
   printf '%s\n' '#!/bin/bash' '#' '# Prints a word.' '' 'echo word;' > tests/word.sh;
-  expect fails unit-tests 'tests/word.sh: end the first comment with these two lines: "Copyright 2026 Adrián Morelos" and "SPDX-License-Identifier: Apache-2.0".';
-  expect_lines unit-tests 'end the first comment' 1;
+  expect fails unit-tests 'tests/word.sh: start the file with the box of the license';
+  expect_lines unit-tests 'start the file with the box' 1;
   sed -i '/SPDX-License-Identifier/d' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.y*ml;
   mkdir -p build;
   touch build/made.c;
   expect fails unit-tests;
-  expect_lines unit-tests 'end the first comment' 11;
+  expect_lines unit-tests 'start the file with the box' 11;
 }
 
 # The README names the version that it installs, and CITATION.cff names the same one. So the pull
@@ -3518,13 +3546,49 @@ case_a_citation_behind_the_readme() {
   expect fails unit-tests 'CITATION.cff: write the line "version: 1.4.0", as the README installs it, and not 1.3.0.';
 }
 
-# An accent stands in the line of the copyright, and nowhere else. A mark that nobody sees stands
-# in none.
-case_the_letters_of_the_author() {
-  printf '/**\n * @file planted.c\n * @brief Hold a number.\n *\n * Written by one author, Copyright 2026 Adri\xC3\xA1n Morelos.\n * Copyright 2026 Adri\xC3\xA1n\xE2\x80\x8B Morelos\n * Copyright 2024-2026 Adri\xC3\xA1n Morelos\n */\n\n// Copyright 2026 Adri\xC3\xA1n Morelos\n' > src/planted.c;
-  printf '%s\n' 'src/planted.c:5: write only ASCII: the line holds the byte 0xC3.' 'src/planted.c:6: write only ASCII: the line holds the byte 0xE2.' \
-    'src/planted.c:10: write only ASCII: the line holds the byte 0xC3.' 'src/planted.c:10: write a comment outside a function as a doc comment, /** ... */.' > "$CASE_PATH/expected.txt";
+# The box of the license holds the author's name with its accents, and it is no doc comment. It
+# may stand in the first lines of a file only, and nothing else has an accent.
+case_the_box_of_a_file() {
+  printf '/**\n * @file planted.c\n * @brief Hold a number of Adri\xC3\xA1n.\n */\n' > src/planted.c;
+  add_box src/planted.c;
+  # The first line under the box is checked again.
+  sed -i '15s/$/ /' src/planted.c;
+  printf '%s\n' 'src/planted.c:15: remove the spaces at the end of the line.' 'src/planted.c:18: write only ASCII: the line holds the byte 0xC3.' > "$CASE_PATH/expected.txt";
   expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+  sed -i '1,15d; s/ of Adri.*/./' src/planted.c;
+  expect_no_report style.sh src/planted.c;
+  echo >> src/planted.c;
+  sed '/^\*\/$/q' include/example.h >> src/planted.c;
+  printf '%s\n' 'src/planted.c:6: write // for a step or a note, and /** ... */ for the rest; never /* ... */.' \
+    'src/planted.c:8: write only ASCII: the line holds the byte 0xC3.' 'src/planted.c:17: write only ASCII: the line holds the byte 0xC3.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+
+  # A comment that is only like a box is a comment like any other.
+  printf '/**\n  +---+\n  | Adri\xC3\xA1n |\n*/\n' > src/planted.c;
+  printf '%s\n' 'src/planted.c:3: write only ASCII: the line holds the byte 0xC3.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+  printf '%s\n' '/*' '  +---+' '  A number.' '*/' > src/planted.c;
+  printf '%s\n' 'src/planted.c:1: write // for a step or a note, and /** ... */ for the rest; never /* ... */.' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" src/planted.c;
+}
+
+# Where a box differs, the message names the line. A name with an accent has a line as long as
+# the others.
+case_a_box_with_a_mistake() {
+  local files=(src/example.c include/example.h tests/main.c .github/build.sh .github/workflows/release.yml);
+  expect_no_report license.sh libexample README.md "${files[@]}";
+  sed -i '3s/ |$/|/' src/example.c;
+  sed -i '12s/ |$/  |/' include/example.h;
+  sed -i '1i // A program.' tests/main.c;
+  sed -i '2d' .github/build.sh;
+  sed -i '13d' .github/workflows/release.yml;
+  sed -n 3p tests/greeting_main.c > "$CASE_PATH/row.txt";
+  printf '%s\n' "src/example.c:3: write this line of the box as \"$(< "$CASE_PATH/row.txt")\"." \
+    "include/example.h:12: write this line of the box as \"$(sed -n 12p tests/greeting_main.c)\"." \
+    'tests/main.c:11: move this box to the start of the file.' \
+    '.github/build.sh:2: write this line of the box as "#".' \
+    '.github/workflows/release.yml:13: leave one empty line under the box.' > "$CASE_PATH/expected.txt";
+  expect_report license.sh "$CASE_PATH/expected.txt" libexample README.md "${files[@]}";
 }
 
 # This repository follows its own rules, and its example is released with it.

@@ -1,5 +1,18 @@
 #!/bin/bash
 #
+# +----------------------------------------------------------------------+
+# | Copyright 2026 Adrián Morelos                                        |
+# +----------------------------------------------------------------------+
+# | This source file is subject to the Apache License 2.0 that is        |
+# | bundled with this package in the file LICENSE, and is available      |
+# | through the World Wide Web at                                        |
+# | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+# |                                                                      |
+# | SPDX-License-Identifier: Apache-2.0                                  |
+# +----------------------------------------------------------------------+
+# | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+# +----------------------------------------------------------------------+
+
 # @file style.sh
 # @brief Lists the places in C files that are not written the family's way.
 #
@@ -34,9 +47,6 @@
 #
 # @usage
 #   style.sh include/*.h src/*.c README.md
-#
-# Copyright 2026 Adrián Morelos
-# SPDX-License-Identifier: Apache-2.0
 
 # Each byte is a character, and a letter is one of A to Z and a to z.
 export LC_ALL=C;
@@ -98,9 +108,6 @@ COMMENT_LINE_PATTERN='^ */[/*]';
 # A line with one word, such as an address, or with a tag and one word.
 LONELY_WORD_PATTERN='^ *(//|/\*\*|\*)? *(@[a-z]+ +)?[^ ]+$';
 SPLIT_PATH_PATTERN='^ *(//|\*).*[A-Za-z0-9]/[^ ]*-$';
-# The line that names the author, and a letter of a name that has an accent: two bytes.
-COPYRIGHT_PATTERN='^ \* Copyright ([0-9]{4}-)?[0-9]{4} ';
-ACCENT_LETTER=$'[\xC3-\xC9][\x80-\xBF]';
 TIGHT_STAR_PATTERN='^ *\*[^ /*]';
 TIGHT_SLASHES_PATTERN='^ *//[^ /]';
 DOC_START_PATTERN='^ */\*\*';
@@ -734,15 +741,10 @@ check_comment_text() {
 # Usage:
 #   check_line_end;
 check_line_end() {
-  local text=$LINE;
   local rest='';
   local byte='';
-  # The author's name keeps its letters.
-  if [[ "$IS_IN_COMMENT" -eq 1 && "$LINE" =~ $COPYRIGHT_PATTERN ]]; then
-    text=${LINE//$ACCENT_LETTER/};
-  fi;
-  if [[ "$text" == *[![:ascii:]]* ]]; then
-    rest=${text#"${text%%[![:ascii:]]*}"};
+  if [[ "$LINE" == *[![:ascii:]]* ]]; then
+    rest=${LINE#"${LINE%%[![:ascii:]]*}"};
     printf -v byte '%02X' "'${rest:0:1}";
     report "write only ASCII: the line holds the byte 0x${byte: -2}.";
   fi;
@@ -875,6 +877,29 @@ check_line() {
   STARTS_GROUP=0;
 }
 
+# Function to find the box of the license in the first lines of a file, and to keep its last line.
+# license.sh compares its text, so nothing else is asked of it here: it may have the accents of
+# the author's name.
+#
+# Usage:
+#   find_box;
+find_box() {
+  local index=0;
+  BOX_END=0;
+  if [[ "${FILE_LINES[0]:-}" != '/*' || "${FILE_LINES[1]:-}" != '  +-'* ]]; then
+    return;
+  fi;
+  for ((index = 1; index < ${#FILE_LINES[@]}; index++)); do
+    if [ "${FILE_LINES[index]}" = '*/' ]; then
+      BOX_END=$((index + 1));
+      return;
+    fi;
+    if [[ "${FILE_LINES[index]}" != '  '[+\|]* ]]; then
+      return;
+    fi;
+  done;
+}
+
 # Function to check the code in FILE_LINES, and to print its problems.
 #
 # Usage:
@@ -882,6 +907,7 @@ check_line() {
 check_code() {
   split_lines;
   read_texts;
+  find_box;
   GUARD='';
   if [[ "$FILE" == *.h ]]; then
     GUARD=${FILE##*/};
@@ -902,7 +928,7 @@ check_code() {
   PREVIOUS_CODE='';
   CODE='';
   forget_comment;
-  for ((NUMBER = 1; NUMBER <= ${#FILE_LINES[@]}; NUMBER++)); do
+  for ((NUMBER = BOX_END + 1; NUMBER <= ${#FILE_LINES[@]}; NUMBER++)); do
     LINE=${FILE_LINES[NUMBER - 1]};
     CODE_ABOVE=$CODE;
     CODE=${CODE_TEXTS[NUMBER]};

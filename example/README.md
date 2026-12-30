@@ -55,7 +55,8 @@ send in for the library comes under Apache-2.0 too, as section 5 of the license 
 ## License
 
 [Apache License 2.0](LICENSE). You may use, change and pass on the library, also in a program that
-is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have to stay with it.
+is closed or sold. The license, the copyright lines and [NOTICE](NOTICE) have to stay with it, and a
+file that you change has to say so.
 
 To credit the library, name it with its author and its address:
 

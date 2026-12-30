@@ -1,9 +1,21 @@
+/*
+  +----------------------------------------------------------------------+
+  | Copyright 2026 Ada Lovelace                                          |
+  +----------------------------------------------------------------------+
+  | This source file is subject to the Apache License 2.0 that is        |
+  | bundled with this package in the file LICENSE, and is available      |
+  | through the World Wide Web at                                        |
+  | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+  |                                                                      |
+  | SPDX-License-Identifier: MIT                                         |
+  +----------------------------------------------------------------------+
+  | Author: Ada Lovelace <https://example.org/ada>                       |
+  +----------------------------------------------------------------------+
+*/
+
 /**
  * @file example.c
  * @brief Hold a number.
- *
- * Copyright 2026 Ada Lovelace
- * SPDX-License-Identifier: GPL-3.0-only
  */
 
 int example_number(void) {
