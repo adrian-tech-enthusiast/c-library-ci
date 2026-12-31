@@ -1,22 +1,6 @@
-src/plain_conditions.c:1: leave <stdbool.h> out: a yes is a 1 and a no is a 0.
 src/plain_conditions.c:5: write 36 digits or more: with 23, the number is cut off, and a long double can hold more.
-src/plain_conditions.c:32: leave bool out: a yes is a 1 and a no is a 0. Use int.
-src/plain_conditions.c:32: leave true out: a yes is a 1.
-src/plain_conditions.c:33: compare word with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:36: compare next with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:37: compare is_asked with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:39: compare lines with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:40: compare text with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:41: compare is_first with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:42: compare is_first with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:47: compare is_last with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:47: compare word with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:48: compare is_last with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:49: compare count with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:52: compare is_first with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:52: compare is_last with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/plain_conditions.c:85: compare has_words with 0: each number but 0 is a yes.
-src/plain_conditions.c:85: compare is_asked with 0: each number but 0 is a yes.
+src/plain_conditions.c:85: has_words says yes or no: make it a bool, and write has_words or !has_words, without a comparison.
+src/plain_conditions.c:85: is_asked says yes or no: make it a bool, and write is_asked or !is_asked, without a comparison.
 src/plain_conditions.c:97: write a comment on this line or above it: why nobody needs the result of this call.
 src/plain_conditions.c:105: write a comment on this line or above it: why nobody needs the result of this call.
 src/plain_conditions.c:115: write a comment on this line or above it: why nobody needs the result of this call.

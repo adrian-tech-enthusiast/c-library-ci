@@ -17,5 +17,5 @@ int example_bool(int number);
 /** {@inheritdoc} */
 int example_bool(int number) {
   _Bool is_large = (number > 100);
-  return (is_large != 0) ? 100 : number;
+  return is_large ? 100 : number;
 }

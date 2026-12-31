@@ -80,9 +80,7 @@ src/more_wrong_statements.c:155: give the new value a name of its own: a paramet
 src/more_wrong_statements.c:157: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:157: set the variable on the line before the condition.
 src/more_wrong_statements.c:158: give the new value a name of its own: a parameter keeps the value of the caller.
-src/more_wrong_statements.c:160: compare with == NULL or == 0, not with a !.
 src/more_wrong_statements.c:161: give the new value a name of its own: a parameter keeps the value of the caller.
-src/more_wrong_statements.c:163: compare with == NULL or == 0, not with a !.
 src/more_wrong_statements.c:164: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:167: give the new value a name of its own: a parameter keeps the value of the caller.
 src/more_wrong_statements.c:169: the statement joins 4 tests; move them into a function with a name, at most 3.

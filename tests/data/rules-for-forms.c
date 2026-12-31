@@ -119,7 +119,7 @@ static int plain_tests(int first, int second, const int *third, const char *text
   if ((!rules_is_ready(first)) && (rules_is_ready(second))) {
     first = 3;
   }
-  for (int i = 0; (i < first) && is_same == 0; i++) {
+  for (int i = 0; (i < first) && second == 0; i++) {
     second = is_right ? 1 : 2;
   }
   rules_run((first > 2) && second == 2, second);

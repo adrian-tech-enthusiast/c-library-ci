@@ -140,9 +140,9 @@ static inline double example_curve(double x) {
   double value = exp(-half);
   double floor = 0x1p-3; // It is 0.125 here.
   const char text[] = "0.5 * exp(x) as a double";
-  int has_point = (text[1] == '.');
+  int points = (text[1] == '.') ? 1 : 0;
   long double sum = 1.5L * (long double)value;
-  return (has_point != 0) ? (double)sum : floor;
+  return (points > 0) ? (double)sum : floor;
 }
 
 /**
@@ -167,9 +167,9 @@ static inline float example_curvef(float x) {
   float value = expf(-half);
   float floor = 0x1p-3F; // It is 0.125 here.
   const char text[] = "0.5 * exp(x) as a double";
-  int has_point = (text[1] == '.');
+  int points = (text[1] == '.') ? 1 : 0;
   long double sum = 1.5L * (long double)value;
-  return (has_point != 0) ? (float)sum : floor;
+  return (points > 0) ? (float)sum : floor;
 }
 
 /**
@@ -196,9 +196,9 @@ static inline long double example_curvel(long double x) {
   long double value = expl(-half);
   long double floor = 0x1p-3L; // It is 0.125 here.
   const char text[] = "0.5 * exp(x) as a double";
-  int has_point = (text[1] == '.');
+  int points = (text[1] == '.') ? 1 : 0;
   long double sum = 1.5L * (long double)value;
-  return (has_point != 0) ? (long double)sum : floor;
+  return (points > 0) ? (long double)sum : floor;
 }
 
 /**

@@ -92,6 +92,7 @@ OWN_NAMES=(
   "<limits.h>:$(echo {CHAR,SCHAR,SHRT,INT,LONG,LLONG}_{MIN,MAX} {UCHAR,USHRT,UINT,ULONG,ULLONG}_MAX CHAR_BIT MB_LEN_MAX)"
   "<math.h>:NAN INFINITY HUGE_VAL"
   "<stdarg.h>:va_list va_start va_arg va_end va_copy"
+  "<stdbool.h>:bool true false"
   "<stddef.h>:ptrdiff_t max_align_t offsetof"
   "<stdint.h>:$(echo {,u}int{8,16,32,64,max,ptr}_t {,U}INT{8,16,32,64,MAX,PTR}_MAX INT{8,16,32,64,MAX,PTR}_MIN {,U}INT{8,16,32,64,MAX}_C SIZE_MAX PTRDIFF_MIN PTRDIFF_MAX)"
   "<stdio.h>:FILE EOF stdin stdout stderr SEEK_SET SEEK_CUR SEEK_END"
