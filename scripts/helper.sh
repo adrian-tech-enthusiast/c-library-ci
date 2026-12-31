@@ -144,6 +144,9 @@ INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
 # A line of deps.txt that asks for the branch next of a library.
 NEXT_PIN_PATTERN='^[[:blank:]]*[^#[:blank:]][^[:blank:]]*[[:blank:]]+next([[:blank:]]|$)';
+# The tag of a release: its main version, and the two numbers behind it. None begins with a 0
+# that has a digit behind it, which would be an octal number for the shell.
+RELEASE_PATTERN='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$';
 CLONE_PAUSES=(5 20 60);   # The seconds before each further try of a clone: GitHub can refuse many jobs that start together.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
@@ -750,6 +753,64 @@ read_pins() {
   done < "$pins_file";
 }
 
+# Function to compare the pins of one fetched pin with the pins of the library, and to stop at the
+# first one that doesn't fit.
+#
+# A pin was built and tested with the releases that its own deps.txt names. So the library has to
+# pin each of them too, with that release or a later one of the same main version. An older one
+# can lack a function that the pin calls, and the compiler would name neither of them.
+#
+# A line that the pin has for its tests doesn't count. Only releases are compared: the branch next
+# has no version, in the pin's file and in the library's.
+#
+# Arguments:
+#   $1 - The pin's name.
+#   $2 - The pin's tag.
+#   $3 - Path to the deps.txt of the pin.
+#
+# Usage:
+#   check_pins_of_pin liballocator v3.3.1 "$PINS_PATH/src/liballocator/.github/deps.txt";
+check_pins_of_pin() {
+  local pin_name=$1;
+  local pin_tag=$2;
+  local needs_file=$3;
+  local needed_name='';
+  local needed_tag='';
+  local user='';
+  local needed=();
+  local own=();
+  local own_tag='';
+  local number=0;
+  local need='';
+  while read -r needed_name needed_tag _ user _ || [ -n "$needed_name" ]; do
+    # An empty line has no release either.
+    if [[ "$needed_name" == '#'* || "$user" = 'tests' || ! "$needed_tag" =~ $RELEASE_PATTERN ]]; then
+      continue;
+    fi;
+    needed=("${BASH_REMATCH[@]:1}");
+    need="deps.txt: $pin_name $pin_tag needs $needed_name $needed_tag";
+    own_tag='';
+    for number in "${!PIN_NAMES[@]}"; do
+      if [ "${PIN_NAMES[number]}" = "$needed_name" ]; then
+        own_tag=${PIN_TAGS[number]};
+      fi;
+    done;
+    if [ -z "$own_tag" ]; then
+      fail "$need or later, and this library pins no $needed_name.";
+    fi;
+    if [[ ! "$own_tag" =~ $RELEASE_PATTERN ]]; then
+      continue;
+    fi;
+    own=("${BASH_REMATCH[@]:1}");
+    if [ "${own[0]}" -ne "${needed[0]}" ]; then
+      fail "$need or a later release of version ${needed[0]}, and this library pins $needed_name $own_tag.";
+    fi;
+    if [[ "${own[1]}" -lt "${needed[1]}" || ("${own[1]}" -eq "${needed[1]}" && "${own[2]}" -lt "${needed[2]}") ]]; then
+      fail "$need or later, and this library pins $needed_name $own_tag.";
+    fi;
+  done < "$needs_file";
+}
+
 # Function to make the pinned libraries ready. It sets PINS_PATH to the folder
 # with their lib/ and include/, and TEST_PINS_PATH to the one of the libraries
 # that only the tests use. Only the compiling of the tests gets the second one, so
@@ -800,9 +861,25 @@ prepare_pins() {
     fi;
   fi;
 
-  # Build each pin, in the file's order.
+  # Fetch every pin before one is built: a pin that is too old for another pin is named first.
   clean_folder "$PINS_PATH";
   mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src" "$TEST_PINS_PATH/lib" "$TEST_PINS_PATH/include";
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    commit=${PIN_COMMITS[number]};
+    set_credential_options "$pin_name" "${PIN_VISIBILITIES[number]}";
+    try_again "cannot clone $pin_name at $pin_tag" fetch_pin "$pin_name" "${commit:-refs/tags/$pin_tag}" "$PINS_PATH/src/$pin_name";
+  done;
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    if [[ "$pin_tag" != 'next' && -f "$PINS_PATH/src/$pin_name/.github/deps.txt" ]]; then
+      check_pins_of_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name/.github/deps.txt";
+    fi;
+  done;
+
+  # Build each pin, in the file's order.
   for number in "${!PIN_NAMES[@]}"; do
     pin_name=${PIN_NAMES[number]};
     pin_tag=${PIN_TAGS[number]};
@@ -812,8 +889,6 @@ prepare_pins() {
       pin_path=$TEST_PINS_PATH;
     fi;
     echo "==> pin $pin_name $pin_tag${commit:+ (${commit:0:8})}";
-    set_credential_options "$pin_name" "${PIN_VISIBILITIES[number]}";
-    try_again "cannot clone $pin_name at $pin_tag" fetch_pin "$pin_name" "${commit:-refs/tags/$pin_tag}" "$PINS_PATH/src/$pin_name";
     build_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
   done;
   printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";

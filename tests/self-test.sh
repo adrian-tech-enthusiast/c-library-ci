@@ -3294,6 +3294,120 @@ case_a_pin_that_needs_another() {
   expect_failures '';
 }
 
+# Function to release libline again with pins of its own, after add_pin_that_needs_libword(), and
+# to pin that release.
+#
+# Arguments:
+#   $1    - The new tag of libline.
+#   $2... - The lines of its deps.txt.
+#
+# Usage:
+#   release_libline v2.0.1 'libword v1.10.0 public';
+release_libline() {
+  local tag=$1;
+  local pin_path="$CASE_PATH/pins/libline.git";
+  shift;
+  mkdir -p "$pin_path/.github";
+  printf '%s\n' "$@" > "$pin_path/.github/deps.txt";
+  git -C "$pin_path" add --all;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Change the pins';
+  git -C "$pin_path" tag "$tag";
+  sed -i -E "s/^libline (v[0-9.]*|next)/libline $tag/" .github/deps.txt;
+}
+
+# Function to pin another release of libword, which is the same commit under a new tag.
+#
+# Arguments:
+#   $1 - The tag.
+#
+# Usage:
+#   pin_libword v1.9.0;
+pin_libword() {
+  local tag=$1;
+  git -C "$CASE_PATH/pins/libword.git" tag --force "$tag" v1.0.0 > /dev/null;
+  sed -i -E "s/^libword (v[0-9.]*|next)/libword $tag/" .github/deps.txt;
+}
+
+# A pin has pins of its own. The library names each of them too, with that release or a later one
+# of the same main version. Nothing is built before that is known.
+case_the_pins_of_a_pin() {
+  local job='';
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  # Without it, one job builds nothing, and so fetches no pin.
+  echo 'THREADS="yes"' >> .github/library.conf;
+  # The same release, and lines that don't count: a comment, an empty one, a library for the pin's
+  # tests, and a branch.
+  release_libline v2.0.1 '#libgone v1.0.0 public' '' 'libword v1.0.0 public' 'libcheck v9.0.0 public tests' 'libother next public';
+  expect passes unit-tests '==> pin libline v2.0.1';
+  # libword has no pins, and no file for them.
+  expect_lines unit-tests 'No such file' 0;
+  # 9 is less than 10, and "9" stands behind "10".
+  pin_libword v1.9.0;
+  release_libline v2.0.2 'libword v1.10.0 public';
+  for job in $CHECKS; do
+    expect fails "$job" 'Error: deps.txt: libline v2.0.2 needs libword v1.10.0 or later, and this library pins libword v1.9.0.';
+    expect_lines "$job" '==> pin' 0;
+  done;
+  pin_libword v1.10.0;
+  expect passes unit-tests;
+  # The third number counts when the second one is the same, and only then.
+  release_libline v2.0.3 'libword v1.10.2 public';
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or later, and this library pins libword v1.10.0.';
+  pin_libword v1.9.5;
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or later, and this library pins libword v1.9.5.';
+  pin_libword v1.10.2;
+  expect passes unit-tests;
+  pin_libword v1.11.0;
+  expect passes unit-tests;
+  # Another main version may lack what the pin calls, also a later one.
+  pin_libword v2.11.3;
+  expect fails unit-tests 'Error: deps.txt: libline v2.0.3 needs libword v1.10.2 or a later release of version 1, and this library pins libword v2.11.3.';
+  pin_libword v0.11.3;
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or a later release of version 1, and this library pins libword v0.11.3.';
+  expect_lines unit-tests '==> pin' 0;
+  # A library that this one doesn't name at all. The pin that needs it stands above it.
+  pin_libword v1.0.0;
+  release_libline v2.0.4 'libword v1.0.0 public' 'libgone v1.2.3 private';
+  expect fails unit-tests 'Error: deps.txt: libline v2.0.4 needs libgone v1.2.3 or later, and this library pins no libgone.';
+  expect_lines unit-tests '==> pin' 0;
+  printf '%s\n' 'libline v2.0.4 public' 'libword v1.0.0 public' > .github/deps.txt;
+  expect fails unit-tests 'libline v2.0.4 needs libgone v1.2.3 or later, and this library pins no libgone.';
+  printf '%s\n' 'libword v1.0.0 public' 'libline v2.0.4 public' > .github/deps.txt;
+}
+
+# The branch next has no version, so nothing is compared with it: as the tag of the pin, in the
+# pin's file, and in the library's.
+case_the_pins_of_a_pin_and_the_branch_next() {
+  local line_path="$CASE_PATH/pins/libline.git";
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  # The library's pin is a branch, and the release that libline needs is far away.
+  release_libline v2.0.1 'libword v9.0.0 public';
+  expect fails unit-tests 'libline v2.0.1 needs libword v9.0.0 or a later release of version 9, and this library pins libword v1.0.0.';
+  git -C "$CASE_PATH/pins/libword.git" branch next v1.0.0;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  expect passes unit-tests '==> pin libline v2.0.1';
+  # The pin is a branch itself, and it needs a library that nobody names.
+  release_libline v2.0.2 'libword v1.0.0 public' 'libgone v1.0.0 public';
+  expect fails unit-tests 'libline v2.0.2 needs libgone v1.0.0 or later, and this library pins no libgone.';
+  git -C "$line_path" branch next v2.0.2;
+  replace .github/deps.txt 'libline v2.0.2 public' 'libline next public';
+  expect passes unit-tests '==> pin libline next';
+  # A tag that is no release is compared with nothing either, in both files. With a 0 before
+  # another digit, it would be an octal number for the shell.
+  release_libline v2.0.3 'libword 9.0 public' 'libgone newest public';
+  expect passes unit-tests '==> pin libline v2.0.3';
+  release_libline v2.0.4 'libword v1.10.2 public';
+  pin_libword v1.08.9;
+  expect passes unit-tests '==> pin libword v1.08.9';
+  expect_lines unit-tests 'value too great' 0;
+}
+
 # Function to let the library use a function of a pin, after add_pin().
 #
 # Arguments:
