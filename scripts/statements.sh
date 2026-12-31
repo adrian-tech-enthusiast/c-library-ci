@@ -1092,7 +1092,8 @@ lets_change() {
 }
 
 # Function to find each question of the library, a function that answers yes or no, that
-# could change something: what it gets a pointer to is not const.
+# could change something: what it gets a pointer to is not const. A parameter such as place_out
+# is there for the answer's place, and may take it.
 #
 # Arguments:
 #   $1 - The file.
@@ -1116,7 +1117,9 @@ find_changing_questions() {
     for part in "${!PART_STARTS[@]}"; do
       if lets_change "${PART_STARTS[part]}" "${PART_ENDS[part]}"; then
         read_parameter "${PART_STARTS[part]}" "${PART_ENDS[part]}";
-        report "${CODE_LINES[index]}" "$name() answers yes or no, and changes nothing: make what $PARAMETER_NAME points to const.";
+        if [[ "$PARAMETER_NAME" != *_out ]]; then
+          report "${CODE_LINES[index]}" "$name() answers yes or no, and changes nothing: make what $PARAMETER_NAME points to const. Only a parameter such as place_out takes something back.";
+        fi;
       fi;
     done;
   done;

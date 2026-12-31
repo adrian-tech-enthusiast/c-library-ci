@@ -279,7 +279,7 @@ code that is written another way:
 | A variable inside a function of the library | isn't `static`, unless it is `const` |
 | A number inside a function, and a number that is a parameter | has no `const`, and neither has an enum: the word tells the reader nothing. A pointer whose target is only read keeps it, and so do a table and a constant of the file |
 | A `static` function | stands above the ones that call it, so no prototype stands above it. Only two functions that call each other need one |
-| A function that answers yes or no | changes nothing: in `src/` and `include/`, what its pointers point to is `const`. A `FILE *` may stay, because C has no function that takes a `const` one |
+| A function that answers yes or no | changes nothing: in `src/` and `include/`, what its pointers point to is `const`. A pointer whose name ends in `_out` may take something back, such as the place of what it found: `list_has_word(list, word, &place)`. A `FILE *` may stay, because C has no function that takes a `const` one |
 | The type of a pointer to a function | has a name when it stands in two places. A function is one place, with its declaration, and so is a field or a variable: `int (*compare)(const void *, const void *)` can stand once |
 | A header | declares: no variable, and no body of a function that isn't `inline`. Each parameter has a name |
 | `#include` | above the code. What a header declares needs no `extern` in a source |
@@ -883,8 +883,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 251 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 220 of 251 planted mistakes. Found means that a message is about
+The self-test holds 252 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 220 of 252 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
