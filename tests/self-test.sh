@@ -3368,6 +3368,13 @@ case_the_pins_of_a_pin() {
   pin_libword v0.11.3;
   expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or a later release of version 1, and this library pins libword v0.11.3.';
   expect_lines unit-tests '==> pin' 0;
+  # In the third number too, 9 is less than 10, and "9" stands behind "10".
+  release_libline v2.0.5 'libword v1.10.9 public';
+  pin_libword v1.10.10;
+  expect passes unit-tests;
+  release_libline v2.0.6 'libword v1.10.10 public';
+  pin_libword v1.10.9;
+  expect fails unit-tests 'libline v2.0.6 needs libword v1.10.10 or later, and this library pins libword v1.10.9.';
   # A library that this one doesn't name at all. The pin that needs it stands above it.
   pin_libword v1.0.0;
   release_libline v2.0.4 'libword v1.0.0 public' 'libgone v1.2.3 private';

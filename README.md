@@ -175,7 +175,7 @@ Error: deps.txt: liballocator v3.3.1 needs libnum v1.10.0 or later, and this lib
 - **A line that the pin has for its `tests`** doesn't count. The pin needs that library for its own
   tests only.
 - **The branch `next`** has no version, so it is compared with nothing: as the tag of the pin, in
-  the pin's file, and in this one.
+  the pin's file, and in this one. The same holds for any tag that isn't of the form `v1.2.3`.
 
 **The branch `next` of a library** may stand in the place of a tag, while a new major version of
 both is prepared:
