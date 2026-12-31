@@ -281,3 +281,7 @@ license/citation-without-authors/CITATION.cff | citation without authors | licen
 bold-comment.c | bold text in a comment | style.sh | leave out the ** in the comment
 backquotes-in-a-comment.c | backquotes in a comment | style.sh | leave out the ` in the comment
 stars-in-a-comment.c | two stars of a pointer | nobody | allowed: a pointer to a pointer, a name with stars and a power aren't bold
+array-too-short.c | array shorter than [static N] asks for | gcc | [-Werror=stringop-overflow=]
+static-array-with-answer.c | [static N] in a function with an answer | style.sh | write [N] in place of [static N]
+right-static-array.c | [static N] in a function that returns nothing | nobody | allowed: the function has no answer for NULL, and both compilers see an array that is too short
+right-array-with-answer.c | [N] in a function with an answer | nobody | allowed: the function can refuse NULL

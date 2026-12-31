@@ -529,6 +529,11 @@ check_function() {
   split_parameters "${parameters%)}";
   check_parameters;
   read_result "${CODE%%(*}";
+  # With [static N], both compilers take the function's own check for NULL away. A function with an
+  # answer can refuse NULL, so it has to keep that check.
+  if [[ "$RESULT" != 'void' && "${PARAMETERS[*]}" == *'[static '* ]]; then
+    report 'write [N] in place of [static N]: with it, the compiler leaves out a check for NULL, and this function has an answer for that.';
+  fi;
   if [[ "$RESULT" == 'void' && "$HAS_RETURN" -eq 1 ]]; then
     report 'the doc comment has a @return, and the function returns nothing.';
   fi;
