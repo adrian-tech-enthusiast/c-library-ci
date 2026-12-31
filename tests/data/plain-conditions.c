@@ -60,9 +60,9 @@ static int count_words(const struct word *word, int count) {
  * @return int
  */
 static int count_right(const struct word *word, int count) {
-  int is_first = word != NULL && is_word(word) && word->is_asked != 0;
+  int is_first = word != NULL && is_word(word) && word->lines[0] != 0;
   if (is_word(word) || !is_word(word->next)) {
-    return (is_first == 0) ? count : word->lines[0];
+    return (count == 0) ? is_first : word->lines[0];
   }
   if (IS_FAST) {
     return count & word->is_asked;

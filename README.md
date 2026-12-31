@@ -269,7 +269,7 @@ code that is written another way:
 | A list | on one line, or each row on a line of its own |
 | A call inside another call | its result gets a name on the line before |
 | `++` and `--` | a statement of their own, or the last part of a `for` |
-| A condition | no assignment inside; `== NULL` or `== 0` instead of a `!` before a variable; at most 3 tests, and more in a function with a name |
+| A condition | no assignment inside; at most 3 tests, and more in a function with a name |
 | A choice, `?:` | never inside another one |
 | A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
@@ -297,9 +297,8 @@ the code does:
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `for (;;)` and `while (1)` | the condition in the head of the loop, where a reader looks for its end. When the body needs several steps to know it, they are a function that answers yes or no |
 | `struct size size = {3, 4};` in `include/`, `src/` and the README's examples | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
-| `if (node)`, `count && ready`, `is_open ? 1 : 2` | `node != NULL`, `count > 0`, `is_open != 0`: a variable that stands alone doesn't say whether it is a pointer or a number |
-| `is_open == 1` | `is_open != 0`: each number but 0 is a yes |
-| `bool`, `true`, `false` and `<stdbool.h>` | an `int`: a yes is a 1 and a no is a 0 |
+| `is_open == 1`, `is_open != 0`, `more == true` | `is_open`, `!is_open`, `more`: a yes or no is a `bool` of `<stdbool.h>`, and a `bool` stands alone |
+| `_Bool` | `bool`, the name that `<stdbool.h>` gives it |
 | `(void)close_file(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. One comment is enough for the lines under it, and for the other calls of this function in the same body |
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
@@ -870,7 +869,7 @@ nothing in the compiled code:
 |---|---|
 | the `*` of a result at its type, and `const` for a pointer whose target is only read | `src/`, `include/` and `tests/` |
 | the new names: `_function` for the type of a function, `_internal_` for what the files of `src/` share | a public type changes for the user too, so the library gets a new major version |
-| a loop with its condition in the head, no `bool`, a comparison for each variable that stands alone, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
+| a loop with its condition in the head, no comparison of a yes or no, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
 | the reason beside a `(void)`, and `const` for what a yes-or-no function gets | `src/` and `include/` |
 | six parameters at most, where it was nine, and no prototype of a `static` function | `src/`, `include/` and `tests/` |
 | the section `## How it is built`, lines of 100 characters, and commands that link each example | `README.md` |
@@ -884,8 +883,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 248 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 221 of 248 planted mistakes. Found means that a message is about
+The self-test holds 251 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 220 of 251 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

@@ -1363,7 +1363,7 @@ case_tests_that_need_their_folder() {
 
 # Two checks that print the same line, and the number that only goes down.
 case_a_line_that_two_checks_print() {
-  replace tests/main.c '"%s: %s\n", (is_right != 0) ? "PASS" : "FAIL", description' '"[%s] %s\n", (is_right != 0) ? "Passed" : "Failed", description';
+  replace tests/main.c '"%s: %s\n", is_right ? "PASS" : "FAIL", description' '"[%s] %s\n", is_right ? "Passed" : "Failed", description';
   expect passes unit-tests;
   replace tests/main.c '"a text is repeated"' '"no text gives NULL"';
   replace tests/main.c '"the largest sum fits"' '"the smallest sum fits"';
@@ -1795,7 +1795,7 @@ case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
   replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
-  expect_failures 'unit-tests' "src/example.c:26: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:27: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1945,7 +1945,7 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:40: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:41: malloc() has one place: take liballocator.';
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
@@ -2548,7 +2548,7 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:72: never run: return number;';
+  expect_failures 'coverage' '  src/example.c:73: never run: return number;';
   expect fails coverage '  include/example.h:51: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
@@ -2565,13 +2565,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:35: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:36: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:35: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:36: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -2590,7 +2590,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:80: never run: return 1;';
+  expect fails coverage '  src/example.c:81: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -2624,7 +2624,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:72: never run: return number;';
+  expect fails coverage '  src/example.c:73: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -2684,7 +2684,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:72: never run: return number;';
+  expect fails coverage '  src/example.c:73: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 

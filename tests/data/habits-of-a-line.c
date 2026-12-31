@@ -30,27 +30,27 @@ enum kind {
 
 /** {@inheritdoc} */
 int count_kinds(size_t count, float limit) {
-  int is_first = count == sizes[0];
-  int is_second = (count == sizes[1]);
-  int is_known = is_first != 0 || is_second != 0;  // With an || it needs none: right.
+  bool is_first = count == sizes[0];
+  bool is_second = (count == sizes[1]);
+  int known = is_first || is_second;  // With an || it needs none: right.
   int numbers[2] = {1, count == 2};// No space.
-  is_known += count > 2;
-  is_known += (count > 2) * (numbers[0] < 2);
-  is_known = limit > 0.5f ? 1 : 0;
-  is_known = (limit > 1e3f) ? 1 : 0;
-  is_known = (limit > 2.F && limit < 0x1Fp3) ? 1 : 0;
+  known += count > 2;
+  known += (count > 2) * (numbers[0] < 2);
+  known = limit > 0.5f ? 1 : 0;
+  known = (limit > 1e3f) ? 1 : 0;
+  known = (limit > 2.F && limit < 0x1Fp3) ? 1 : 0;
   for (size_t i = 0; i < count; i++) { // A comparison of a loop is right.
-    numbers[0] = names[i] == NULL && is_known != 0 ? 1 : 0;
+    numbers[0] = names[i] == NULL && known != 0 ? 1 : 0;
   }
   if (count == 7) {
-    return (is_known);
+    return (known);
   }
   if (count == 8) {
-    return (is_known == 0) + (is_first == 0);
+    return (known == 0) + (count == 0);
   }
   if (count == 9) {
     return (int)count;
   }
-  return is_second == 0;
+  return known == 0;
 }
 

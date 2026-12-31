@@ -43,7 +43,7 @@ declare -A NOT_CALLS=(
   [if]=1 [for]=1 [while]=1 [switch]=1 [return]=1 [else]=1 [do]=1 [case]=1
   [sizeof]=1 [defined]=1 [_Alignof]=1 [_Alignas]=1 [_Atomic]=1 [_Generic]=1 [_Static_assert]=1
   [__attribute__]=1 [typeof]=1 [void]=1 [char]=1 [short]=1 [int]=1 [long]=1
-  [float]=1 [double]=1 [signed]=1 [unsigned]=1 [_Bool]=1 [const]=1
+  [float]=1 [double]=1 [signed]=1 [unsigned]=1 [_Bool]=1 [bool]=1 [const]=1
   [volatile]=1 [restrict]=1 [static]=1 [extern]=1 [inline]=1 [struct]=1
   [union]=1 [enum]=1
 );
@@ -375,45 +375,16 @@ check_assignment() {
   done;
 }
 
-# Function to report a ! before a variable that is not a call.
-#
-# Arguments:
-#   $1 - The index of the !.
+# Function to find each assignment in a condition.
 #
 # Usage:
-#   check_negation 17;
-check_negation() {
-  local negation=$1;
-  local index=$((negation + 2));
-  if [ "${CODE_KINDS[negation + 1]:-}" != 'word' ]; then
-    return;
-  fi;
-
-  # Go to the end of list->items[2].name.
-  while [[ "${CODE_TEXTS[index]}" == '.' || "${CODE_TEXTS[index]}" == '->' || "${CODE_TEXTS[index]}" == '[' ]]; do
-    if [ "${CODE_TEXTS[index]}" = '[' ]; then
-      index=$((PARTNERS[index] + 1));
-    else
-      index=$((index + 2));
-    fi;
-  done;
-  if [ "${CODE_TEXTS[index]}" != '(' ]; then
-    report "${CODE_LINES[negation]}" 'compare with == NULL or == 0, not with a !.';
-  fi;
-}
-
-# Function to find each assignment in a condition, and each ! before a plain
-# variable.
-#
-# Usage:
-#   find_unclear_conditions;
-find_unclear_conditions() {
+#   find_assignments_in_conditions;
+find_assignments_in_conditions() {
   local index=0;
   for ((index = CODE_START; index < CODE_END; index++)); do
-    case "${CODE_TEXTS[index]}" in
-      'if' | 'while') check_assignment "$index" ;;
-      '!') check_negation "$index" ;;
-    esac;
+    if [[ "${CODE_TEXTS[index]}" == 'if' || "${CODE_TEXTS[index]}" == 'while' ]]; then
+      check_assignment "$index";
+    fi;
   done;
 }
 
@@ -1252,7 +1223,7 @@ check_code() {
   find_split_lines;
   find_shared_lines;
   find_steps;
-  find_unclear_conditions;
+  find_assignments_in_conditions;
   find_calls;
   find_long_functions "$FILE";
   find_crowded_statements;

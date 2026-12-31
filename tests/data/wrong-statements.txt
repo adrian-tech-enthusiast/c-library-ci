@@ -10,7 +10,6 @@ src/wrong_statements.c:36: give the new value a name of its own: a parameter kee
 src/wrong_statements.c:36: read the array with [i]; don't walk a pointer.
 src/wrong_statements.c:37: give the new value a name of its own: a parameter keeps the value of the caller.
 src/wrong_statements.c:37: set the variable on the line before the condition.
-src/wrong_statements.c:40: compare with == NULL or == 0, not with a !.
 src/wrong_statements.c:41: leave goto out: use a function and return.
 src/wrong_statements.c:43: keep the old pointer until realloc() has worked: give the result another name.
 src/wrong_statements.c:46: give the new value a name of its own: a parameter keeps the value of the caller.

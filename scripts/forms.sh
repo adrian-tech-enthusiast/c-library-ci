@@ -34,7 +34,6 @@ export LC_ALL=C;
 
 UNDEF_PATTERN='^[[:space:]]*#[[:space:]]*undef[^A-Za-z]';
 MACRO_LINE_PATTERN='^[[:space:]]*#[[:space:]]*(define|if|elif)[^A-Za-z]';
-BOOL_HEADER_PATTERN='^[[:space:]]*#[[:space:]]*include[[:space:]]*<stdbool\.h>';
 OCTAL_PATTERN='^0[0-9]+[uUlL]*$';
 SMALL_SUFFIX_PATTERN='^(.*[0-9a-fA-F.])([uUlL]*[ul][uUlL]*)$';
 SMALL_FLOAT_PATTERN='^([0-9.]+([eE][+-]?[0-9]+)?)f$';
@@ -52,10 +51,7 @@ declare -A LEFT_OUT=(
   [restrict]='gcc believes it without a check, so two blocks that overlap give wrong values.'
   [register]='the compiler knows better which values it keeps at hand.'
   [union]='reading another member than the one that was set gives a wrong value. Use a struct.'
-  [bool]='a yes is a 1 and a no is a 0. Use int.'
-  [_Bool]='a yes is a 1 and a no is a 0. Use int.'
-  [true]='a yes is a 1.'
-  [false]='a no is a 0.'
+  [_Bool]='<stdbool.h> calls it bool.'
 );
 # What gcc takes even when it is told to refuse everything outside C11.
 for word in __attribute __attribute__ __asm __asm__ __typeof __typeof__ __extension__ __restrict __restrict__ \
@@ -159,7 +155,7 @@ check_digits() {
   fi;
 }
 
-# Function to find each #undef and #include <stdbool.h>, and the words and numbers of
+# Function to find each #undef, and the words and numbers of
 # the #define and #if lines. The other rules don't look there.
 #
 # It splits these lines into tokens, so the tokens of the file are gone after it.
@@ -174,9 +170,6 @@ find_in_macros() {
   for index in "${!DIRECTIVE_TEXTS[@]}"; do
     if [[ "${DIRECTIVE_TEXTS[index]}" =~ $UNDEF_PATTERN ]]; then
       report "${DIRECTIVE_LINES[index]}" 'leave #undef out: a macro has one meaning in the whole file.';
-    fi;
-    if [[ "${DIRECTIVE_TEXTS[index]}" =~ $BOOL_HEADER_PATTERN ]]; then
-      report "${DIRECTIVE_LINES[index]}" 'leave <stdbool.h> out: a yes is a 1 and a no is a 0.';
     fi;
     if [[ ! "${DIRECTIVE_TEXTS[index]}" =~ $MACRO_LINE_PATTERN ]]; then
       continue;
@@ -330,7 +323,6 @@ check_for() {
   if [ "${PART_STARTS[1]}" -eq "${PART_ENDS[1]}" ]; then
     report_endless_loop "${CODE_LINES[index]}";
   fi;
-  check_whole_condition "${PART_STARTS[1]}" "${PART_ENDS[1]}";
 }
 
 # Function to read a variable from its first token: a name, and what is behind it, such
@@ -397,61 +389,8 @@ find_variable_start() {
   VARIABLE_START=$index;
 }
 
-# Function to report a variable that is a condition on its own. It is a pointer or a
-# number, and a reader sees which only when it is compared. The macros say it already,
-# and a call has its name.
-#
-# Arguments:
-#   $1 - The index of the first token of a condition.
-#   $2 - The index after its last one.
-#
-# Usage:
-#   check_whole_condition 17 20;
-check_whole_condition() {
-  local start=$1;
-  local end=$2;
-  if [ "$start" -eq "$end" ]; then
-    return;
-  fi;
-  read_variable "$start";
-  if [[ -z "$VARIABLE_NAME" || "$VARIABLE_END" -ne "$end" || "$VARIABLE_NAME" =~ $CONSTANT_PATTERN ]]; then
-    return;
-  fi;
-  if [[ "$VARIABLE_NAME" == 'true' || "$VARIABLE_NAME" == 'false' ]]; then
-    return;
-  fi;
-  report "${CODE_LINES[start]}" "compare $VARIABLE_NAME with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.";
-}
-
-# Function to check the variables beside an &&, an || or a ?.
-#
-# Arguments:
-#   $1 - The index of the mark.
-#
-# Usage:
-#   check_neighbors 17;
-check_neighbors() {
-  local index=$1;
-  find_variable_start "$((index - 1))";
-  if [ "$VARIABLE_START" -gt 0 ]; then
-    case "${CODE_TEXTS[VARIABLE_START - 1]}" in
-      '' | '(' | '{' | '}' | ';' | ',' | '=' | '?' | ':' | '&&' | '||' | 'return') check_whole_condition "$VARIABLE_START" "$index" ;;
-    esac;
-  fi;
-  if [ "${CODE_TEXTS[index]}" = '?' ]; then
-    return;
-  fi;
-  read_variable "$((index + 1))";
-  if [ -z "$VARIABLE_NAME" ]; then
-    return;
-  fi;
-  case "${CODE_TEXTS[VARIABLE_END]}" in
-    ')' | '}' | ']' | ';' | ',' | '?' | ':' | '&&' | '||') check_whole_condition "$((index + 1))" "$VARIABLE_END" ;;
-  esac;
-}
-
-# Function to report an answer in a variable that is compared with 1. Each number but 0
-# is a yes, so only a comparison with 0 is always right.
+# Function to report a variable that says yes or no, and is compared all the same. It is known
+# by its name, such as is_ready, or by the true or false behind the comparison.
 #
 # Arguments:
 #   $1 - The index of the == or !=.
@@ -460,7 +399,8 @@ check_neighbors() {
 #   check_answer 17;
 check_answer() {
   local index=$1;
-  if [ "${CODE_TEXTS[index + 1]}" != '1' ]; then
+  local answer=${CODE_TEXTS[index + 1]};
+  if [[ ! "$answer" =~ ^(0|1|true|false)$ ]]; then
     return;
   fi;
   find_variable_start "$((index - 1))";
@@ -468,8 +408,8 @@ check_answer() {
     return;
   fi;
   read_variable "$VARIABLE_START";
-  if [[ "$VARIABLE_NAME" =~ $QUESTION_PATTERN ]]; then
-    report "${CODE_LINES[index]}" "compare $VARIABLE_NAME with 0: each number but 0 is a yes.";
+  if [[ "$answer" =~ ^(true|false)$ || "$VARIABLE_NAME" =~ $QUESTION_PATTERN ]]; then
+    report "${CODE_LINES[index]}" "$VARIABLE_NAME says yes or no: make it a bool, and write $VARIABLE_NAME or !$VARIABLE_NAME, without a comparison.";
   fi;
 }
 
@@ -590,7 +530,7 @@ check_kept_value() {
   fi;
 }
 
-# Function to report a condition that is only a number or a variable.
+# Function to report a condition that is only a number, true or false.
 #
 # Arguments:
 #   $1 - The index of the if or while.
@@ -603,7 +543,6 @@ check_condition() {
   if [ "${CODE_TEXTS[index + 1]:-}" != '(' ]; then
     return;
   fi;
-  check_whole_condition "$((index + 2))" "${PARTNERS[index + 1]}";
   if [ "${CODE_TEXTS[index + 3]:-}" != ')' ]; then
     return;
   fi;
@@ -986,7 +925,6 @@ check_statement() {
       '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&=' | '|=' | '^=' | '<<=' | '>>=') count_assignment "$index" "$start" ;;
       '?' | '&&' | '||')
         check_choice "$index" "$start";
-        check_neighbors "$index";
         ;;
       '==' | '!=') check_answer "$index" ;;
       '*')

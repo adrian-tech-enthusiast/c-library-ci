@@ -5,11 +5,7 @@ src/wrong_forms.c:9: write the suffix in capitals: 0x1FU.
 src/wrong_forms.c:11: write 010 without the 0 in front: with it, C reads the number in base 8.
 src/wrong_forms.c:12: write 007 without the 0 in front: with it, C reads the number in base 8.
 src/wrong_forms.c:24: write the suffix in capitals: 1.5F.
-src/wrong_forms.c:27: compare first with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/wrong_forms.c:27: compare second with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
 src/wrong_forms.c:61: write the condition into the head of the loop, so that a reader sees there when it ends.
-src/wrong_forms.c:76: compare first with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
-src/wrong_forms.c:76: compare second with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
 src/wrong_forms.c:84: read the array with [i], not with *(p + i).
 src/wrong_forms.c:85: read the array with [i], not with *(p + i).
 src/wrong_forms.c:86: read the array with [i], not with *(p + i).
@@ -48,7 +44,6 @@ src/wrong_forms.c:126: declare one variable in each statement.
 src/wrong_forms.c:127: declare one variable in each statement.
 src/wrong_forms.c:128: declare one variable in each statement.
 src/wrong_forms.c:129: write the condition into the head of the loop, so that a reader sees there when it ends.
-src/wrong_forms.c:132: leave true out: a yes is a 1.
 src/wrong_forms.c:132: write the condition into the head of the loop, so that a reader sees there when it ends.
 src/wrong_forms.c:137: write the condition into the head of the loop, so that a reader sees there when it ends.
 src/wrong_forms.c:140: end the chain with an else; when nothing is left to do there, a comment in it says why.
