@@ -1,6 +1,7 @@
 src/order_of_functions.c:3: leave the prototype out, and write count_first() above the functions that call it.
 src/order_of_functions.c:5: leave the prototype out, and write find_word() above the functions that call it.
-src/order_of_functions.c:31: is_word() answers yes or no, and changes nothing: make what text points to const.
-src/order_of_functions.c:34: word_has_letters() answers yes or no, and changes nothing: make what counts points to const.
-src/order_of_functions.c:37: word_has_place() answers yes or no, and changes nothing: make what list points to const.
-src/order_of_functions.c:37: word_has_place() answers yes or no, and changes nothing: make what word points to const.
+src/order_of_functions.c:31: is_word() answers yes or no, and changes nothing: make what text points to const. Only a parameter such as place_out takes something back.
+src/order_of_functions.c:34: word_has_letters() answers yes or no, and changes nothing: make what counts points to const. Only a parameter such as place_out takes something back.
+src/order_of_functions.c:37: word_has_place() answers yes or no, and changes nothing: make what list points to const. Only a parameter such as place_out takes something back.
+src/order_of_functions.c:37: word_has_place() answers yes or no, and changes nothing: make what word points to const. Only a parameter such as place_out takes something back.
+src/order_of_functions.c:43: word_has_size() answers yes or no, and changes nothing: make what timeout points to const. Only a parameter such as place_out takes something back.

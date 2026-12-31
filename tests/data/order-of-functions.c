@@ -40,3 +40,6 @@ int word_has_place(const char *text, struct word *const word, struct word **list
 int word_count(struct word *word) {
   return word->count;
 }
+int word_has_size(const struct word *word, int *size_out, int *timeout) {
+  return word != NULL;
+}
