@@ -3636,6 +3636,30 @@ case_the_install() {
   expect fails install 'cannot copy LICENSE into';
 }
 
+# A program names only the library that it calls. The library finds the one that it needs in its own
+# folder, wherever that is.
+case_an_installed_library_that_needs_another() {
+  local program_path="$CASE_PATH/program";
+  export PREFIX="$CASE_PATH/prefix";
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+  expect passes install;
+  cp build/deps/unit-tests/lib/libword.so "$PREFIX/lib/";
+  mv "$PREFIX" "$CASE_PATH/moved";
+  printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(2, 3, &sum) + sum;' '}' > "$program_path.c";
+  gcc -std=c11 -I"$CASE_PATH/moved/include" -o "$program_path" "$program_path.c" -L"$CASE_PATH/moved/lib" -Wl,-rpath,"$CASE_PATH/moved/lib" -lexample > "$program_path.txt" 2>&1;
+  if [ $? -ne 0 ]; then
+    report "a program that names only -lexample doesn't link: $(< "$program_path.txt")";
+  fi;
+  env -u LD_LIBRARY_PATH "$program_path" > "$program_path.txt" 2>&1;
+  if [ $? -ne 5 ]; then
+    report "a program that names only -lexample doesn't run: $(< "$program_path.txt")";
+  fi;
+}
+
 # Function to prepare a release: a gh that only writes down its arguments, and version 1.2.3 in
 # CITATION.cff.
 #

@@ -187,6 +187,10 @@ names it. What to know:
 - `DEV_PREFIX` must not be a folder of the system, such as `/usr/local`. gcc takes the headers there
   for its own, and the analyzer says less about them.
 
+**An installed library finds the ones it needs in its own folder,** because its shared file has the
+path `$ORIGIN`. So a program names only the library that it calls, such as
+`gcc -Wl,-rpath,/opt/family/lib -L/opt/family/lib main.c -lexample`.
+
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
 
