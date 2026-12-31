@@ -109,14 +109,22 @@ match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(intFromEnum
 match callExpr(unless(isExpansionInSystemHeader()), forEach(expr(intFromEnum)))
 # The name of a value is an int itself in C, so nothing shows where it becomes one. Three places are right: a loop over all
 # values, a list, because a library that takes a table can't know the enum of a program, and printf(). An enum without a
-# name only names numbers.
-let enumName ignoringParenImpCasts(declRefExpr(to(enumConstantDecl(unless(isExpansionInSystemHeader()), hasDeclContext(enumDecl(matchesName("::[A-Za-z_0-9]+$")))))).bind("int-from-enum"))
+# name only names numbers. As a size_t, a name is mostly an index, such as a state or an event for a library that can't know
+# the program's enum: there, only the name of a status is wrong.
+let ownName declRefExpr(to(enumConstantDecl(unless(isExpansionInSystemHeader()), hasDeclContext(enumDecl(matchesName("::[A-Za-z_0-9]+$"))))))
+let statusName declRefExpr(ownName, to(enumConstantDecl(hasDeclContext(enumDecl(matchesName("_status$"))))))
+let enumName ignoringParenImpCasts(expr(ownName).bind("int-from-enum"))
 let enumNameChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumName), hasFalseExpression(enumName))))
+let enumStatus ignoringParenImpCasts(expr(statusName).bind("int-from-enum"))
+let enumStatusChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumStatus), hasFalseExpression(enumStatus))))
+let isSize hasType(hasCanonicalType(asString("unsigned long")))
+let numberFromName expr(isNumber, unless(isSize), anyOf(enumName, enumNameChoice))
+let sizeFromStatus expr(isSize, anyOf(enumStatus, enumStatusChoice))
 let isLoopStart hasParent(declStmt(hasParent(forStmt())))
-match varDecl(unless(isExpansionInSystemHeader()), isNumber, unless(isLoopStart), hasInitializer(anyOf(enumName, enumNameChoice)))
-match binaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("="), hasLHS(isNumber), hasRHS(anyOf(enumName, enumNameChoice)))
-match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(expr(isNumber, anyOf(enumName, enumNameChoice))))
-match callExpr(unless(isExpansionInSystemHeader()), unless(callee(functionDecl(isVariadic()))), forEach(expr(isNumber, anyOf(enumName, enumNameChoice))))
+match varDecl(unless(isExpansionInSystemHeader()), unless(isLoopStart), hasInitializer(anyOf(numberFromName, sizeFromStatus)))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("="), hasRHS(anyOf(numberFromName, sizeFromStatus)))
+match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(anyOf(numberFromName, sizeFromStatus)))
+match callExpr(unless(isExpansionInSystemHeader()), unless(callee(functionDecl(isVariadic()))), forEach(expr(anyOf(numberFromName, sizeFromStatus))))
 
 #: flag-int | all | {name} says yes or no: make it a bool.
 let flagName matchesName("(^|[:_])(is|has|have|are|can)_[a-z0-9_]+$")
