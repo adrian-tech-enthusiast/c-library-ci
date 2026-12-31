@@ -52,8 +52,13 @@ UNREADABLE_PATTERN='^(.+):([0-9]+):[0-9]+: (fatal error|error): (.+)$';
 FUNCTION_NAME='function';
 # The name of a function in front of its parameters.
 FUNCTION_PATTERN='([A-Za-z0-9_]+)\(';
-# A parameter or a field of the type int.
-INT_PATTERN='^int \*?([A-Za-z0-9_]+)';
+# A parameter, a field, a variable or a function of the type int.
+INT_PATTERN='^[A-Za-z_ ]*int \*?([A-Za-z0-9_]+)(\(?)';
+# A pointer to a function, and one to a function that returns an int.
+CALLBACK_PATTERN='^[^(]* \(\*';
+INT_CALLBACK_PATTERN='^[a-z ]*int \(\*+([A-Za-z0-9_]+)';
+# A number that is written there, and not one that a macro stands for.
+NUMBER_PATTERN='^([0-9][0-9A-Za-z]*)';
 # A variable, a field or a call that stands in a condition, without what the call gets.
 VALUE_PATTERN='^(\**[A-Za-z0-9_.>-]+)(\(?)';
 
@@ -157,26 +162,46 @@ is_looked_at() {
 # Arguments:
 #   $1 - The check.
 #   $2 - The code from the place where it was found.
+#   $3 - The code before it on the line.
 #
 # Outputs:
 #   "console_run" for a function, "length" for a parameter or a field, and "save()" for a value in a
 #   condition.
 #
+# Returns:
+#   1 when the line shows that this is no finding: a pointer to a function that returns something else
+#   than an int, a number that a macro stands for, or the 0 of {0}, which sets a whole struct.
+#
 # Usage:
-#   name=$(print_name count-int 'int length;');
+#   name=$(print_name count-int 'int length;' '  ');
 print_name() {
   local check=$1;
   local code=$2;
+  local before=$3;
   local call='';
   local pattern=$VALUE_PATTERN;
   case "$check" in
-    public-int | "$FUNCTION_NAME") pattern=$FUNCTION_PATTERN ;;
+    public-int)
+      pattern=$FUNCTION_PATTERN;
+      if [[ "$code" =~ $CALLBACK_PATTERN ]]; then
+        pattern=$INT_CALLBACK_PATTERN;
+      fi;
+      ;;
+    "$FUNCTION_NAME") pattern=$FUNCTION_PATTERN ;;
     count-int) pattern=$INT_PATTERN ;;
+    flag-int)
+      pattern=$INT_PATTERN;
+      call='()';
+      ;;
+    *-from-number) pattern=$NUMBER_PATTERN ;;
     *) call='()' ;;
   esac;
   if [[ "$code" =~ $pattern ]]; then
     echo "${BASH_REMATCH[1]}${BASH_REMATCH[2]:+$call}";
+  elif [[ "$pattern" == "$INT_CALLBACK_PATTERN" || "$pattern" == "$NUMBER_PATTERN" ]]; then
+    return 1;
   fi;
+  [[ "$check" != *-from-number || "$before" != *'{' || "$code" != '0}'* ]];
 }
 
 # Function to print one answer: check, file, line and name, separated by tabs. It prints nothing
@@ -212,6 +237,7 @@ print_answers() {
   local name='';
   local function_name='';
   local bound='';
+  local before='';
   local column=0;
   while IFS= read -r line; do
     if [[ "$line" == 'Match #'* ]]; then
@@ -228,11 +254,12 @@ print_answers() {
         file=$SHORT_PATH;
       fi;
     elif [[ -n "$bound" && "$line" =~ $CODE_PATTERN ]]; then
+      before=${BASH_REMATCH[1]:0:column-1};
       line=${BASH_REMATCH[1]:column-1};
       if [ "$bound" = "$FUNCTION_NAME" ]; then
-        function_name=$(print_name "$bound" "$line");
+        function_name=$(print_name "$bound" "$line" "$before");
       else
-        name=$(print_name "$bound" "$line");
+        name=$(print_name "$bound" "$line" "$before") || check='';
       fi;
       bound='';
     fi;

@@ -1,6 +1,7 @@
 #ifndef QUESTIONS_H
 #define QUESTIONS_H
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -49,6 +50,39 @@ const char* question_name(const struct question_table *table,
 static inline size_t question_double(size_t row) {
   return 2 * row;
 }
+
+/** Wrong: a job whose int says nothing. A comparison for qsort() has a reason. */
+typedef int (*question_step_function)(void *context);
+typedef int (*question_compare_function)(const void *first, const void *second);
+typedef void (*question_end_function)(int (*step)(void *context), void *context);
+typedef int question_answer;
+
+/**
+ * What runs. The first four are wrong.
+ */
+struct question_loop {
+  int (*step)(void *context);
+  int use_decay;
+  int is_open;
+  const int has_rows;
+  void (*end)(int status);
+  bool (*is_last)(void *context);
+  question_step_function next_step;
+  int used;
+};
+
+/** Wrong: a hidden int, and three parameters. */
+question_answer question_loop_run(struct question_loop *loop, int with_bias, int is_first,
+  int (*step)(void *context), question_step_function last_step);
+
+/** Right: isnan() makes clang declare a function of its own here, which returns an int. */
+static inline bool question_is_missing(double value) {
+  return isnan(value);
+}
+
+/** Wrong here, and yet its answer is a yes or no. The second one is a kind, whatever its name says. */
+int question_is_old(int value);
+enum question_kind question_has_kind(int value);
 
 /** Wrong, and seen once: the source includes it too. */
 static inline size_t question_half(size_t row) {

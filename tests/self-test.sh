@@ -1673,13 +1673,13 @@ case_what_clang_query_finds() {
   local files=(include/questions.h src/questions.c);
   cp "$data_path/questions.h" include/questions.h;
   cp "$data_path/questions.c" src/questions.c;
-  expect_report queries.sh "$data_path/questions.txt" '' $'public-int question_run\ncount-int question_run.length' "${files[@]}" -- -std=c11;
+  expect_report queries.sh "$data_path/questions.txt" '' $'public-int question_run\ncount-int question_run.length\npublic-int question_compare_function' "${files[@]}" -- -std=c11;
   # A check that is off has no exceptions, and the others stay.
   grep -v -e '\[public-int\]' -e '\[number-alone\]' "$data_path/questions.txt" > "$CASE_PATH/expected.txt";
   expect_report queries.sh "$CASE_PATH/expected.txt" 'public-int misc-no-recursion number-alone' $'public-int question_gone\ncount-int question_run.length' "${files[@]}" -- -std=c11;
   # A test asks for the header too, and its own lines are the ones that count.
   mkdir -p tests/more;
-  printf '%s\n' '#include "../../include/questions.h"' 'int is_wrong(int length) {' '  return length ? 1 : 0;' '}' > tests/more/questions.c;
+  printf '%s\n' '#include "../../include/questions.h"' 'int get_length(int length) {' '  return length ? 1 : 0;' '}' > tests/more/questions.c;
   echo 'tests/more/questions.c:3: length is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no. [number-alone]' > "$CASE_PATH/expected.txt";
   expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/questions.c -- -std=c11;
   replace tests/more/questions.c 'length ?' '(length > 0) ?';
@@ -2036,7 +2036,7 @@ case_a_name_that_must_be_different() {
 case_a_function_without_the_prefix() {
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <stdlib.h>';
   add_code include/example.h one-public-function.h;
-  allow_ints example_add example_apply;
+  allow_ints example_add example_apply run;
   expect passes 'coverage write';
   expect fails unit-tests 'write a static function, not a macro with parameters.';
   expect_lines unit-tests 'start it with' 0;
@@ -2255,7 +2255,7 @@ case_a_header_only_library() {
 
 # The question of the README is answered with no under Valgrind, and with yes everywhere else.
 case_the_digits_of_a_long_double() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  int has_all_digits = (one + LDBL_EPSILON > one);\n  failures += check("the digits of a long double", has_all_digits);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  bool has_all_digits = (one + LDBL_EPSILON > one);\n  failures += check("the digits of a long double", has_all_digits);';
   sed -i '0,/^#include </s//#include <float.h>\n&/' tests/main.c;
   expect_failures 'valgrind' 'FAIL: the digits of a long double';
 }
@@ -2472,7 +2472,7 @@ case_the_languages_of_the_tests() {
 
 # Without the setting, the tests have the languages of the machine.
 case_the_languages_of_the_machine() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  int is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  bool is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
   export LOCPATH=/some/folder;
   expect passes unit-tests 'PASS: the folder of the machine';
 }

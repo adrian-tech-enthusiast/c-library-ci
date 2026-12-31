@@ -58,6 +58,13 @@ bare-pointer.c | bare pointer | queries.sh | [pointer-alone]
 bare-count.c | bare count | queries.sh | [number-alone]
 bare-enum.c | bare enum | queries.sh | [enum-alone]
 compared-bool.c | bool compared with 0 | queries.sh | [answer-compared]
+status-as-bool.c | status that becomes a bool | queries.sh | [bool-from-value]
+number-as-bool.c | 1 in place of true | queries.sh | [bool-from-number]
+bool-as-status.c | bool that becomes a status | queries.sh | [enum-from-bool]
+number-as-status.c | status compared with 1 | queries.sh | [enum-from-number]
+int-as-status.c | int that becomes a status | queries.sh | [enum-from-int]
+flag-as-int.c | yes or no in an int | queries.sh | [flag-int]
+right-status.c | status and bool, each compared | nobody | allowed: a comparison makes a bool, and a ?: chooses a status
 public-int.h | int of a public function | queries.sh | [public-int]
 count-int.h | int that counts in a struct | queries.sh | [count-int]
 count-int-of-a-function.h | int that counts in a parameter | queries.sh | example_fill.row_count_out counts, so make it a size_t
