@@ -569,6 +569,7 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `enum-from-bool` | `status = is_open;`. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
 | `enum-from-int` | `return count;` and `return strcmp(a, b);` in a function that returns an enum, and `status \|= save();`. The number may be none of the enum's values, or a wrong one. Choose a value by its name |
 | `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
+| `int-from-enum` | `int status = save();`, and an `int` parameter or result that gets an enum. Nobody sees any more which values there are. Keep the enum's type, or write the cast, as for `printf()` |
 
 - **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
   clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
@@ -905,8 +906,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 267 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 236 of 267 planted mistakes. Found means that a message is about
+The self-test holds 268 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 237 of 268 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

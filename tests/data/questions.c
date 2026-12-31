@@ -116,6 +116,7 @@ static bool wrong_values(int count, enum question_kind kind, const char *text) {
   bool two = count;
   bool three = text;
   bool four = (count > 2) ? count : 0;
+  four = (count > 2) ? 1 : count;
   bool five = 1;
   bool six = (bool)kind;
   one = strcmp(text, "a");
@@ -151,6 +152,8 @@ static enum question_kind wrong_numbers(int count, bool more) {
   kind = count;
   kind = strcmp("a", "b");
   kind = more ? count : QUESTION_KIND_ROWS;
+  kind = more ? QUESTION_KIND_ROWS : count;
+  kind = more ? more : 0;
   kind = more ? 1 : QUESTION_KIND_ROWS;
   kind = more ? QUESTION_KIND_ROWS : count > 2;
   kind |= question_find_kind(NULL, 0);
@@ -163,12 +166,27 @@ static enum question_kind wrong_numbers(int count, bool more) {
   return is_large(count);
 }
 
+/** Wrong in each line but the last one. */
+static int wrong_answers(enum question_kind kind, bool more) {
+  int answer = question_find_kind(NULL, 0);
+  int answers[2] = {kind, 0};
+  answer = kind;
+  answer += question_find_kind(NULL, 0);
+  answer = more ? kind : 0;
+  if (is_large(kind)) {
+    return kind;
+  }
+  printf("%d\n", kind);
+  answer = is_large(more ? 0 : kind);
+  return answer + answers[0];
+}
+
 /** Wrong in each line. */
 static enum question_kind wrong_kinds(bool more) {
   if (more) {
     return more;
   }
-  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_numbers(1, more) == QUESTION_KIND_ROWS) {
+  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_answers(wrong_numbers(1, more), more) > 0) {
     return 1;
   }
   return QUESTION_KIND_ROWS;

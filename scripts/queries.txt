@@ -98,6 +98,16 @@ match binaryOperator(unless(isExpansionInSystemHeader()), isComparisonOperator()
 match binaryOperator(unless(isExpansionInSystemHeader()), isComparisonOperator(), hasRHS(ignoringParenImpCasts(expr(isEnum))), hasLHS(enumNumber))
 match caseStmt(unless(isExpansionInSystemHeader()), hasCaseConstant(hasDescendant(integerLiteral().bind("enum-from-number"))), hasAncestor(switchStmt(hasCondition(ignoringParenImpCasts(expr(isEnum))))))
 
+#: int-from-enum | all | {name} is an enum, and as a number nobody sees which values it has: keep the enum's type, or write the cast, as for printf().
+let enumValue ignoringParenImpCasts(expr(isEnum).bind("int-from-enum"))
+let enumValueChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumValue), hasFalseExpression(enumValue))))
+let intFromEnum ignoringParens(implicitCastExpr(isNumber, hasSourceExpression(anyOf(enumValue, enumValueChoice))))
+match varDecl(unless(isExpansionInSystemHeader()), hasInitializer(intFromEnum))
+match initListExpr(unless(isExpansionInSystemHeader()), forEach(expr(intFromEnum)))
+match binaryOperator(unless(isExpansionInSystemHeader()), isAssignmentOperator(), hasLHS(isNumber), hasRHS(anyOf(enumValue, enumValueChoice)))
+match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(intFromEnum))
+match callExpr(unless(isExpansionInSystemHeader()), forEach(expr(intFromEnum)))
+
 #: flag-int | all | {name} says yes or no: make it a bool.
 let flagName matchesName("(^|[:_])(is|has|have|are|can)_[a-z0-9_]+$")
 let settingName allOf(matchesName("(^|:)(uses?|with|takes?|allows?|keeps?|should|needs?)_[a-z0-9_]+$"), unless(countingName))
