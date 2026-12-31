@@ -142,6 +142,8 @@ MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
 INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 # What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
+# A line of deps.txt that asks for the branch next of a library.
+NEXT_PIN_PATTERN='^[[:blank:]]*[^#[:blank:]][^[:blank:]]*[[:blank:]]+next([[:blank:]]|$)';
 CLONE_PAUSES=(5 20 60);   # The seconds before each further try of a clone: GitHub can refuse many jobs that start together.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
@@ -333,6 +335,38 @@ check_versions() {
   done;
 }
 
+# Function to check that nothing of a branch next reaches main or a release. Such a branch moves
+# and has no release yet, so whoever installs the library could not get what the tests ran with.
+#
+# GitHub says what a run is for: GITHUB_BASE_REF has the branch that a pull request goes into, and
+# GITHUB_REF the branch or the tag of every other run. On a machine of one's own, both are empty.
+#
+# Arguments:
+#   $1 - Path to deps.txt.
+#
+# Usage:
+#   check_next_pins "$PROJECT_PATH/.github/deps.txt";
+check_next_pins() {
+  local pins_file=$1;
+  local goal='';
+  local lines='';
+  if [ "${GITHUB_BASE_REF:-}" = 'main' ]; then
+    goal='this pull request goes into main';
+  elif [ "${GITHUB_REF:-}" = 'refs/heads/main' ]; then
+    goal='this is main';
+  elif [[ "${GITHUB_REF:-}" == refs/tags/* || "$JOB" = 'attach' ]]; then
+    goal='this is a release';
+  fi;
+  if [[ -z "$goal" || ! -f "$pins_file" ]]; then
+    return 0;
+  fi;
+  lines=$(grep -nE "$NEXT_PIN_PATTERN" "$pins_file");
+  if [ -n "$lines" ]; then
+    echo "$lines" | sed 's/^/.github\/deps.txt:/' >&2;
+    fail "the lines above ask for the branch next, and $goal. Name a release of each library.";
+  fi;
+}
+
 # Function to clean up a folder.
 #
 # Arguments:
@@ -475,49 +509,93 @@ check_test_library() {
   fi;
 }
 
-# Function to clone one pinned library at its tag. A clone that fails is tried again
-# after each pause of CLONE_PAUSES.
+# Function to run a command that asks GitHub, and to run it again after each pause of
+# CLONE_PAUSES while it fails.
+#
+# Arguments:
+#   $1    - What fails, for the log.
+#   $2... - The command.
+#
+# Usage:
+#   try_again "cannot clone libstr at v2.1.0" fetch_pin libstr refs/tags/v2.1.0 "$clone_path";
+try_again() {
+  local problem=$1;
+  local pause='';
+  local started=$SECONDS;
+  shift;
+  # No pause stands behind the last try.
+  for pause in "${CLONE_PAUSES[@]}" ''; do
+    "$@";
+    if [ $? -eq 0 ]; then
+      return 0;
+    fi;
+    if [ -n "$pause" ]; then
+      echo "Warning: $problem. The next try is in $pause seconds." >&2;
+      sleep "$pause";
+    fi;
+  done;
+  fail "$problem: $((${#CLONE_PAUSES[@]} + 1)) tries in $((SECONDS - started)) seconds.";
+}
+
+# Function to set CREDENTIAL_OPTIONS, with which git may read a pinned library.
 #
 # The token of a private library reaches git through a credential helper, so
 # it is never in a URL, a file or the log.
 #
 # Arguments:
 #   $1 - The library's name.
-#   $2 - The tag.
-#   $3 - "public" or "private".
-#   $4 - The folder to clone into.
+#   $2 - "public" or "private".
 #
 # Usage:
-#   clone_pin libstr v2.1.0 public "$pins_path/src/libstr";
-clone_pin() {
+#   set_credential_options libstr public;
+set_credential_options() {
   local pin_name=$1;
-  local pin_tag=$2;
-  local visibility=$3;
-  local clone_path=$4;
-  local pause='';
-  local started=$SECONDS;
+  local visibility=$2;
   local token_helper='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f';
-  local credential_options=(-c credential.helper=);
+  CREDENTIAL_OPTIONS=(-c credential.helper=);
   if [ "$visibility" = 'private' ]; then
     if [ -z "${GH_TOKEN:-}" ]; then
       fail "$pin_name is private: set GH_TOKEN to a token that reads it, or DEV_PREFIX to a folder that holds the library.";
     fi;
-    credential_options+=(-c credential.helper="$token_helper");
+    CREDENTIAL_OPTIONS+=(-c credential.helper="$token_helper");
   fi;
+}
 
-  # No pause stands behind the last try.
-  for pause in "${CLONE_PAUSES[@]}" ''; do
-    rm -rf "$clone_path";
-    GIT_TERMINAL_PROMPT=0 git "${credential_options[@]}" clone --quiet --depth 1 --branch "$pin_tag" -c advice.detachedHead=false "$PINS_URL/$pin_name.git" "$clone_path";
-    if [ $? -eq 0 ]; then
-      return 0;
-    fi;
-    if [ -n "$pause" ]; then
-      echo "Warning: cannot clone $pin_name at $pin_tag. The next try is in $pause seconds." >&2;
-      sleep "$pause";
-    fi;
-  done;
-  fail "cannot clone $pin_name at $pin_tag: $((${#CLONE_PAUSES[@]} + 1)) tries in $((SECONDS - started)) seconds.";
+# Function to ask a pinned library for the newest commit of its branch next. It sets
+# NEXT_COMMIT, which is empty when there is no such branch.
+#
+# Arguments:
+#   $1 - The library's name.
+#
+# Usage:
+#   ask_for_next libstr;
+ask_for_next() {
+  local pin_name=$1;
+  local answer='';
+  answer=$(GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" ls-remote "$PINS_URL/$pin_name.git" refs/heads/next);
+  if [ $? -ne 0 ]; then
+    return 1;
+  fi;
+  NEXT_COMMIT=${answer%%[[:blank:]]*};
+}
+
+# Function to fetch one version of a pinned library into a new folder.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The version: a commit, or a tag such as refs/tags/v2.1.0.
+#   $3 - The folder.
+#
+# Usage:
+#   fetch_pin libstr refs/tags/v2.1.0 "$pins_path/src/libstr";
+fetch_pin() {
+  local pin_name=$1;
+  local version=$2;
+  local clone_path=$3;
+  rm -rf "$clone_path";
+  git init --quiet "$clone_path" \
+    && GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" -C "$clone_path" fetch --quiet --depth 1 "$PINS_URL/$pin_name.git" "$version" \
+    && git -C "$clone_path" checkout --quiet FETCH_HEAD;
 }
 
 # Function to build one cloned pin into the pins' folder. The library for tests that it may bring
@@ -628,6 +706,50 @@ build_pinned_library() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
+# Function to read deps.txt into PIN_NAMES, PIN_TAGS, PIN_VISIBILITIES and PIN_USERS, and the
+# newest commit of each branch next into PIN_COMMITS. That one is empty for a tag, which never
+# moves.
+#
+# Arguments:
+#   $1 - Path to deps.txt.
+#
+# Usage:
+#   read_pins "$PROJECT_PATH/.github/deps.txt";
+read_pins() {
+  local pins_file=$1;
+  local pin_name='';
+  local pin_tag='';
+  local visibility='';
+  local user='';
+  local rest='';
+  PIN_NAMES=();
+  PIN_TAGS=();
+  PIN_VISIBILITIES=();
+  PIN_USERS=();
+  PIN_COMMITS=();
+  while read -r pin_name pin_tag visibility user rest || [ -n "$pin_name" ]; do
+    if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
+      continue;
+    fi;
+    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') || ("$user" != '' && "$user" != 'tests') ]]; then
+      fail "deps.txt: each line holds a library, its tag, public or private, and \"tests\" when only the tests use it: $pin_name $pin_tag $visibility $user $rest";
+    fi;
+    NEXT_COMMIT='';
+    if [ "$pin_tag" = 'next' ]; then
+      set_credential_options "$pin_name" "$visibility";
+      try_again "cannot ask $pin_name for its branch next" ask_for_next "$pin_name" < /dev/null;
+      if [ -z "$NEXT_COMMIT" ]; then
+        fail "$pin_name has no branch next, and .github/deps.txt asks for it: name a release.";
+      fi;
+    fi;
+    PIN_NAMES+=("$pin_name");
+    PIN_TAGS+=("$pin_tag");
+    PIN_VISIBILITIES+=("$visibility");
+    PIN_USERS+=("$user");
+    PIN_COMMITS+=("$NEXT_COMMIT");
+  done < "$pins_file";
+}
+
 # Function to make the pinned libraries ready. It sets PINS_PATH to the folder
 # with their lib/ and include/, and TEST_PINS_PATH to the one of the libraries
 # that only the tests use. Only the compiling of the tests gets the second one, so
@@ -647,11 +769,10 @@ prepare_pins() {
   local pins_text='';
   local wanted_state='';
   local built_state='';
+  local number=0;
   local pin_name='';
   local pin_tag='';
-  local visibility='';
-  local user='';
-  local rest='';
+  local commit='';
   local pin_path='';
   PINS_PATH='';
   TEST_PINS_PATH='';
@@ -664,12 +785,14 @@ prepare_pins() {
     return 0;
   fi;
 
-  # Keep the ones an earlier run built, when nothing they depend on changed.
+  # Keep the ones an earlier run built, when nothing they depend on changed. A branch moves while
+  # the text of deps.txt stays the same, so its commit counts too.
   PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
-  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $TEST_LINK $* $pins_text";
+  read_pins "$pins_file";
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $TEST_LINK $* $pins_text ${PIN_COMMITS[*]}";
   if [ -f "$PINS_PATH/state.txt" ]; then
     built_state=$(cat "$PINS_PATH/state.txt");
     if [ "$built_state" = "$wanted_state" ]; then
@@ -680,21 +803,19 @@ prepare_pins() {
   # Build each pin, in the file's order.
   clean_folder "$PINS_PATH";
   mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src" "$TEST_PINS_PATH/lib" "$TEST_PINS_PATH/include";
-  while read -r pin_name pin_tag visibility user rest || [ -n "$pin_name" ]; do
-    if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
-      continue;
-    fi;
-    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') || ("$user" != '' && "$user" != 'tests') ]]; then
-      fail "deps.txt: each line holds a library, its tag, public or private, and \"tests\" when only the tests use it: $pin_name $pin_tag $visibility $user $rest";
-    fi;
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    commit=${PIN_COMMITS[number]};
     pin_path=$PINS_PATH;
-    if [ "$user" = 'tests' ]; then
+    if [ "${PIN_USERS[number]}" = 'tests' ]; then
       pin_path=$TEST_PINS_PATH;
     fi;
-    echo "==> pin $pin_name $pin_tag";
-    clone_pin "$pin_name" "$pin_tag" "$visibility" "$PINS_PATH/src/$pin_name" < /dev/null;
+    echo "==> pin $pin_name $pin_tag${commit:+ (${commit:0:8})}";
+    set_credential_options "$pin_name" "${PIN_VISIBILITIES[number]}";
+    try_again "cannot clone $pin_name at $pin_tag" fetch_pin "$pin_name" "${commit:-refs/tags/$pin_tag}" "$PINS_PATH/src/$pin_name";
     build_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
-  done < "$pins_file";
+  done;
   printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";
 }
 
