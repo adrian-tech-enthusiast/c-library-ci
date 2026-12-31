@@ -99,6 +99,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `NAME` | the library's name, such as `libjson` |
 | `LINK` | what the library and its tests link, such as `-lstr -lm` |
 | `TEST_LINK` | what only the tests link, such as `-lprng` |
+| `TEST_LIBRARY="json_counter*.h json_counter*.c"` | the files of `include/` and `src/` that only tests need. They make [a second library](#a-second-library-for-tests), `libjson_test` |
 | `TEST_WRAPS` | the functions the tests replace, such as `malloc`: a call to `malloc()` then reaches the tests' `__wrap_malloc()` |
 | `TEST_DEFINES` | the macros the tests are built with |
 | `TEST_LANGUAGES` | the languages the tests set: `"es_ES de_DE"` for `setlocale(LC_ALL, "es_ES.utf8")` and the German one. Each job that runs the tests builds them first, so no machine needs to have them. The tests then find these and `C`, and none of the machine's own. It takes `localedef` and the files of the package `locales` |
@@ -172,6 +173,14 @@ libraries without the word `tests`, but they can't use it. With `DEV_PREFIX`, it
 folder `tests/` there, in `lib/` and `include/`; beside the others, the job doesn't notice that
 `src/` includes it.
 
+**A library can bring a second one for tests,** such as a counter of blocks. Its name ends in
+`_test`. It isn't built until `TEST_LINK` names it, and then it is treated like a library with the
+word `tests`: only the test programs find its headers.
+
+```text
+TEST_LINK="-lallocator_test"
+```
+
 **The analyzer** knows C's own functions, such as `malloc()` and `fopen()`, by their names. It
 sees no leak behind a function of another library. So a library can bring an analyzer header:
 `word_analyzer.h` has the functions of `word.h` again, as `static inline` ones that call C's own.
@@ -189,6 +198,29 @@ names it. What to know:
 
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
+
+### A second library for tests
+
+Some libraries have parts that help to test a program, and that no finished program needs. The
+setting `TEST_LIBRARY` names their files, and `*` stands for any letters:
+
+```text
+TEST_LIBRARY="json_counter*.h json_counter*.c"
+```
+
+`build.sh` then makes `libjson` without them, and `libjson_test` of them, which uses `libjson`. A
+program that never names `libjson_test` gets nothing of it. `install` copies both, and a release has
+both. The tests run with all files, as before. What fails the unit tests job:
+
+- **a file of `libjson` that includes one of `libjson_test`:** each program would need both then;
+- **a hidden function of `libjson`** that `libjson_test` calls, with `_internal_` in its name: the
+  second library can only use what the headers of the first one declare;
+- **a library that only `libjson_test` loads, and the README doesn't name;**
+- **a function whose header belongs to the other library;**
+- **a name in `TEST_LIBRARY` that fits no file.**
+
+A header of `libjson_test` may include one of a library that has the word `tests` in `deps.txt`. Its
+sources may not, so `libjson_test` itself doesn't need that library.
 
 ### The names
 

@@ -3330,6 +3330,178 @@ case_a_library_for_the_tests_in_a_source() {
   expect fails sanitizers 'the library did not compile for its tests';
 }
 
+# Function to give the example a second library, which only tests need. It uses the first one.
+#
+# Usage:
+#   add_test_library;
+add_test_library() {
+  drop_license;
+  start_file include/example_counter.h;
+  printf '%s\n' '#ifndef EXAMPLE_COUNTER_H' '#define EXAMPLE_COUNTER_H' '' '#include <stddef.h>' '' '/**' ' * Count the letters of a text that is repeated.' ' *' \
+    ' * @param const char *text' ' *   The text.' ' * @param size_t count' ' *   How many times to repeat it.' ' *' ' * @return size_t' ' *   The letters; 0 when the text is NULL.' ' */' \
+    'size_t example_counter_letters(const char *text, size_t count);' '' '#endif // EXAMPLE_COUNTER_H' >> include/example_counter.h;
+  start_file src/example_counter.c;
+  printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/example.h"' '#include "../include/example_counter.h"' '' '/** {@inheritdoc} */' \
+    'size_t example_counter_letters(const char *text, size_t count) {' '  char *repeated = example_repeat(text, count);' '  if (repeated == NULL) {' '    return 0;' '  }' \
+    '  size_t letters = strlen(repeated);' '  free(repeated);' '  return letters;' '}' >> src/example_counter.c;
+  echo 'TEST_LIBRARY="example_counter*.h example_counter.c"' >> .github/library.conf;
+  replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  size_t letters = example_counter_letters("ab", 3);\n  failures += check("the letters of a text", letters == 6);\n  letters = example_counter_letters(NULL, 3);\n  failures += check("no letters without a text", letters == 0);';
+}
+
+# Function to check which of the two libraries has a function.
+#
+# Arguments:
+#   $1 - "has" or "lacks".
+#   $2 - The library.
+#   $3 - The function.
+#
+# Usage:
+#   expect_function lacks bin/libexample.so example_counter_letters;
+expect_function() {
+  local expected=$1;
+  local library_file=$2;
+  local name=$3;
+  local found='lacks';
+  if nm --defined-only "$library_file" | grep -q " T $name\$"; then
+    found='has';
+  fi;
+  if [ "$found" != "$expected" ]; then
+    report "$library_file $found $name(); expected: $expected.";
+  fi;
+}
+
+# Two libraries of one repository. A program of the first one gets nothing of the second one.
+case_a_library_for_tests_beside_the_library() {
+  export PREFIX="$CASE_PATH/prefix";
+  add_test_library;
+  expect_failures '';
+  expect_function lacks bin/libexample.so example_counter_letters;
+  expect_function lacks bin/libexample.a example_counter_letters;
+  expect_function has bin/libexample_test.so example_counter_letters;
+  expect_function has bin/libexample_test.a example_counter_letters;
+  expect_function lacks bin/libexample_test.so example_repeat;
+  expect passes install;
+  expect_file present ../prefix/lib/libexample_test.so;
+  expect_file present ../prefix/lib/libexample_test.a;
+  expect_file present ../prefix/include/example_counter.h;
+  prepare_release;
+  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a bin/libexample_test.so bin/libexample_test.a';
+  rm bin/libexample_test.so;
+  expect fails install 'there is no bin/libexample_test.so';
+
+  # An example of the README can use both.
+  replace README.md 'if (text == NULL) {' 'if (text == NULL || example_counter_letters("hello ", 2) != 12) {';
+  replace README.md '#include <example.h>' $'#include <example.h>\n#include <example_counter.h>';
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n```bash\ngcc -o my_program my_program.c -lexample\n```';
+  expect fails unit-tests 'links none of the examples';
+  replace README.md 'my_program.c -lexample' 'my_program.c -lexample_test -lexample';
+  expect passes unit-tests;
+}
+
+case_a_library_that_needs_its_library_for_tests() {
+  add_test_library;
+  replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
+  expect fails unit-tests 'src/example.c: it includes example_counter.h, which TEST_LIBRARY names.';
+  expect fails unit-tests 'belongs to libexample_test';
+}
+
+# What the second library takes of the first one has to be public, and its functions stand in its own
+# headers.
+case_a_library_for_tests_with_a_hidden_need() {
+  add_test_library;
+  start_file src/label.h;
+  printf '%s\n' '#ifndef LABEL_H' '#define LABEL_H' '' '#include <stddef.h>' '' '/**' ' * Give a number.' ' *' ' * @return size_t' ' *   The number.' ' */' 'size_t example_internal_number(void);' '' '#endif // LABEL_H' >> src/label.h;
+  start_file src/label.c;
+  printf '%s\n' '#include "label.h"' '' '/** {@inheritdoc} */' 'size_t example_internal_number(void) {' '  return 0;' '}' >> src/label.c;
+  expect passes unit-tests;
+  replace src/example_counter.c '#include "../include/example_counter.h"' $'#include "../include/example_counter.h"\n#include "label.h"';
+  replace src/example_counter.c '    return 0;' '    return example_internal_number();';
+  expect fails unit-tests 'example_internal_number';
+  expect_lines unit-tests 'the shared library did not link' 1;
+  replace src/example_counter.c '    return example_internal_number();' '    return 0;';
+  replace .github/library.conf 'example_counter.c"' 'example_counter.c label.c"';
+  replace src/label.c '#include "label.h"' $'#include "../include/example.h"\n#include "label.h"';
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * Give a number.\n *\n * @return size_t\n *   The number.\n */\nsize_t example_number(void);';
+  replace src/label.c 'size_t example_internal_number(void) {' $'size_t example_number(void) {\n  return example_internal_number();\n}\n\n/** {@inheritdoc} */\nsize_t example_internal_number(void) {';
+  expect fails unit-tests 'libexample_test.so: a program sees example_number, which no header of include/ declares for this library.';
+}
+
+case_the_files_of_a_library_for_tests() {
+  local setting='TEST_LIBRARY="example_counter*.h example_counter.c"';
+  add_test_library;
+  replace .github/library.conf "$setting" 'TEST_LIBRARY="include/example_counter.h"';
+  expect fails unit-tests 'TEST_LIBRARY must hold files of include/ and src/ without their folder';
+  replace .github/library.conf 'TEST_LIBRARY="include/example_counter.h"' 'TEST_LIBRARY="example_counter.h example_counters.c"';
+  expect fails unit-tests 'TEST_LIBRARY names example_counters.c, and neither include/ nor src/ has such a file.';
+  replace .github/library.conf 'example_counters.c"' 'example_counter.h"';
+  expect fails unit-tests 'it needs a header of include/ and a source of src/';
+  replace .github/library.conf 'example_counter.h example_counter.h"' 'example_counter.c"';
+  expect fails unit-tests 'it needs a header of include/ and a source of src/';
+  replace .github/library.conf 'TEST_LIBRARY="example_counter.c"' 'TEST_LIBRARY="example_counter.h *.c"';
+  expect fails unit-tests 'and the library keeps a source too';
+}
+
+# A header of the second library may use a library that only the tests have. No program needs that one.
+case_a_library_for_tests_that_needs_a_library_for_tests() {
+  add_test_library;
+  add_pin public;
+  keep_pin_for_the_tests;
+  start_file include/example_counter_words.h;
+  printf '%s\n' '#ifndef EXAMPLE_COUNTER_WORDS_H' '#define EXAMPLE_COUNTER_WORDS_H' '' '#include <word.h>' '' '#endif // EXAMPLE_COUNTER_WORDS_H' >> include/example_counter_words.h;
+  replace include/example_counter_words.h '#endif // EXAMPLE_COUNTER_WORDS_H' $'/**\n * Copy a word.\n *\n * @return char*\n *   The word, which the caller frees.\n */\nstatic inline char* example_counter_word(void) {\n  return word_copy("word");\n}\n\n#endif // EXAMPLE_COUNTER_WORDS_H';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = example_counter_word();\n  free(word);\n  word = word_copy("hello ");';
+  replace tests/greeting_main.c '#include <word.h>' $'#include <word.h>\n#include "../include/example_counter_words.h"';
+  expect_failures '';
+}
+
+# Whoever links the second library needs what it loads.
+case_the_requirements_of_a_library_for_tests() {
+  add_test_library;
+  add_pin public;
+  use_pin word;
+  replace .github/library.conf 'example_counter.c"' 'example_counter.c label.c"';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+}
+
+# A pinned library with a library for tests. It is built only when TEST_LINK names it, and the
+# library's own code never finds its header.
+case_a_pin_with_a_library_for_tests() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  add_pin public;
+  mkdir "$pin_path/.github";
+  printf '%s\n' 'NAME="libword"' 'TEST_LIBRARY="word_counter.h word_counter.c"' > "$pin_path/.github/library.conf";
+  printf '%s\n' '#ifndef WORD_COUNTER_H' '#define WORD_COUNTER_H' '#include "word.h"' 'int word_counter_letters(const char *word);' '#endif' > "$pin_path/include/word_counter.h";
+  printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word_counter.h"' 'int word_counter_letters(const char *word) {' '  char *copy = word_copy(word);' \
+    '  int letters = (copy == NULL) ? 0 : (int)strlen(copy);' '  free(copy);' '  return letters;' '}' > "$pin_path/src/word_counter.c";
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add a library for tests';
+  git -C "$pin_path" tag v1.1.0;
+  sed -i 's/^libword v1.0.0/libword v1.1.0/' .github/deps.txt;
+
+  # Nobody asks for it.
+  expect passes unit-tests;
+  expect_lines unit-tests 'libword_test' 0;
+  expect_file absent build/deps/unit-tests/include/word_counter.h;
+  expect_file absent build/deps/unit-tests/tests/include/word_counter.h;
+  expect_function lacks build/deps/unit-tests/lib/libword.so word_counter_letters;
+
+  # The tests ask for it, and the pins are built again.
+  echo 'TEST_LINK="-lword_test"' >> .github/library.conf;
+  replace tests/greeting_main.c '#include <word.h>' $'#include <word.h>\n#include <word_counter.h>';
+  replace tests/greeting_main.c 'char *greeting = example_repeat(word, 2);' $'char *greeting = (word_counter_letters(word) == 6) ? example_repeat(word, 2) : NULL;';
+  expect_failures '';
+  expect_lines unit-tests '==> pin libword_test v1.1.0, only for the tests' 1;
+  expect_file present build/deps/unit-tests/tests/lib/libword_test.so;
+  expect_function lacks build/deps/unit-tests/tests/lib/libword_test.so word_copy;
+
+  # The library's own code can't use it.
+  replace src/example.c '#include <limits.h>' $'#include <word_counter.h>\n#include <limits.h>';
+  expect fails unit-tests 'word_counter.h: No such file or directory';
+}
+
 case_a_library_for_the_tests_in_a_header() {
   add_pin public;
   keep_pin_for_the_tests;
