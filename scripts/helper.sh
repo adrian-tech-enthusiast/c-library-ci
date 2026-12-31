@@ -136,6 +136,8 @@ MAIN_PATTERN='^[[:space:]]*int[[:space:]]+main[[:space:]]*\(';
 # The command of the README that links a program with the library.
 LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
+# An entry of INT_RESULTS or INT_COUNTS: the name, and the reason.
+INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 CLONE_PAUSES=(5 20 60);   # The seconds before each further try of a clone: GitHub can refuse many jobs that start together.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
@@ -152,7 +154,10 @@ STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
-CHECKS_OFF='';             # What clang-tidy and cppcheck leave out, such as misc-no-recursion.
+CHECKS_OFF='';             # What the job linters leaves out, such as misc-no-recursion.
+INT_RESULTS='';            # The public functions that may return an int, each with the reason.
+INT_COUNTS='';             # The parameters and fields that may count in an int, each with the reason.
+QUERY_EXCEPTIONS='';       # Both, as queries.sh wants them.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else than the README shows.
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
@@ -214,7 +219,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -249,6 +254,8 @@ read_settings() {
     fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
   fi;
   read_special_examples;
+  read_int_reasons INT_RESULTS public-int;
+  read_int_reasons INT_COUNTS count-int;
   if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
     fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
   fi;
@@ -258,6 +265,36 @@ read_settings() {
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
+}
+
+# Function to read INT_RESULTS or INT_COUNTS, and to add its names to QUERY_EXCEPTIONS.
+#
+# Arguments:
+#   $1 - The setting.
+#   $2 - The check of queries.txt that lets its names through.
+#
+# Usage:
+#   read_int_reasons INT_RESULTS public-int;
+read_int_reasons() {
+  local setting=$1;
+  local check=$2;
+  local rest=${!setting};
+  local entry='';
+  while [ -n "$rest" ]; do
+    entry=${rest%%; *};
+    if [ "$entry" = "$rest" ]; then
+      rest='';
+    else
+      rest=${rest#*; };
+    fi;
+    if [[ ! "$entry" =~ $INT_REASON_PATTERN ]]; then
+      fail "library.conf: $setting can't have the entry \"$entry\". Write a name and its reason, such as \"console_run: gives the exit code for main()\", and \"; \" between two of them.";
+    fi;
+    if [ "${#BASH_REMATCH[2]}" -lt "$MIN_REASON_LENGTH" ]; then
+      fail "library.conf: $setting must hold the reason why ${BASH_REMATCH[1]} is an int.";
+    fi;
+    QUERY_EXCEPTIONS+="$check ${BASH_REMATCH[1]}"$'\n';
+  done;
 }
 
 # Function to check that a library's workflows name the commit its build.sh
@@ -1861,8 +1898,25 @@ check_example_includes() {
   )
 }
 
-# Function to let clang-tidy and cppcheck look at the library and its tests (see
-# linters.sh), and to look for headers without a use.
+# Function to let clang-query look at the files of run_linters() (see queries.sh). A public header
+# is read on its own too: a header-only library has no source that includes it.
+#
+# Usage:
+#   findings=$(ask_about_files);
+ask_about_files() {
+  local library_files=("${public_headers[@]}" "${library_sources[@]}");
+  local status=0;
+  if [ "${#library_files[@]}" -gt 0 ]; then
+    "$SCRIPTS_PATH/queries.sh" "$CHECKS_OFF" "$QUERY_EXCEPTIONS" "${library_files[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" || status=1;
+  fi;
+  if [ "${#test_sources[@]}" -gt 0 ]; then
+    "$SCRIPTS_PATH/queries.sh" "$CHECKS_OFF" '' "${test_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || status=1;
+  fi;
+  return "$status";
+}
+
+# Function to let clang-query, clang-tidy and cppcheck look at the library and its tests
+# (see queries.sh and linters.sh), and to look for headers without a use.
 #
 # They get the flags that say how to read a file, and none of the others: those
 # are gcc's.
@@ -1870,6 +1924,7 @@ check_example_includes() {
 # Usage:
 #   run_linters;
 run_linters() {
+  local public_headers=();
   local library_sources=();
   local test_sources=();
   local library_flags=();
@@ -1895,10 +1950,12 @@ run_linters() {
   done;
 
   # The tests have flags of their own. A header-only library has no source.
+  list_files public_headers '*.h' "$PROJECT_PATH/include";
   list_files library_sources '*.c' "$PROJECT_PATH/src";
   list_files test_sources '*.c' "$PROJECT_PATH/tests";
+  findings=$(ask_about_files) || status=1;
   if [ "${#library_sources[@]}" -gt 0 ]; then
-    findings=$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}") || status=1;
+    findings+=$'\n'$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}") || status=1;
   fi;
   if [ "${#test_sources[@]}" -gt 0 ]; then
     findings+=$'\n'$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${test_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}") || status=1;
@@ -1914,7 +1971,7 @@ run_linters() {
   check_includes "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || include_status=1;
   check_example_includes "$PROJECT_PATH/build/linters/readme" "${library_flags[@]}" || include_status=1;
   if [ "$status" -ne 0 ]; then
-    fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
+    fail "clang-query, clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
   fi;
   if [ "$include_status" -ne 0 ]; then
     fail "a line #include has no use, stands too far down, or can't be read. The lines above say which one.";

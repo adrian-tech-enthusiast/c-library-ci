@@ -124,6 +124,24 @@ add_code() {
   replace "$file" "$old_code" "$added_code"$'\n\n'"$old_code";
 }
 
+# Function to name each public function that returns an int in this case. The linters refuse the
+# others, and a name that no header has any more.
+#
+# Arguments:
+#   $@ - The names.
+#
+# Usage:
+#   allow_ints example_add example_double;
+allow_ints() {
+  local entries='';
+  local name='';
+  for name in "$@"; do
+    entries+="${entries:+; }$name: is a number of this test";
+  done;
+  sed -i '/^INT_RESULTS=/d' .github/library.conf;
+  echo "INT_RESULTS=\"$entries\"" >> .github/library.conf;
+}
+
 # Function to name a source in the README, which says what each one does.
 #
 # Arguments:
@@ -1548,11 +1566,19 @@ case_forms_that_gcc_refuses() {
   done < "$REPOSITORY_PATH/tests/data/forms-that-gcc-refuses.txt";
 }
 
-# Each check of linters.txt finds at least one planted mistake (see
+# Each check of linters.txt and of queries.txt finds at least one planted mistake (see
 # case_the_planted_mistakes), and has its place in the README.
 case_the_checks_of_the_linters() {
   local line='';
   local check='';
+  while IFS= read -r check; do
+    if ! grep -qF -- "| queries.sh | [$check]" "$REPOSITORY_PATH/tests/data/mistakes/mistakes.txt"; then
+      report "no planted mistake is for $check.";
+    fi;
+    if ! grep -qF -- "| \`$check\` |" "$REPOSITORY_PATH/README.md"; then
+      report "README.md doesn't explain $check.";
+    fi;
+  done < <(sed -nE 's/^#: ([a-z-]+) \|.*/\1/p' "$REPOSITORY_PATH/scripts/queries.txt");
   while IFS= read -r line; do
     if [[ -z "$line" || "$line" == '#'* ]]; then
       continue;
@@ -1566,6 +1592,94 @@ case_the_checks_of_the_linters() {
       report "README.md doesn't explain $check.";
     fi;
   done < "$REPOSITORY_PATH/scripts/linters.txt";
+}
+
+# What clang-query says about right and wrong lines, each finding with its name. An exception that
+# nothing needs is a finding, and so is a file that clang can't read.
+case_what_clang_query_finds() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local files=(include/questions.h src/questions.c);
+  cp "$data_path/questions.h" include/questions.h;
+  cp "$data_path/questions.c" src/questions.c;
+  expect_report queries.sh "$data_path/questions.txt" '' $'public-int question_run\ncount-int question_run.length' "${files[@]}" -- -std=c11;
+  # A check that is off has no exceptions, and the others stay.
+  grep -v -e '\[public-int\]' -e '\[number-alone\]' "$data_path/questions.txt" > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" 'public-int misc-no-recursion number-alone' $'public-int question_gone\ncount-int question_run.length' "${files[@]}" -- -std=c11;
+  # A test asks for the header too, and its own lines are the ones that count.
+  mkdir -p tests/more;
+  printf '%s\n' '#include "../../include/questions.h"' 'int is_wrong(int length) {' '  return length ? 1 : 0;' '}' > tests/more/questions.c;
+  echo 'tests/more/questions.c:3: length is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no. [number-alone]' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/questions.c -- -std=c11;
+  replace tests/more/questions.c 'length ?' '(length > 0) ?';
+  expect_no_report queries.sh '' '' tests/more/questions.c -- -std=c11;
+  echo 'library.conf: the check public-int finds no question_gone to let through. Take it out.' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' 'public-int question_gone' tests/more/questions.c -- -std=c11;
+}
+
+# clang-query ends well when a file has a mistake, or when it doesn't know a flag.
+case_a_file_that_clang_query_cannot_read() {
+  local line='';
+  mkdir -p src/broken;
+  while IFS= read -r line; do
+    printf '%s\n' '/** Get a number. */' "${line#* | }" > src/broken/file.c;
+    echo "src/broken/file.c:2: ${line%% | *} [clang-query can't read this]" > "$CASE_PATH/expected.txt";
+    expect_report queries.sh "$CASE_PATH/expected.txt" '' '' src/broken/file.c -- -std=c11;
+  done <<'END'
+'missing.h' file not found | #include <missing.h>
+expected expression | int get(int number) { return number +; }
+use of undeclared identifier 'other' | int get(void) { return other; }
+END
+  echo 'int get(int number);' > src/broken/file.c;
+  expect_no_report queries.sh '' '' src/broken/file.c -- -std=c11;
+  expect_reason "unknown argument: '-fno-such'" queries.sh '' '' src/broken/file.c -- -std=c11 -fno-such;
+  expect_reason 'no such file or directory' queries.sh '' '' src/broken/none.c -- -std=c11;
+  expect_reason 'file(s) could not be checked' queries.sh '' '' src/broken/none.c src/broken/file.c -- -std=c11;
+}
+
+# clang-query leaves out a question that it can't read, and nobody would miss the answers. The same
+# goes for a question that belongs to no check, and for a check without a question.
+case_a_question_that_nobody_can_ask() {
+  local queries="$CASE_PATH/scripts/queries.txt";
+  local line='';
+  local message='';
+  cp -r "$REPOSITORY_PATH/scripts" "$CASE_PATH/scripts";
+  ask() {
+    "$CASE_PATH/scripts/queries.sh" '' 'public-int example_add' include/example.h -- -std=c11 2>&1;
+  }
+  if ! ask > "$CASE_PATH/ask.log"; then
+    report "the questions find something in the example: $(cat "$CASE_PATH/ask.log")";
+  fi;
+  while IFS='|' read -r line message; do
+    { cat "$REPOSITORY_PATH/scripts/queries.txt"; echo "${line//@/|}"; } > "$queries";
+    if ask > "$CASE_PATH/ask.log" || ! grep -qF -- "$message" "$CASE_PATH/ask.log"; then
+      report "queries.sh doesn't say \"$message\" about the line $line, but: $(cat "$CASE_PATH/ask.log")";
+    fi;
+  done <<'END'
+match functionDecl(isNoMatcher()).bind("public-int")|Matcher not found: isNoMatcher
+match functionDecl().bind("other")|queries.txt binds the name other, and no line
+#: other @ all @ {name} is wrong.|queries.txt names the check other, and no question of it binds this name.
+END
+}
+
+# The settings for a function that returns an int, and for one that counts in an int.
+case_an_int_with_a_reason() {
+  local setting='INT_RESULTS="example_add: says 0 for a sum that fits"';
+  sed -i '/^INT_RESULTS=/d' .github/library.conf;
+  expect fails linters 'include/example.h:54: example_add() returns an int';
+  expect_lines linters '[public-int]' 1;
+  echo "$setting" >> .github/library.conf;
+  expect passes linters;
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add: says 0 for a sum that fits; example_gone: nobody calls it"/' .github/library.conf;
+  expect fails linters 'library.conf: the check public-int finds no example_gone to let through. Take it out.';
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add: yes"/' .github/library.conf;
+  expect fails linters 'library.conf: INT_RESULTS must hold the reason why example_add is an int.';
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add"/' .github/library.conf;
+  expect fails linters "library.conf: INT_RESULTS can't have the entry \"example_add\".";
+  sed -i "s/^INT_RESULTS=.*/$setting/" .github/library.conf;
+  replace include/example.h 'int example_add(int first, int second, int *sum);' $'int example_add(int first, int second, int *sum);\n\n/** Print. */\nvoid example_print(int length);';
+  expect fails linters 'example_print.length counts, so make it a size_t';
+  echo 'INT_COUNTS="example_print.length: is what printf() takes"' >> .github/library.conf;
+  expect passes linters;
 }
 
 # One mistake for each tool, in the source and in a test, and a library that turns
@@ -1632,6 +1746,11 @@ case_a_tool_of_another_version() {
   chmod +x "$CASE_PATH/programs/clang-tidy";
   cp "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
   PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-tidy 21.1 is not installed.';
+  rm "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
+  printf '%s\n' '#!/bin/bash' 'echo "LLVM version 9.0.1";' > "$CASE_PATH/programs/clang-query";
+  chmod +x "$CASE_PATH/programs/clang-query";
+  cp "$CASE_PATH/programs/clang-query" "$CASE_PATH/programs/clang-query-21";
+  PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-query 21.1 is not installed.';
 }
 
 # The machine has every other program.
@@ -1664,6 +1783,12 @@ case_a_header_with_a_mistake() {
   expect_lines linters '[bugprone-unused-return-value]' 1;
   expect_lines linters '[misc-no-recursion]' 1;
   expect_lines linters '/../' 0;
+  # A test two folders down names the header in another way, and it is the same place.
+  mkdir -p tests/more;
+  printf '%s\n' '#include "../../include/example.h"' '/** Ask for a number. */' 'int more_get(void);' '/** {@inheritdoc} */' 'int more_get(void) {' '  return 1;' '}' > tests/more/more.c;
+  expect fails linters '[misc-no-recursion]';
+  expect_lines linters '[misc-no-recursion]' 1;
+  expect_lines linters 'tests/more/include' 0;
 }
 
 # What the checks say about each planted mistake, and the number in the README.
@@ -1839,6 +1964,7 @@ case_a_name_that_must_be_different() {
 case_a_function_without_the_prefix() {
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <stdlib.h>';
   add_code include/example.h one-public-function.h;
+  allow_ints example_add example_apply;
   expect passes 'coverage write';
   expect fails unit-tests 'write a static function, not a macro with parameters.';
   expect_lines unit-tests 'start it with' 0;
@@ -2042,6 +2168,7 @@ case_a_header_only_library() {
   remove_readme_code;
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
+  allow_ints example_double;
   start_file include/example.h;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
@@ -2548,6 +2675,7 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
+  allow_ints example_add example_twice example_one;
   expect_failures 'coverage' '  src/example.c:73: never run: return number;';
   expect fails coverage '  include/example.h:51: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
@@ -2613,6 +2741,7 @@ case_the_list_written_by_the_check() {
   add_code include/example.h uncalled-function.h;
   replace include/example.h 'static inline int example_twice(int number)' 'static inline int example_double(int number)';
   add_code src/example.c uncalled-function.c;
+  allow_ints example_add example_double example_one;
   expect passes 'coverage write' '.github/coverage.txt has 6 place(s) now.';
   expect_content .github/coverage.txt 'include/example.h | example_double | static inline int example_double(int number) { | no test yet' 'include/example.h | example_double | return 2 * number; | no test yet' \
     'src/example.c | example_one | int example_one(int number) { | no test yet' 'src/example.c | example_one | if (number > 1) { | no test yet' \
@@ -2649,6 +2778,7 @@ case_the_list_written_by_the_check() {
 case_a_header_in_two_sources() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
+  allow_ints example_add example_twice example_one;
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int numbers = example_twice(1);\n  numbers += example_one(1);\n  failures += check("two numbers", numbers == 3);';
   replace tests/greeting_main.c '  free(greeting);' $'  free(greeting);\n  int number = example_one(2);\n  if (number != 2) {\n    return EXIT_FAILURE;\n  }';
   expect_failures '';
@@ -2670,6 +2800,7 @@ case_a_library_without_code() {
 # gcov only knows what was compiled, and no test compiles this header.
 case_a_header_that_nothing_includes() {
   drop_license;
+  allow_ints example_add example_double;
   start_file include/extra.h;
   printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' >> include/extra.h;
   expect_failures 'coverage' '  include/extra.h:18: never run: return 2 * number;';

@@ -44,8 +44,6 @@ TIDY_VERSION='21.1';
 CPPCHECK_VERSION='2.19';
 # A line of either tool: file, line, column, message and check.
 FINDING_PATTERN='^(.+):([0-9]+):[0-9]+: (warning|error): (.*) \[([^][]+)\]$';
-# A folder in a path that is left again, as in src/../include/reader.h.
-PARENT_PATTERN='^(.*/|)[^/]+/\.\./(.*)$';
 # What the tools say about a file that they can't read: an error of the compiler in
 # clang-tidy, and one of these in cppcheck.
 COMPILER_ERROR_PATTERN='error: .* \[clang-diagnostic-[^][]+\]';
@@ -124,7 +122,9 @@ read_checks() {
     fi;
   done < "$SCRIPTS_PATH/linters.txt";
 
-  # A wrong name would turn nothing off, and nobody would see it.
+  # A wrong name would turn nothing off, and nobody would see it. The checks of queries.sh have
+  # a list of their own.
+  known_checks+=$(sed -nE 's/^#: ([a-z-]+) \|.*/\1/p' "$SCRIPTS_PATH/queries.txt" | tr '\n' ' ');
   for check in $CHECKS_OFF; do
     if [[ "$known_checks" != *" $check "* ]]; then
       fail "there is no check with the name $check. These are the ones:$known_checks";
@@ -176,9 +176,8 @@ print_findings() {
     message="${BASH_REMATCH[2]}: ${BASH_REMATCH[4]}";
 
     # clang-tidy names a header with the folder that includes it.
-    while [[ "$file" =~ $PARENT_PATTERN ]]; do
-      file=${BASH_REMATCH[1]}${BASH_REMATCH[2]};
-    done;
+    shorten_path "$file";
+    file=$SHORT_PATH;
     message="$file:$message";
     if [[ "$line" =~ $COMPILER_ERROR_PATTERN || "$UNREADABLE_CHECKS" == *" $check "* ]]; then
       echo "$message [$check: the tool can't read this]";

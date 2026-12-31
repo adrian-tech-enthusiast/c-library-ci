@@ -1,0 +1,70 @@
+# What clang-query asks about every library. queries.sh reads this file, and hands it to clang-query
+# as it is, so these are the commands of that tool. "let" gives a part of a question a name, of
+# letters only. "match" asks, and bind() says which check an answer belongs to.
+#
+# The line above the questions of a check is for queries.sh:
+#   #: check | where | what is wrong, and what to write
+# "include" stands for the public headers, and "all" for these, src/ and tests/.
+# {name} becomes what was found. A parameter gets the name of its function too, from the one that is
+# bound as "function".
+#
+# clang reads the types, so a question needs no list of names and no pattern for the code. Ask here
+# for what a type says, and in linters.txt for what clang-tidy knows already.
+
+set output diag
+set bind-root false
+
+#: public-int | include | {name}() returns an int, and nobody sees whether its 0 is good: return an enum of the library's answers, a bool or a size_t.
+match functionDecl(unless(isExpansionInSystemHeader()), returns(asString("int"))).bind("public-int")
+
+#: count-int | include | {name} counts, so make it a size_t: an int can be below 0.
+let countingName matchesName("(^|[:_])(count|size|length|rows?|columns?|features|units|capacity|limit|index|position|steps|epochs?)(_out)?$")
+let countingType anyOf(hasType(asString("int")), hasType(asString("int *")))
+match parmVarDecl(unless(isExpansionInSystemHeader()), countingName, countingType, optionally(hasAncestor(functionDecl().bind("function")))).bind("count-int")
+match fieldDecl(unless(isExpansionInSystemHeader()), countingName, countingType).bind("count-int")
+
+# What stands alone in a condition, or beside a !, an && or an ||. A comparison and a bool are right
+# there, and a number written as such is a matter of forms.sh.
+#: enum-alone | all | {name} is an enum, and its 0 may be the good answer: compare it with the name of a value.
+let enumAlone ignoringParenImpCasts(expr(hasType(hasUnqualifiedDesugaredType(enumType()))).bind("enum-alone"))
+match ifStmt(unless(isExpansionInSystemHeader()), hasCondition(enumAlone))
+match whileStmt(unless(isExpansionInSystemHeader()), hasCondition(enumAlone))
+match doStmt(unless(isExpansionInSystemHeader()), hasCondition(enumAlone))
+match forStmt(unless(isExpansionInSystemHeader()), hasCondition(enumAlone))
+match conditionalOperator(hasCondition(enumAlone))
+match unaryOperator(hasOperatorName("!"), hasUnaryOperand(enumAlone))
+match binaryOperator(hasAnyOperatorName("&&", "||"), hasLHS(enumAlone))
+match binaryOperator(hasAnyOperatorName("&&", "||"), hasRHS(enumAlone))
+
+#: pointer-alone | all | {name} is a pointer, and only a bool stands alone: compare it with NULL.
+let pointerAlone ignoringParenImpCasts(expr(hasType(hasUnqualifiedDesugaredType(anyOf(pointerType(), arrayType())))).bind("pointer-alone"))
+match ifStmt(unless(isExpansionInSystemHeader()), hasCondition(pointerAlone))
+match whileStmt(unless(isExpansionInSystemHeader()), hasCondition(pointerAlone))
+match doStmt(unless(isExpansionInSystemHeader()), hasCondition(pointerAlone))
+match forStmt(unless(isExpansionInSystemHeader()), hasCondition(pointerAlone))
+match conditionalOperator(unless(isExpansionInSystemHeader()), hasCondition(pointerAlone))
+match unaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("!"), hasUnaryOperand(pointerAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasLHS(pointerAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasRHS(pointerAlone))
+
+# A comparison is an int in C11, and so is what isdigit() and isnan() answer.
+#: number-alone | all | {name} is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no.
+let isNumber hasType(hasUnqualifiedDesugaredType(builtinType(unless(booleanType()))))
+let isAnswer anyOf(binaryOperator(anyOf(isComparisonOperator(), hasAnyOperatorName("&&", "||"))), unaryOperator(hasOperatorName("!")))
+let isQuestion callExpr(callee(functionDecl(matchesName("^::is[a-z]+$"))))
+let isComparisonMacro anyOf(isExpandedFromMacro("isgreater"), isExpandedFromMacro("isgreaterequal"), isExpandedFromMacro("isless"), isExpandedFromMacro("islessequal"), isExpandedFromMacro("islessgreater"), isExpandedFromMacro("isunordered"))
+let isMacro anyOf(isExpandedFromMacro("isfinite"), isExpandedFromMacro("isinf"), isExpandedFromMacro("isnan"), isExpandedFromMacro("isnormal"), isExpandedFromMacro("signbit"), isComparisonMacro)
+let numberAlone ignoringParenImpCasts(expr(isNumber, unless(isAnswer), unless(isQuestion), unless(isMacro), unless(integerLiteral())).bind("number-alone"))
+match ifStmt(unless(isExpansionInSystemHeader()), hasCondition(numberAlone))
+match whileStmt(unless(isExpansionInSystemHeader()), hasCondition(numberAlone))
+match doStmt(unless(isExpansionInSystemHeader()), hasCondition(numberAlone))
+match forStmt(unless(isExpansionInSystemHeader()), hasCondition(numberAlone))
+match conditionalOperator(unless(isExpansionInSystemHeader()), hasCondition(numberAlone))
+match unaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("!"), hasUnaryOperand(numberAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasLHS(numberAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasRHS(numberAlone))
+
+#: answer-compared | all | {name} is a bool, so write it alone, or with a ! before it, and without a comparison.
+let answerCompared ignoringParenImpCasts(expr(hasType(hasUnqualifiedDesugaredType(booleanType()))).bind("answer-compared"))
+match binaryOperator(isComparisonOperator(), hasLHS(answerCompared), hasRHS(ignoringParenImpCasts(integerLiteral())))
+match binaryOperator(isComparisonOperator(), hasRHS(answerCompared), hasLHS(ignoringParenImpCasts(integerLiteral())))

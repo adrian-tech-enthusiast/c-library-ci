@@ -89,8 +89,8 @@ print_messages() {
   local job=$1;
   local line='';
   while IFS= read -r line; do
-    if [[ "$line" =~ ^([^ :]*/)?src/([^:/]+):[0-9]+(:[0-9]+)?:\ (.*)$ && "${BASH_REMATCH[4]}" != 'note: '* ]]; then
-      echo "${BASH_REMATCH[2]} | $job | ${BASH_REMATCH[4]}";
+    if [[ "$line" =~ ^([^ :]*/)?(src|include)/([^:/]+):[0-9]+(:[0-9]+)?:\ (.*)$ && "${BASH_REMATCH[5]}" != 'note: '* ]]; then
+      echo "${BASH_REMATCH[3]} | $job | ${BASH_REMATCH[5]}";
     fi;
   done;
 }
@@ -307,6 +307,11 @@ build_calls;
   "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
   check_licenses;
   "$SCRIPTS_PATH/linters.sh" '' src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages linters.sh;
+  # Some questions are about the public headers only, so the headers stand in include/ too.
+  mkdir -p include && cp src/*.h include/;
+  if [ -f "$SCRIPTS_PATH/queries.sh" ]; then
+    "$SCRIPTS_PATH/queries.sh" '' $'public-int example_change\npublic-int example_clean' include/*.h src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages queries.sh;
+  fi;
   check_side_by_side compile_mistake src/*.[ch];
   print_results;
   rm -rf "$RESULTS_PATH";

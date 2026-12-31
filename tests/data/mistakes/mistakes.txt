@@ -53,9 +53,14 @@ assignment-in-if.c | assignment in if | statements.sh | set the variable on the 
 two-assignments.c | a = b = 0 | forms.sh | set one variable in each statement, and nothing else.
 assignment-in-for.c | assignment in for | forms.sh | set one variable in each statement, and nothing else.
 assignment-in-return.c | assignment in return | forms.sh | set one variable in each statement, and nothing else.
-not-pointer.c | !pointer | nobody | no tool sees it: only the type says that it is no bool
-bare-pointer.c | bare pointer | nobody | no tool sees it: only the type says that it is no bool
-bare-count.c | bare count | nobody | no tool sees it: only the type says that it is no bool
+not-pointer.c | !pointer | queries.sh | [pointer-alone]
+bare-pointer.c | bare pointer | queries.sh | [pointer-alone]
+bare-count.c | bare count | queries.sh | [number-alone]
+bare-enum.c | bare enum | queries.sh | [enum-alone]
+compared-bool.c | bool compared with 0 | queries.sh | [answer-compared]
+public-int.h | int of a public function | queries.sh | [public-int]
+count-int.h | int that counts in a struct | queries.sh | [count-int]
+count-int-of-a-function.h | int that counts in a parameter | queries.sh | example_fill.row_count_out counts, so make it a size_t
 answer-compared-with-1.c | answer compared with 1 | forms.sh | is_ready says yes or no: make it a bool, and write is_ready or !is_ready, without a comparison.
 answer-compared-with-0.c | answer compared with 0 | forms.sh | is_large says yes or no: make it a bool, and write is_large or !is_large, without a comparison.
 answer-compared-with-true.c | answer compared with true | forms.sh | more says yes or no: make it a bool, and write more or !more, without a comparison.
