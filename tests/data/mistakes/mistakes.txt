@@ -270,3 +270,6 @@ license/citation-with-another-license/CITATION.cff | citation with another licen
 license/citation-with-another-page/CITATION.cff | citation with another page | license.sh | write the line "repository-code: https://example.org/ada/libexample".
 license/citation-without-a-message/CITATION.cff | citation without a message | license.sh | write the part "message".
 license/citation-without-authors/CITATION.cff | citation without authors | license.sh | write the part "authors".
+bold-comment.c | bold text in a comment | style.sh | leave out the ** in the comment
+backquotes-in-a-comment.c | backquotes in a comment | style.sh | leave out the ` in the comment
+stars-in-a-comment.c | two stars of a pointer | nobody | allowed: a pointer to a pointer, a name with stars and a power aren't bold

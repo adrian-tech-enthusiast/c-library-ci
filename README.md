@@ -252,7 +252,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
 | Lists | `{1, 2}`, without spaces inside |
-| Text of a comment | a space before it, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
+| Text of a comment | a space before it, no bold text between two `**` and no backquotes, because nothing renders them there, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in [the box of the license](#the-license) |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
@@ -897,8 +897,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 257 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 228 of 257 planted mistakes. Found means that a message is about
+The self-test holds 260 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 230 of 260 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
