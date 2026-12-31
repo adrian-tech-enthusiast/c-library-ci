@@ -48,6 +48,8 @@ ANSWER_PATTERN='^(.+):([0-9]+):([0-9]+): note: "([a-z-]+)" binds here$';
 CODE_PATTERN='^ *[0-9]+ \| (.*)$';
 # What clang says about a file that it can't read.
 UNREADABLE_PATTERN='^(.+):([0-9]+):[0-9]+: (fatal error|error): (.+)$';
+# A file that a check can look at.
+FOLDER_PATTERN='^(include|src|tests)/';
 # What bind() calls the function that a parameter belongs to.
 FUNCTION_NAME='function';
 # The name of a function in front of its parameters.
@@ -78,6 +80,11 @@ EXCEPTIONS=$2;
 shift 2;
 FILES=();
 while [ $# -gt 0 ] && [ "$1" != '--' ]; do
+  # A finding belongs to one of these folders. In another file, nobody would see it.
+  if [[ ! "$1" =~ $FOLDER_PATTERN ]]; then
+    echo "Error: queries.sh looks at the files of include/, src/ and tests/, and not at \"$1\"." >&2;
+    exit 1;
+  fi;
   FILES+=("$1");
   IS_ASKED_ABOUT[${1%%/*}]=1;
   shift;
@@ -152,7 +159,7 @@ is_looked_at() {
   fi;
   case "${CHECK_PLACES[$1]:-}" in
     include) [[ "$2" == include/* ]] ;;
-    all) [[ "$2" =~ ^(include|src|tests)/ ]] ;;
+    all) [[ "$2" =~ $FOLDER_PATTERN ]] ;;
     *) return 1 ;;
   esac;
 }

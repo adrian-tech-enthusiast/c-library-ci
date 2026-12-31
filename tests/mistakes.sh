@@ -232,7 +232,8 @@ compare_messages() {
       status=1;
     elif [ "${JOBS[number]}" != 'nobody' ]; then
       found_count=$((found_count + 1));
-      if ! grep -F "${FILES[number]} | ${JOBS[number]} | " "$PROJECT_PATH/messages.txt" | grep -qF -- "${TEXTS[number]}"; then
+      # The ^ marks the start of a line, because one file's name can be the end of another's.
+      if ! sed 's/^/^/' "$PROJECT_PATH/messages.txt" | grep -F "^${FILES[number]} | ${JOBS[number]} | " | grep -qF -- "${TEXTS[number]}"; then
         echo "${FILES[number]}: ${JOBS[number]} no longer says: ${TEXTS[number]}";
         status=1;
       fi;

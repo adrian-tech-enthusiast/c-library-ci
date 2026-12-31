@@ -181,12 +181,43 @@ static int wrong_answers(enum question_kind kind, bool more) {
   return answer + answers[0];
 }
 
+/** Right: an enum without a name, one of the system, a list, a loop, printf(), a parameter, and casts. */
+static int right_names(void) {
+  int number = QUESTION_ROOM;
+  int order = memory_order_seq_cst;
+  int kinds[2] = {QUESTION_KIND_ROWS, QUESTION_KIND_COLUMNS};
+  for (int kind = QUESTION_KIND_ROWS; kind < 2; kind++) {
+    number += kinds[kind];
+  }
+  number |= QUESTION_KIND_COLUMNS;
+  printf("%d\n", QUESTION_KIND_ROWS);
+  number = (int)QUESTION_KIND_COLUMNS + wrong_answers(QUESTION_KIND_ROWS, false);
+  number += is_large((int)QUESTION_KIND_ROWS);
+  return number + order;
+}
+
+/** Wrong in each line that has a name of the enum. */
+static int wrong_names(bool more) {
+  int first = QUESTION_KIND_ROWS;
+  size_t second = (QUESTION_KIND_COLUMNS);
+  int third = more ? 2 : QUESTION_KIND_ROWS;
+  first = QUESTION_KIND_COLUMNS;
+  first = more ? QUESTION_KIND_ROWS : 2;
+  if (is_large(QUESTION_KIND_COLUMNS)) {
+    return QUESTION_KIND_COLUMNS;
+  }
+  if (is_large(more ? QUESTION_KIND_COLUMNS : 5) || second > 1 || first > third) {
+    return more ? QUESTION_KIND_ROWS : QUESTION_KIND_COLUMNS;
+  }
+  return right_names();
+}
+
 /** Wrong in each line. */
 static enum question_kind wrong_kinds(bool more) {
   if (more) {
     return more;
   }
-  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_answers(wrong_numbers(1, more), more) > 0) {
+  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_answers(wrong_numbers(1, more), more) > wrong_names(more)) {
     return 1;
   }
   return QUESTION_KIND_ROWS;

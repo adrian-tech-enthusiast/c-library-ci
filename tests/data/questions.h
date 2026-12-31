@@ -14,6 +14,13 @@ enum question_kind {
 };
 
 /**
+ * How much there is room for.
+ */
+enum {
+  QUESTION_ROOM = 16,
+};
+
+/**
  * A table. Only column_count and its neighbor are wrong.
  */
 struct question_table {

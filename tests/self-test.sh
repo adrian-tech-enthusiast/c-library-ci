@@ -1706,6 +1706,9 @@ END
   expect_reason "unknown argument: '-fno-such'" queries.sh '' '' src/broken/file.c -- -std=c11 -fno-such;
   expect_reason 'no such file or directory' queries.sh '' '' src/broken/none.c -- -std=c11;
   expect_reason 'file(s) could not be checked' queries.sh '' '' src/broken/none.c src/broken/file.c -- -std=c11;
+  # Of a file outside of the three folders, no finding would be shown.
+  echo "int number;" > example.c;
+  expect_reason 'looks at the files of include/, src/ and tests/, and not at "example.c"' queries.sh '' '' example.c -- -std=c11;
 }
 
 # clang-query leaves out a question that it can't read, and nobody would miss the answers. The same
@@ -3453,7 +3456,9 @@ case_the_files_of_a_library_for_tests() {
   expect fails unit-tests 'TEST_LIBRARY must hold files of include/ and src/ without their folder';
   replace .github/library.conf 'TEST_LIBRARY="include/example_counter.h"' 'TEST_LIBRARY="example_counter.h example_counters.c"';
   expect fails unit-tests 'TEST_LIBRARY names example_counters.c, and neither include/ nor src/ has such a file.';
-  replace .github/library.conf 'example_counters.c"' 'example_counter.h"';
+  replace .github/library.conf 'example_counters.c"' 'example_counter.c example_counters.c"';
+  expect fails unit-tests 'TEST_LIBRARY names example_counters.c, and neither include/ nor src/ has such a file.';
+  replace .github/library.conf 'example_counter.c example_counters.c"' 'example_counter.h"';
   expect fails unit-tests 'it needs a header of include/ and a source of src/';
   replace .github/library.conf 'example_counter.h example_counter.h"' 'example_counter.c"';
   expect fails unit-tests 'it needs a header of include/ and a source of src/';
@@ -3574,6 +3579,23 @@ case_a_leak_behind_a_pin() {
   expect_lines analyzer '==> word_analyzer.h takes the place of word.h' 1;
 }
 
+# Function to change libword, and to pin its new version.
+#
+# Arguments:
+#   $1 - The new version. The old one is the one that .github/deps.txt has.
+#   $2 - The command that changes it, in its folder.
+#
+# Usage:
+#   change_pin v1.2.0 'git rm --quiet include/word_analyzer.h';
+change_pin() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  (cd "$pin_path" && eval "$2") || report "libword can't be changed with: $2";
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Change the library';
+  git -C "$pin_path" tag "$1";
+  sed -i "s/^libword v[0-9.]*/libword $1/" .github/deps.txt;
+}
+
 # Function to let libword show its functions behind a macro, also those that word_pair.h uses, and to
 # pin that version.
 #
@@ -3611,6 +3633,26 @@ case_a_leak_behind_another_header_for_the_tests() {
   replace tests/greeting_main.c '#include <word.h>' '#include <word_pair.h>';
   replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy_second("found", "lost");\n  word = word_copy_second("hello ", NULL);';
   expect fails analyzer 'leak of';
+}
+
+# The library needs no word_analyzer.h for that. The macro can stand in a longer condition, and in any
+# header of the library but the two for the analyzer. When none asks for it, it would change nothing,
+# and the log would say something else.
+case_a_macro_for_the_analyzer() {
+  add_pin public;
+  add_analyzer_functions;
+  change_pin v1.2.0 'git rm --quiet include/word_analyzer.h';
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  lose_a_word '#include <word_pair.h>';
+  replace src/example.c 'word_copy("lost")' 'word_copy_second("found", "lost")';
+  expect fails analyzer 'leak of';
+  change_pin v1.3.0 "sed -i 's/^#ifdef WORD_FOR_ANALYZER/#if defined(__GNUC__) \&\& defined(WORD_FOR_ANALYZER)/' include/word.h";
+  expect fails analyzer 'leak of';
+  # Two other macros, a comment behind them, and one of its own.
+  change_pin v1.4.0 "sed -i 's/defined(WORD_FOR_ANALYZER)/(defined(WORD_FOR_ANALYZERS) || defined(MY_WORD_FOR_ANALYZER)) \/\/ WORD_FOR_ANALYZER/; 1i /** WORD_FOR_ANALYZER */' include/word.h";
+  expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
+  change_pin v1.5.0 "sed -i '1i #ifdef WORD_FOR_ANALYZER\n#endif' include/word_analyzer_functions.h";
+  expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
 }
 
 # No other job sees the header, and a sound library passes with it. Without a pin,
