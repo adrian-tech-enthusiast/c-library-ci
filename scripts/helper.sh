@@ -65,7 +65,9 @@ HARDENING_LINK_FLAGS=(-Wl,-z,relro -Wl,-z,now);
 # - version-script: what has _internal_ in its name isn't exported.
 # - as-needed: the library loads only the libraries that it uses. Ubuntu's gcc does this by
 #   itself, and another one doesn't.
-SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt" -Wl,--as-needed);
+# - $ORIGIN: the library looks for the ones that it needs in its own folder. So a program names only
+#   the library that it calls. LD_LIBRARY_PATH comes first.
+SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt" -Wl,--as-needed -Wl,-rpath,'$ORIGIN');
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
