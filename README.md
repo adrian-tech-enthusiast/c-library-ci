@@ -332,7 +332,8 @@ of `<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own
 A header can have a function three times: `num_sum()` for `double`, `num_sumf()` for `float` and
 `num_suml()` for `long double`. C has no better way without a macro. But a change in one of them
 belongs into the two others, and nothing else asks for it. So the unit tests job writes the function
-for `double` as it should stand for the other type, and names each line that differs:
+for `double` as it should stand for the other type, and names each line that differs. The three may
+stand in one header, or each in a header of its own, such as `num_float.h`:
 
 ```text
 include/num.h:753: num_sumf | double sum = 0.0; | float sum = 0.0F;
@@ -355,7 +356,8 @@ only one of them has. This is written in another way for each type:
 - **Only a function whose code is in `include/`** is compared.
 
 Some differences are meant, such as a sum of floats that is a `double`. The file
-`.github/types.txt` names them, with the reason at the end:
+`.github/types.txt` names them, each with the header of the function that differs, and with the
+reason at the end:
 
 ```text
 include/num.h | num_sumf | double sum = 0.0; | float sum = 0.0F; | a float would lose too much

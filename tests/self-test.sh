@@ -1258,7 +1258,7 @@ case_a_function_that_misses_a_type() {
   expect_no_report types.sh .github/types.txt include/three_types.h;
 
   # A function for long double alone is none of the three.
-  printf '%s\n' 'long double example_two(long double x) {' "$line" '}' 'float example_twof(float x) {' "$line" '}' > include/one_type.h;
+  printf '%s\n' 'long double example_three(long double x) {' "$line" '}' 'float example_threef(float x) {' "$line" '}' > include/one_type.h;
   expect_no_report types.sh .github/types.txt include/three_types.h include/one_type.h;
 
   # A third one with a wrong type is compared.
@@ -1266,6 +1266,71 @@ case_a_function_that_misses_a_type() {
   sed -i 's/^long double example_twol(long double/double example_twol(double/' include/three_types.h;
   rm .github/types.txt;
   expect_differences '4: example_twol | double example_twol(double x) { | long double example_twol(long double x) {';
+}
+
+# Function to add three headers, each with the functions for one type.
+#
+# Usage:
+#   add_three_headers;
+add_three_headers() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/three-types-bounds.h" include/bounds.h;
+  cp "$data_path/three-headers.h" include/parts.h;
+  cp "$data_path/three-headers-float.h" include/parts_float.h;
+  cp "$data_path/three-headers-long-double.h" include/parts_long_double.h;
+}
+
+# Function to change one of the three headers, and to compare what types.sh reports.
+#
+# Arguments:
+#   $1 - The header.
+#   $2 - What it holds once.
+#   $3 - What stands there instead.
+#   $4... - The differences, each with its header and line.
+#
+# Usage:
+#   expect_planted_in include/parts_float.h '0.25F * x' '0.5F * x' 'include/parts_float.h:25: example_quarterf | return 0.5F * x; | return 0.25F * x;';
+expect_planted_in() {
+  local header=$1;
+  local old_text=$2;
+  local new_text=$3;
+  shift 3;
+  add_three_headers;
+  replace "$header" "$old_text" "$new_text";
+  {
+    echo "What differs from the function for double, and .github/types.txt doesn't name. Each line says what the function has, and what it should have:";
+    printf '  %s\n' "$@";
+  } > "$CASE_PATH/expected.txt";
+  expect_report types.sh "$CASE_PATH/expected.txt" .github/types.txt include/*.h;
+}
+
+# The three functions in three headers. A mistake is named with its own header and line.
+case_the_three_types_in_three_headers() {
+  local double_header='include/parts.h';
+  local float_header='include/parts_float.h';
+  local long_header='include/parts_long_double.h';
+  drop_license;
+  add_three_headers;
+  expect_no_report types.sh .github/types.txt include/*.h;
+  expect passes unit-tests;
+
+  # The code and the comments.
+  expect_planted_in "$float_header" 'return 0.25F * x;' 'return 0.5F * x;' "$float_header:25: example_quarterf | return 0.5F * x; | return 0.25F * x;";
+  expect_planted_in "$long_header" 'A long double near 0 gives 0.' 'A long double near 0 stays.' "$long_header:12: example_quarterl | A long double near 0 stays. | A long double near 0 gives 0.";
+  expect_planted_in "$float_header" 'A tenth of it.' 'A part of it.' "$float_header:47: example_tenthf | @return float A part of it. | @return float A tenth of it.";
+  expect_planted_in "$long_header" 'return 0.5L * example_quarterl(x);' 'return 0.5L * example_quarter(x);' "$long_header:38: example_eighthl | return 0.5L * example_quarter(x); | return 0.5L * example_quarterl(x);";
+
+  # A function of another header, for the wrong type.
+  expect_planted_in "$float_header" 'example_is_nearf(x' 'example_is_near(x' "$float_header:22: example_quarterf | if (example_is_near(x, 1e-9F)) { | if (example_is_nearf(x, 1e-9F)) {";
+
+  # A mistake in the one for double shows in both others, and one that is missing beside the first.
+  expect_planted_in "$double_header" 'return 0.1 * x;' 'return 0.2 * x;' "$float_header:51: example_tenthf | return 0.1F * x; | return 0.2F * x;" "$long_header:51: example_tenthl | return 0.1L * x; | return 0.2L * x;";
+  expect_planted_in "$long_header" 'example_tenthl(' 'example_part(' "$double_header:50: example_tenthl | nothing | example_tenth() for long double";
+
+  # The list names the header of the function that differs.
+  mkdir -p .github;
+  echo "$double_header | example_tenthl | nothing | example_tenth() for long double | nobody needs it" > .github/types.txt;
+  expect_no_report types.sh .github/types.txt include/*.h;
 }
 
 # A line of the list names one difference, both sides of it, and says why.
