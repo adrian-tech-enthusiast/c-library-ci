@@ -3383,6 +3383,45 @@ case_a_leak_behind_a_pin() {
   expect_lines analyzer '==> word_analyzer.h takes the place of word.h' 1;
 }
 
+# Function to let libword show its functions behind a macro, also those that word_pair.h uses, and to
+# pin that version.
+#
+# Usage:
+#   add_analyzer_functions;
+add_analyzer_functions() {
+  local include_path="$CASE_PATH/pins/libword.git/include";
+  cp "$REPOSITORY_PATH/tests/data/word_analyzer.h" "$include_path/word_analyzer_functions.h";
+  sed -i 's/WORD_ANALYZER_H/WORD_ANALYZER_FUNCTIONS_H/' "$include_path/word_analyzer_functions.h";
+  sed -i 's/^char\* word_copy(.*/#ifdef WORD_FOR_ANALYZER\n#include "word_analyzer_functions.h"\n#else\n&\n#endif/' "$include_path/word.h";
+  printf '%s\n' '#ifndef WORD_PAIR_H' '#define WORD_PAIR_H' '#include "word.h"' 'static inline char* word_copy_second(const char *first, const char *second) {' \
+    '  return word_copy((second == NULL) ? first : second);' '}' '#endif' > "$include_path/word_pair.h";
+  add_analyzer_header word_analyzer.h;
+}
+
+# A leak behind another header of the library, which includes word.h from its own folder. A header in
+# the place of word.h never reaches it, and the macro does.
+case_a_leak_behind_another_header() {
+  add_pin public;
+  add_analyzer_functions;
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  expect_lines analyzer 'takes the place of' 0;
+  expect_file absent build/analyzer/include;
+  lose_a_word '#include <word_pair.h>';
+  replace src/example.c 'word_copy("lost")' 'word_copy_second("found", "lost")';
+  expect fails analyzer 'leak of';
+}
+
+# The same for a library that only the tests use.
+case_a_leak_behind_another_header_for_the_tests() {
+  add_pin public;
+  add_analyzer_functions;
+  keep_pin_for_the_tests;
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  replace tests/greeting_main.c '#include <word.h>' '#include <word_pair.h>';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy_second("found", "lost");\n  word = word_copy_second("hello ", NULL);';
+  expect fails analyzer 'leak of';
+}
+
 # No other job sees the header, and a sound library passes with it. Without a pin,
 # the job doesn't look for one.
 case_an_analyzer_header() {
