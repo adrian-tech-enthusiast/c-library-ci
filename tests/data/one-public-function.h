@@ -2,7 +2,7 @@
  * Macros that look like functions.
  */
 #define REPEAT(text) example_repeat(text, 2)
-#define EXAMPLE_FUNCTION(name) int name(int value)
+#define EXAMPLE_FUNCTION(name) double name(double value)
 #define EXAMPLE_FUNCTIONS(first, second) \
   int first(int value); \
   int second(int value)

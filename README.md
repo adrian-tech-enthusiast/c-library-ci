@@ -12,7 +12,7 @@ small files; everything they do is here, at a version the library chooses.
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
-| `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
+| `linters` | looks at the library and its tests with clang-query, clang-tidy and cppcheck, for [the mistakes](#what-the-linters-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
 The first four compile with the same strict warnings, and a warning is an error. In `src/`, that
@@ -109,6 +109,8 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
+| `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason: `"console_run: gives the exit code for main(); csv_next: is what fgetc() gives"`. A name that needs no reason any more fails the job |
+| `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Six more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
@@ -120,7 +122,7 @@ with the reason, or with the issue that removes it:
 | `C_STANDARD="gnu17"` | compiles with another standard than C11 |
 | `ANALYZER_LEVEL="-O0"` | runs the analyzer at one optimization level, or at others than `"-O0 -O3"`: a level can hide a fault or report one that isn't there |
 | `SKIPPED_CHECKS="valgrind"` | leaves out the jobs it names, and says so in the log |
-| `CHECKS_OFF="misc-no-recursion"` | turns off single checks of the `linters` job, by the names in [the table](#what-clang-tidy-and-cppcheck-look-for), and says so in the log. A parser whose depth has a limit may call itself, for example |
+| `CHECKS_OFF="misc-no-recursion"` | turns off single checks of the `linters` job, by the names in [the table](#what-the-linters-look-for), and says so in the log. A parser whose depth has a limit may call itself, for example |
 | `REPEATED_TEST_LINES="12"` | how many lines of the tests' output [are there more than once](#the-tests). It has to be the exact number, so it only goes down, and the setting goes with the last one |
 
 ### Libraries it needs: `.github/deps.txt`
@@ -522,11 +524,11 @@ or paragraph.
 - **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open
   each one yourself when you write it.
 
-### What clang-tidy and cppcheck look for
+### What the linters look for
 
-Both tools have hundreds of checks, and most of them say too much. The `linters` job has the ones
-that find a mistake which no other job sees. The log shows the file, the line and the name of the
-check:
+clang-tidy and cppcheck have hundreds of checks, and most of them say too much. The `linters` job
+has the ones that find a mistake which no other job sees. The log shows the file, the line and the
+name of the check:
 
 | Check | What it finds, and what to do |
 |---|---|
@@ -549,11 +551,23 @@ check:
 | `constVariablePointer` | the same for a variable |
 | `duplicateBreak` | code after a `return`, a `break` or a `goto`, which never runs |
 
-- **The versions count:** another one knows other checks. The job asks for clang-tidy 21.1 and
-  cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tidy-21` and `cppcheck`), and stops when it finds
-  others.
+Six more need the type of a name, and neither tool has them. clang-query asks for them:
+
+| Check | What it finds, and what to do |
+|---|---|
+| `public-int` | a function of `include/` that returns an `int`. Nobody sees whether its 0 is good, a no or a number. Return an enum of the library's answers, a `bool` or a `size_t`. When it has to be an `int`, name it in `INT_RESULTS` |
+| `count-int` | an `int` of `include/` that counts, by the last word of its name: `length`, `row_count`, `max_size_out`. It can be below 0, and a caller has to convert a `size_t`. Make it a `size_t`, or name it in `INT_COUNTS` |
+| `enum-alone` | `if (status)` with an enum: its 0 may be the good answer. Compare it with the name of a value |
+| `pointer-alone` | `if (node)` and `!node` with a pointer. Compare it with `NULL`: only a `bool` stands alone |
+| `number-alone` | `if (count)`, `!count`, `count && ready` and `flags & FLAG` with a number. Compare it with 0. The functions of `<ctype.h>` and `<math.h>` that answer yes or no pass, and so does a comparison |
+| `answer-compared` | `more == true` and `is_open() != 0` with a `bool`. Write `more` and `is_open()` |
+
+- **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
+  clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
+  `cppcheck`), and stops when it finds others.
 - **A file that one of the tools can't read** fails the job, because it could hide a mistake.
-- [`linters.txt`](scripts/linters.txt) is the list that the job reads.
+- [`linters.txt`](scripts/linters.txt) and [`queries.txt`](scripts/queries.txt) are the lists that
+  the job reads.
 
 ### The headers that a file includes
 
@@ -869,7 +883,7 @@ nothing in the compiled code:
 |---|---|
 | the `*` of a result at its type, and `const` for a pointer whose target is only read | `src/`, `include/` and `tests/` |
 | the new names: `_function` for the type of a function, `_internal_` for what the files of `src/` share | a public type changes for the user too, so the library gets a new major version |
-| a loop with its condition in the head, no comparison of a yes or no, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
+| a loop with its condition in the head, a `bool` for each yes or no, a comparison for each number and each pointer, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
 | the reason beside a `(void)`, and `const` for what a yes-or-no function gets | `src/` and `include/` |
 | six parameters at most, where it was nine, and no prototype of a `static` function | `src/`, `include/` and `tests/` |
 | the section `## How it is built`, lines of 100 characters, and commands that link each example | `README.md` |
@@ -883,8 +897,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 252 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 220 of 252 planted mistakes. Found means that a message is about
+The self-test holds 257 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 228 of 257 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

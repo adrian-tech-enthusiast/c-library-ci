@@ -1,3 +1,5 @@
+#include <ctype.h>
+#include <math.h>
 #include <stdbool.h>
 #include "example.h"
 
@@ -21,6 +23,9 @@ int example_right_bool(int count) {
   }
   if (more == is_large) {
     return 1;
+  }
+  if (isdigit(count) || isgreater(count, 2.0) || signbit((double)count)) {
+    return 2;
   }
   return more ? 100 : count;
 }

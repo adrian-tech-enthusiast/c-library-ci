@@ -22,6 +22,7 @@ on:
   pull_request:
     branches:
       - main
+      - next
 
 permissions:
   contents: read
@@ -29,16 +30,16 @@ permissions:
 jobs:
   self-test:
     name: Self-test
-    # This version of Ubuntu has the versions of clang-tidy and cppcheck that linters.sh asks for.
+    # This version of Ubuntu has the versions of clang-query, clang-tidy and cppcheck that the linters ask for.
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v6
 
-      - name: Install Valgrind, clang, clang-tidy and cppcheck
+      - name: Install Valgrind, clang, its tools and cppcheck
         env:
-          PACKAGES: valgrind libc6-dbg clang clang-tidy-21 cppcheck
+          PACKAGES: valgrind libc6-dbg clang clang-tools-21 clang-tidy-21 cppcheck
         run: |
           # The runner's package server is very slow at times. A try that takes too long
           # is stopped, and the next one asks Ubuntu's own server.
