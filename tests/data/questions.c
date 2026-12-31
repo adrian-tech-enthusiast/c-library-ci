@@ -1,11 +1,21 @@
 #include <assert.h>
 #include <ctype.h>
 #include <math.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "../include/questions.h"
+
+/** Two values of one kind. */
+struct question_kinds {
+  enum question_kind kind;
+  int count;
+  bool is_open;
+};
+
+static atomic_flag question_flag = ATOMIC_FLAG_INIT;
 
 #define MOST 3
 #define FLAG 4U
@@ -63,8 +73,109 @@ static int wrong_forms(const struct question_table *table, int row_count, enum q
   return kind ? right_forms(table, 1, kind) : 2;
 }
 
+/** Wrong: its name asks a question. */
+static int is_large(int value) {
+  static int has_run = 0;
+  has_run++;
+  return value > has_run;
+}
+
+/** Wrong: a function of the library with a name such as isdigit(). */
+static int isgood(int value) {
+  return value;
+}
+
+/** Right: what becomes a bool or a kind. */
+static bool right_values(int count, enum question_kind kind, double value, const char *text) {
+  bool one = (count > 2);
+  bool two = isdigit(count);
+  bool three = isnan(value) || question_is_old(2) || question_is_missing(value);
+  three = question_is_old(3);
+  bool four = (count > 2) ? true : false;
+  bool five = (count > 2) ? one : !two;
+  bool six = one & (count < 9);
+  one |= two;
+  one &= count > 3;
+  one = kind == QUESTION_KIND_ROWS && text != NULL;
+  two = one == two || one != isdigit(count) || one == (count > 2) || (one | two) == three;
+  struct question_kinds none = {0};
+  struct question_kinds named = {.kind = QUESTION_KIND_ROWS, .count = 0};
+  enum question_kind list[2] = {0};
+  enum question_kind wrong_on_purpose = (enum question_kind)7;
+  kind = one ? QUESTION_KIND_ROWS : QUESTION_KIND_COLUMNS;
+  kind = one ? kind : wrong_on_purpose;
+  int number = (int)kind + list[kind];
+  printf("%d %d\n", (int)kind, number);
+  none.is_open = atomic_flag_test_and_set(&question_flag);
+  return none.count > 0 || named.is_open || list[0] == wrong_on_purpose || three || four || five || six;
+}
+
+/** Wrong in each line that isn't empty. */
+static bool wrong_values(int count, enum question_kind kind, const char *text) {
+  bool one = question_find_kind(NULL, 0);
+  bool two = count;
+  bool three = text;
+  bool four = (count > 2) ? count : 0;
+  bool five = 1;
+  bool six = (bool)kind;
+  one = strcmp(text, "a");
+  one |= question_find_kind(NULL, 0);
+  one = question_has_kind(2);
+  one |= two ? question_find_kind(NULL, 0) : true;
+  one = false || kind;
+  struct question_kinds made = {.is_open = kind, .kind = two};
+  made.kind = question_is_open(NULL);
+  made.kind = count > 2;
+  made.kind = 1;
+  made.kind = (enum question_kind)three;
+  made = (struct question_kinds){.kind = 0, .count = 0};
+  if (kind == 1) {
+    return 0;
+  }
+  if (0 != kind) {
+    return kind;
+  }
+  switch (kind) {
+    case QUESTION_KIND_ROWS:
+      return four;
+    case 1:
+      return five;
+    default:
+      return six;
+  }
+}
+
+/** Wrong in each line but the first. */
+static enum question_kind wrong_numbers(int count, bool more) {
+  enum question_kind kind = QUESTION_KIND_ROWS;
+  kind = count;
+  kind = strcmp("a", "b");
+  kind = more ? count : QUESTION_KIND_ROWS;
+  kind = more ? 1 : QUESTION_KIND_ROWS;
+  kind = more ? QUESTION_KIND_ROWS : count > 2;
+  kind |= question_find_kind(NULL, 0);
+  if (kind == more || question_is_open(NULL) == question_find_kind(NULL, 0)) {
+    return count;
+  }
+  if (count != more) {
+    return kind;
+  }
+  return is_large(count);
+}
+
+/** Wrong in each line. */
+static enum question_kind wrong_kinds(bool more) {
+  if (more) {
+    return more;
+  }
+  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_numbers(1, more) == QUESTION_KIND_ROWS) {
+    return 1;
+  }
+  return QUESTION_KIND_ROWS;
+}
+
 /** {@inheritdoc} */
 int question_fill(double *values, int length, int *count_out, int account) {
-  *count_out = wrong_forms(NULL, account, QUESTION_KIND_ROWS, 1U);
+  *count_out = wrong_forms(NULL, account, wrong_kinds(true), 1U);
   return length + (int)values[0];
 }

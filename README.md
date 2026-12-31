@@ -109,7 +109,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
-| `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason: `"console_run: gives the exit code for main(); csv_next: is what fgetc() gives"`. A name that needs no reason any more fails the job |
+| `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
@@ -553,16 +553,22 @@ name of the check:
 | `constVariablePointer` | the same for a variable |
 | `duplicateBreak` | code after a `return`, a `break` or a `goto`, which never runs |
 
-Six more need the type of a name, and neither tool has them. clang-query asks for them:
+The others need the type of a name, and neither tool has them. clang-query asks for them:
 
 | Check | What it finds, and what to do |
 |---|---|
-| `public-int` | a function of `include/` that returns an `int`. Nobody sees whether its 0 is good, a no or a number. Return an enum of the library's answers, a `bool` or a `size_t`. When it has to be an `int`, name it in `INT_RESULTS` |
+| `public-int` | a function of `include/` that returns an `int`, and a pointer to such a function. Nobody sees whether its 0 is good, a no or a number. Return an enum of the library's answers, a `bool` or a `size_t`. When it has to be an `int`, name it in `INT_RESULTS` |
 | `count-int` | an `int` of `include/` that counts, by the last word of its name: `length`, `row_count`, `max_size_out`. It can be below 0, and a caller has to convert a `size_t`. Make it a `size_t`, or name it in `INT_COUNTS` |
 | `enum-alone` | `if (status)` with an enum: its 0 may be the good answer. Compare it with the name of a value |
 | `pointer-alone` | `if (node)` and `!node` with a pointer. Compare it with `NULL`: only a `bool` stands alone |
 | `number-alone` | `if (count)`, `!count`, `count && ready` and `flags & FLAG` with a number. Compare it with 0. The functions of `<ctype.h>` and `<math.h>` that answer yes or no pass, and so does a comparison |
-| `answer-compared` | `more == true` and `is_open() != 0` with a `bool`. Write `more` and `is_open()` |
+| `answer-compared` | `more == true`, `is_open() != 0` and `more == status` with a `bool`. Write `more` and `is_open()`. Two answers may be compared with each other |
+| `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
+| `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
+| `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
+| `enum-from-bool` | `status = is_open;`. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
+| `enum-from-int` | `return count;` and `return strcmp(a, b);` in a function that returns an enum, and `status \|= save();`. The number may be none of the enum's values, or a wrong one. Choose a value by its name |
+| `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
 
 - **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
   clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
@@ -899,8 +905,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 260 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 230 of 260 planted mistakes. Found means that a message is about
+The self-test holds 267 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 236 of 267 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
