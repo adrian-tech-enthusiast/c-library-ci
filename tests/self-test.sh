@@ -53,7 +53,7 @@ CASE_SECONDS=${CASE_SECONDS:-300};
 CHECKS='unit-tests sanitizers thread-sanitizer valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
+unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF GITHUB_REF;
 # Less than a case has, so the job says which program it was.
 export TEST_SECONDS=120;
 
@@ -3157,6 +3157,107 @@ case_a_pin_that_is_no_plain_c11() {
   expect fails unit-tests 'libword v1.0.0 does not compile with -std=c11.';
 }
 
+# Function to put one more commit on the branch next of libword, after add_pin(). The first one
+# begins the branch. There, word_copy() writes a sign before each word.
+#
+# Arguments:
+#   $1 - The sign.
+#
+# Usage:
+#   move_next '+';
+move_next() {
+  local sign=$1;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  git -C "$pin_path" checkout --quiet -B next;
+  sed -i -E "s/^    (copy\\[0\\] = '.'; )?strcpy\\(copy.*/    copy[0] = '$sign'; strcpy(copy + 1, word);/; s/strlen\\(word\\) \\+ [12]/strlen(word) + 2/" "$pin_path/src/word.c";
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --all -m "Write $sign before each word";
+  # Whoever clones the library gets main.
+  git -C "$pin_path" checkout --quiet --detach v1.0.0;
+}
+
+# The newest commit of a branch, and not a tag. The log names it, because the branch moves while the
+# text of deps.txt stays the same.
+case_a_pin_of_the_branch_next() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  local commit='';
+  add_pin public;
+  replace tests/greeting_main.c '  free(word);' $'  printf("%s\\n", word);\n  free(word);';
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  # A tag with this name is no branch.
+  git -C "$pin_path" tag next;
+  expect fails unit-tests 'libword has no branch next, and .github/deps.txt asks for it: name a release.';
+  git -C "$pin_path" tag --delete next > /dev/null;
+  move_next '+';
+  commit=$(git -C "$pin_path" rev-parse next);
+  sed -i 's/^hello hello $/+hello \n+hello +hello /' tests/expected/greeting.txt;
+  expect passes unit-tests "==> pin libword next (${commit:0:8})";
+  # The same commit is built once.
+  expect passes unit-tests;
+  expect_lines unit-tests '==> pin' 0;
+  move_next '-';
+  commit=$(git -C "$pin_path" rev-parse next);
+  expect fails unit-tests "==> pin libword next (${commit:0:8})";
+  sed -i 's/+hello/-hello/g' tests/expected/greeting.txt;
+  expect passes unit-tests;
+  # A private library needs its token for the question already.
+  replace .github/deps.txt 'libword next public' 'libword next private';
+  expect fails unit-tests 'libword is private: set GH_TOKEN';
+  expect_lines unit-tests '==> pin' 0;
+  replace .github/deps.txt 'libword next private' 'libword next public';
+  # Nobody knows which commit is the newest one.
+  mv "$CASE_PATH/pins" "$CASE_PATH/later";
+  write_down_pauses 'if [ "$1" -eq 60 ]; then mv "$CASE_PATH/later" "$CASE_PATH/pins"; fi;';
+  expect passes unit-tests 'Warning: cannot ask libword for its branch next. The next try is in 5 seconds.';
+  expect_pauses '5 20 60';
+  mv "$CASE_PATH/pins" "$CASE_PATH/gone";
+  expect fails unit-tests 'cannot ask libword for its branch next: 4 tries in ';
+}
+
+# What moves may not reach main or a release. A pull request into next may use it, and so may a
+# machine of one's own.
+case_the_branch_next_and_a_release() {
+  local refused='the lines above ask for the branch next, and';
+  local job='';
+  # A library without pins has no such file.
+  GITHUB_REF=refs/heads/main expect passes unit-tests;
+  expect_lines unit-tests 'No such file' 0;
+  add_pin public;
+  move_next '+';
+  printf '%s\n' '# libword next public' 'libword next public' > .github/deps.txt;
+  replace tests/greeting_main.c '  free(word);' $'  word[0] = 0;\n  free(word);';
+  sed -i 's/^hello hello $/+hello +hello /' tests/expected/greeting.txt;
+  expect passes unit-tests;
+  GITHUB_BASE_REF=next GITHUB_REF=refs/pull/1/merge expect passes unit-tests;
+  GITHUB_REF=refs/heads/next expect passes unit-tests;
+  for job in $CHECKS 'attach v1.0.0'; do
+    GITHUB_BASE_REF=main GITHUB_REF=refs/pull/1/merge expect fails "$job" "$refused this pull request goes into main.";
+    expect_lines "${job%% *}" '.github/deps.txt:2:libword next public' 1;
+  done;
+  GITHUB_REF=refs/heads/main expect fails unit-tests "$refused this is main.";
+  GITHUB_REF=refs/tags/v1.0.0 expect fails unit-tests "$refused this is a release.";
+  expect fails 'attach v1.0.0' "$refused this is a release.";
+  # A job that is left out, and a prefix, change nothing.
+  echo 'SKIPPED_CHECKS="valgrind"' >> .github/library.conf;
+  GITHUB_REF=refs/heads/main expect fails valgrind "$refused this is main.";
+  DEV_PREFIX="$CASE_PATH/prefix" GITHUB_REF=refs/heads/main expect fails unit-tests "$refused this is main.";
+  # A tag may go everywhere.
+  printf '%s\n' '# next' '#libword next public' 'libword v1.0.0 public' > .github/deps.txt;
+  sed -i 's/+hello +hello /hello hello /' tests/expected/greeting.txt;
+  GITHUB_REF=refs/heads/main expect passes unit-tests;
+  echo 'libnext v1.0.0 public' >> .github/deps.txt;
+  write_down_pauses;
+  GITHUB_REF=refs/heads/main expect fails unit-tests 'cannot clone libnext at v1.0.0: 4 tries in ';
+}
+
+# A branch is no tag: a pin of it would move without a word.
+case_a_pin_of_another_branch() {
+  add_pin public;
+  git -C "$CASE_PATH/pins/libword.git" branch newest;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword newest public';
+  write_down_pauses;
+  expect fails unit-tests 'cannot clone libword at newest: 4 tries in ';
+}
+
 # Function to let only the tests use libword, after add_pin().
 #
 # Usage:
@@ -3247,6 +3348,15 @@ case_the_requirements_of_a_library() {
   replace README.md '| 0.9.0' '| [1.0.0](https://example.invalid/releases/tag/v0.9.0)';
   expect fails unit-tests "$wrong";
   replace README.md 'v0.9.0' 'v1.0.0';
+  expect passes unit-tests;
+  # The branch next has no version yet, so any one will do. The link has to be there.
+  git -C "$CASE_PATH/pins/libword.git" branch next;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  replace README.md "$link" 'libword';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and a version: a program';
+  replace README.md '| libword | [1.0.0](https://example.invalid/releases/tag/v1.0.0)' "| $link";
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and a version: a program';
+  replace README.md "| $link |" "| $link | 0.1.0 |";
   expect passes unit-tests;
   # Without the file, nobody can compare the versions, and a library may have no README.
   rm README.md;

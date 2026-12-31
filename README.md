@@ -160,6 +160,24 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**The branch `next` of a library** may stand in the place of a tag, while a new major version of
+both is prepared:
+
+```text
+liballocator next public
+```
+
+- **Nothing of it reaches `main` or a release.** Every job fails and names the line when a pull
+  request goes into `main`, when the run is one of `main`, and when it is one of a tag. On your own
+  machine and in a pull request into another branch, it works.
+- **It means the newest commit of that branch.** A branch moves, so the log names the commit:
+  `==> pin liballocator next (1234abcd)`. The next run asks for the newest one again, and builds the
+  library again when it is another one.
+- **The README can't name a version that doesn't exist yet.** Its line needs the link and any
+  version.
+
+No other branch works, because nothing would say that it moves.
+
 **A library whose headers have all that is used,** in functions that are `static inline`, stands in
 `deps.txt`, and `LINK` doesn't name it. Then nothing loads it.
 
