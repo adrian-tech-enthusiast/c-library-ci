@@ -181,12 +181,81 @@ static int wrong_answers(enum question_kind kind, bool more) {
   return answer + answers[0];
 }
 
+/** Right: an enum without a name, one of the system, a list, a loop, printf(), a parameter, and casts. */
+static int right_names(void) {
+  int number = QUESTION_ROOM;
+  int order = memory_order_seq_cst;
+  int kinds[2] = {QUESTION_KIND_ROWS, QUESTION_KIND_COLUMNS};
+  for (int kind = QUESTION_KIND_ROWS; kind < 2; kind++) {
+    number += kinds[kind];
+  }
+  number |= QUESTION_KIND_COLUMNS;
+  printf("%d\n", QUESTION_KIND_ROWS);
+  number = (int)QUESTION_KIND_COLUMNS + wrong_answers(QUESTION_KIND_ROWS, false);
+  number += is_large((int)QUESTION_KIND_ROWS);
+  return number + order;
+}
+
+/** The states and the events of a door, for a library that counts them. */
+enum door_state { STATE_CLOSED, STATE_OPEN };
+enum door_event { EVENT_PUSH, EVENT_LOCK };
+
+/** How a question ends. */
+enum question_status { QUESTION_OK, QUESTION_BAD };
+
+/** Stand for a library that can't know the enums of its callers. */
+static const size_t* find_step(const size_t *steps, size_t state, size_t event) {
+  return (steps[state] == event) ? steps : NULL;
+}
+
+/** Right: as a size_t, a state is an index. */
+static size_t give_state(void) { return STATE_OPEN; }
+
+/** Right: a state in a variable, in a call and in a result. */
+static size_t right_indexes(const size_t *steps, bool more) {
+  size_t state = STATE_CLOSED;
+  if (find_step(steps, STATE_OPEN, EVENT_PUSH) == NULL) {
+    state = STATE_OPEN;
+  }
+  const size_t other = more ? STATE_OPEN : STATE_CLOSED;
+  return (state == other) ? give_state() : EVENT_LOCK;
+}
+
+/** Wrong in each line but that of the door: a status is no count, and an int is no index. */
+static size_t wrong_counts(const size_t *steps, bool more) {
+  size_t count = QUESTION_BAD;
+  const size_t other = more ? 3 : QUESTION_BAD;
+  count = QUESTION_OK;
+  int state = STATE_OPEN;
+  unsigned int event = EVENT_PUSH;
+  if (find_step(steps, QUESTION_OK, 1) == NULL || count == other || state > 1 || event > 1) { return QUESTION_BAD; }
+  enum door_state door = STATE_OPEN;
+  count = door;
+  return door;
+}
+
+/** Wrong in each line that has a name of the enum. */
+static int wrong_names(bool more) {
+  int first = QUESTION_KIND_ROWS;
+  long second = (QUESTION_KIND_COLUMNS);
+  int third = more ? 2 : QUESTION_KIND_ROWS;
+  first = QUESTION_KIND_COLUMNS;
+  first = more ? QUESTION_KIND_ROWS : 2;
+  if (is_large(QUESTION_KIND_COLUMNS)) {
+    return QUESTION_KIND_COLUMNS;
+  }
+  if (is_large(more ? QUESTION_KIND_COLUMNS : 5) || second > 1 || first > third) {
+    return more ? QUESTION_KIND_ROWS : QUESTION_KIND_COLUMNS;
+  }
+  return right_names() + (int)right_indexes(NULL, more) + (int)wrong_counts(NULL, more);
+}
+
 /** Wrong in each line. */
 static enum question_kind wrong_kinds(bool more) {
   if (more) {
     return more;
   }
-  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_answers(wrong_numbers(1, more), more) > 0) {
+  if (is_large(2) || isgood(3) || right_values(1, 1, 2.0, "a") || wrong_values(1, more, "a") || wrong_answers(wrong_numbers(1, more), more) > wrong_names(more)) {
     return 1;
   }
   return QUESTION_KIND_ROWS;

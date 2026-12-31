@@ -65,6 +65,8 @@ FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
 NO_FUNCTION_PATTERN='^(return|else|typedef) ';
 FIELD_PATTERN='^ +[^{}]*;$';
 STRUCT_PATTERN='^(static |const )*(struct|union) [a-z_0-9]+ \{$';
+# A parameter such as char text_out[static 8]. A const may stand before or behind the word.
+STATIC_ARRAY_PATTERN='\[([^]]*[^]A-Za-z0-9_])?static[^A-Za-z0-9_]';
 ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{';
 SHORT_ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{.+\}';
 TYPE_PATTERN='^(typedef |(struct|union|enum) [A-Za-z_0-9]+( \{|;))';
@@ -531,7 +533,7 @@ check_function() {
   read_result "${CODE%%(*}";
   # With [static N], both compilers take the function's own check for NULL away. A function with an
   # answer can refuse NULL, so it has to keep that check.
-  if [[ "$RESULT" != 'void' && "${PARAMETERS[*]}" == *'[static '* ]]; then
+  if [[ "$RESULT" != 'void' && "${PARAMETERS[*]}" =~ $STATIC_ARRAY_PATTERN ]]; then
     report 'write [N] in place of [static N]: with it, the compiler leaves out a check for NULL, and this function has an answer for that.';
   fi;
   if [[ "$RESULT" == 'void' && "$HAS_RETURN" -eq 1 ]]; then

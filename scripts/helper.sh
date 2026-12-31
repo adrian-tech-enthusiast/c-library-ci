@@ -1952,6 +1952,32 @@ run_valgrind() {
   with_memory_limit run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
 }
 
+# Function to find out if a header of a library changes with a macro. The two headers for the
+# analyzer don't count: a program doesn't include them.
+#
+# Arguments:
+#   $1 - The macro.
+#   $2 - The library's headers without their ending, such as "$PINS_PATH/include/word".
+#
+# Returns:
+#   0 when one does.
+#
+# Usage:
+#   if is_macro_asked WORD_FOR_ANALYZER "$PINS_PATH/include/word"; then
+is_macro_asked() {
+  local header='';
+  for header in "$2.h" "$2"_*.h; do
+    if [[ ! -f "$header" || "$header" == "$2"_analyzer*.h ]]; then
+      continue;
+    fi;
+    # A comment behind the condition asks for nothing.
+    if grep -qE "^ *# *(if|ifdef|ifndef|elif) (.*[^A-Za-z0-9_])?$1([^A-Za-z0-9_]|\$)" <(sed 's!/[/*].*!!' "$header"); then
+      return 0;
+    fi;
+  done;
+  return 1;
+}
+
 # Function to put the analyzer headers of the pinned libraries in the place of
 # their own headers.
 #
@@ -1962,8 +1988,8 @@ run_valgrind() {
 # includes <word.h>, after its own #define lines, which -include would precede.
 #
 # Another header of the library includes word.h from its own folder, and never gets that one. So a
-# library can bring word_analyzer_functions.h too, which word.h includes when WORD_FOR_ANALYZER is
-# there. Then this macro is set, and no header is replaced.
+# library can bring word_analyzer_functions.h, which word.h includes when WORD_FOR_ANALYZER is there.
+# Then this macro is set, and no header is replaced, whether there is a word_analyzer.h or not.
 #
 # Arguments:
 #   $1 - The folder of the pins: PINS_PATH or TEST_PINS_PATH.
@@ -1977,6 +2003,7 @@ add_analyzer_headers() {
   local headers_path=$2;
   local -n flags_of_the_sources=$3;
   local analyzer_headers=();
+  local function_headers=();
   local analyzer_header='';
   local analyzer_name='';
   local header_name='';
@@ -1984,15 +2011,24 @@ add_analyzer_headers() {
   if [ -z "$pins_path" ]; then
     return 0;
   fi;
+  # The library's other headers include word.h from their own folder, so a macro reaches them too, and
+  # another file in the place of word.h doesn't.
+  list_files function_headers '*_analyzer_functions.h' "$pins_path/include";
+  for analyzer_header in "${function_headers[@]}"; do
+    analyzer_name=${analyzer_header##*/};
+    macro_name="${analyzer_name%_analyzer_functions.h}_FOR_ANALYZER";
+    # With another name in the headers, the macro would change nothing.
+    if ! is_macro_asked "${macro_name^^}" "${analyzer_header%_analyzer_functions.h}"; then
+      fail "a pinned library brings $analyzer_name, but no other header of it asks for ${macro_name^^}.";
+    fi;
+    flags_of_the_sources+=(-D"${macro_name^^}");
+    echo "==> ${macro_name^^} shows the functions of $analyzer_name";
+  done;
+
   list_files analyzer_headers '*_analyzer.h' "$pins_path/include";
   for analyzer_header in "${analyzer_headers[@]}"; do
     analyzer_name=${analyzer_header##*/};
-    # The library's other headers include word.h from their own folder, so a macro reaches them too,
-    # and another file in the place of word.h doesn't.
     if [ -f "${analyzer_header%.h}_functions.h" ]; then
-      macro_name="${analyzer_name%_analyzer.h}_FOR_ANALYZER";
-      flags_of_the_sources+=(-D"${macro_name^^}");
-      echo "==> ${macro_name^^} shows the functions of ${analyzer_name%.h}_functions.h";
       continue;
     fi;
     header_name="${analyzer_name%_analyzer.h}.h";
