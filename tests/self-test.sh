@@ -1300,6 +1300,13 @@ case_the_list_of_the_three_types() {
   expect_no_report types.sh .github/types.txt include/three_types.h;
 }
 
+# Bold text and backquotes in a comment, and the stars that aren't bold text. A text and a character
+# of the code may have both.
+case_marks_in_a_comment() {
+  cp "$REPOSITORY_PATH/tests/data/marks-in-a-comment.c" src/marks_in_a_comment.c;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/marks-in-a-comment.txt" src/marks_in_a_comment.c;
+}
+
 # Conditions, answers, results that are dropped, and constants that were cut off.
 case_plain_conditions() {
   cp "$REPOSITORY_PATH/tests/data/plain-conditions.c" src/plain_conditions.c;
