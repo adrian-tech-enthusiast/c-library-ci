@@ -1882,6 +1882,30 @@ case_the_planted_mistakes() {
   fi;
 }
 
+# One planted mistake has a name that is the end of another's. When its message is gone, the message of
+# the other one doesn't count for it.
+case_a_mistake_whose_name_ends_another() {
+  (
+    PROJECT_PATH=$CASE_PATH;
+    FILES=(as_int.c status_as_int.c);
+    JOBS=(queries.sh queries.sh);
+    TEXTS=('[int-from-enum]' '[int-from-enum]');
+    declare -A FOUND_FILES=([as_int.c]=1 [status_as_int.c]=1);
+    OTHER_MESSAGE_PATTERN='^other';
+    source <(sed -n '/^compare_messages() {$/,/^}$/p' "$REPOSITORY_PATH/tests/mistakes.sh");
+    mkdir "$PROJECT_PATH/src" && touch "$PROJECT_PATH/src/as_int.c" "$PROJECT_PATH/src/status_as_int.c";
+    echo 'status_as_int.c | queries.sh | src/status_as_int.c:1: [int-from-enum]' > "$PROJECT_PATH/messages.txt";
+    compare_messages > "$CASE_PATH/one.log" && echo 'passes' >> "$CASE_PATH/one.log";
+    echo 'as_int.c | queries.sh | src/as_int.c:1: [int-from-enum]' >> "$PROJECT_PATH/messages.txt";
+    compare_messages > "$CASE_PATH/both.log" && echo 'passes' >> "$CASE_PATH/both.log";
+  );
+  printf '%s\n' 'as_int.c: queries.sh no longer says: [int-from-enum]' 'The checks find 2 of 2 planted mistakes.' > "$CASE_PATH/one.txt";
+  printf '%s\n' 'The checks find 2 of 2 planted mistakes.' 'passes' > "$CASE_PATH/both.txt";
+  if ! cmp -s "$CASE_PATH/one.txt" "$CASE_PATH/one.log" || ! cmp -s "$CASE_PATH/both.txt" "$CASE_PATH/both.log"; then
+    report "compare_messages() takes one name for another: $(cat "$CASE_PATH/one.log" "$CASE_PATH/both.log")";
+  fi;
+}
+
 # Files that end their lines with CR LF or a CR alone, that never end a comment or
 # a text, and that hold nothing. The report has the order of the files.
 case_the_lines_of_odd_files() {
@@ -3653,6 +3677,9 @@ case_a_macro_for_the_analyzer() {
   expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
   change_pin v1.5.0 "sed -i '1i #ifdef WORD_FOR_ANALYZER\n#endif' include/word_analyzer_functions.h";
   expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
+  # Another header alone asks for it.
+  change_pin v1.6.0 "sed -i '1i #ifdef WORD_FOR_ANALYZER\n#endif' include/word_pair.h";
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
 }
 
 # No other job sees the header, and a sound library passes with it. Without a pin,
