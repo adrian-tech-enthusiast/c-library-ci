@@ -109,7 +109,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `SPECIAL_EXAMPLES` | the README's examples that [read a file](#the-readmes-examples), or that print something else than the README shows, each with the reason: `"1 reads cities.csv: the reader brings the table; 2 differs: each line has the time"` |
 | `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
-| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
+| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
@@ -338,7 +338,7 @@ code that is written another way:
 | `++` and `--` | a statement of their own, or the last part of a `for` |
 | A condition | no assignment inside; at most 3 tests, and more in a function with a name |
 | A choice, `?:` | never inside another one |
-| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another |
+| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another. A function that is only a list may have 50 lines there too: its body is one `switch`, and each case has nothing but one `return` with a text or a constant, as the sentences of the statuses have. With a call or an `if` in a case, it counts as any other function |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |

@@ -1046,6 +1046,76 @@ write_long_function() {
   } >> "$file";
 }
 
+# Function to add a function that is only a list to a file: a switch with a sentence for each
+# status, and one for every other number.
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#   $2 - The function's name.
+#   $3 - The number of statuses. The function has four lines of code more than twice this number.
+#   $4 - A command of sed that changes it; may be left out.
+#
+# Usage:
+#   write_list_function src/list.c example_list 20 's/return "the status 3";/return find_text(3);/';
+write_list_function() {
+  local file=$1;
+  local name=$2;
+  local status_count=$3;
+  local change=${4:-};
+  local number=0;
+  {
+    printf '/** {@inheritdoc} */\nconst char *%s(int status) {\n  switch (status) {\n' "$name";
+    for ((number = 1; number <= status_count; number++)); do
+      printf '    case %s:\n      return "the status %s";\n' "$number" "$number";
+    done;
+    printf '    default:\n      return "an unknown status";\n  }\n}\n';
+  } | sed "$change" >> "$file";
+}
+
+# A function that is only a list doesn't count for the limit of the library: a switch whose cases
+# have one return each, with a text or a constant. It keeps the limit of 50, and counts as any
+# other function as soon as it has something else.
+case_a_function_that_is_only_a_list() {
+  local lines='lines of code; split it, at most';
+  start_file src/list.c;
+  write_list_function src/list.c example_list 20;
+  # 23 statuses are 50 lines.
+  write_list_function src/list.c example_longest_list 23;
+  write_list_function src/list.c example_other_answers 6 's/"the status 1"/-1/; s/"the status 2"/EXAMPLE_NAME/; s/"the status 3"/\x27c\x27/; s/"the status 4"/"a" "b"/; s/"the status 5"/7/; s/"the status 6"/true/; s/case 6:/case 6: case EXAMPLE_NAME:/';
+  write_list_function src/list.c example_too_long_list 24;
+  write_list_function src/list.c example_call 20 's/return "the status 3";/return example_list(3);/';
+  write_list_function src/list.c example_macro 20 's/return "the status 3";/return EXAMPLE_TEXT(3);/';
+  write_list_function src/list.c example_sum 20 's/return "the status 3";/return -1 + 2;/';
+  write_list_function src/list.c example_variable 20 's/return "the status 3";/return text;/';
+  write_list_function src/list.c example_negative_name 20 's/return "the status 3";/return -EXAMPLE_NAME;/';
+  write_list_function src/list.c example_other_sign 20 's/return "the status 3";/return ~1;/';
+  write_list_function src/list.c example_step 20 's/^      return "the status 3";/      count++;\n      return "the status 3";/';
+  write_list_function src/list.c example_line_before 20 's/^  switch (status) {$/  int number = status;\n  switch (number) {/';
+  write_list_function src/list.c example_line_behind 20 's/^  }$/  }\n  return "nothing";/';
+  write_list_function src/list.c example_if 20 's/^      return "the status 3";/      if (status > 3) {\n        return "more";\n      }\n      return "the status 3";/';
+  # The same lines in an if are no list.
+  write_list_function src/list.c example_no_switch 20 's/^  switch (status) {$/  if (status > 0) {/';
+  printf '%s\n' \
+    "src/list.c:126: example_too_long_list() has 52 $lines 50." \
+    "src/list.c:181: example_call() has 44 $lines 10." \
+    "src/list.c:228: example_macro() has 44 $lines 10." \
+    "src/list.c:275: example_sum() has 44 $lines 10." \
+    "src/list.c:322: example_variable() has 44 $lines 10." \
+    "src/list.c:369: example_negative_name() has 44 $lines 10." \
+    "src/list.c:416: example_other_sign() has 44 $lines 10." \
+    "src/list.c:463: example_step() has 45 $lines 10." \
+    "src/list.c:511: example_line_before() has 45 $lines 10." \
+    "src/list.c:559: example_line_behind() has 45 $lines 10." \
+    "src/list.c:607: example_if() has 47 $lines 10." \
+    "src/list.c:657: example_no_switch() has 44 $lines 10." \
+    > "$CASE_PATH/expected.txt";
+  LONGEST_FUNCTION=10 expect_report statements.sh "$CASE_PATH/expected.txt" src/list.c;
+  # In the tests, each function has the limit of 50 anyway.
+  cp src/list.c tests/list.c;
+  echo "tests/list.c:126: example_too_long_list() has 52 $lines 50." > "$CASE_PATH/expected.txt";
+  LONGEST_FUNCTION=10 expect_report statements.sh "$CASE_PATH/expected.txt" tests/list.c;
+}
+
 # A library can set a smaller limit for the length of its functions, and no larger
 # one. The tests keep the limit of 50.
 case_the_longest_function() {
