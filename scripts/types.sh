@@ -31,8 +31,10 @@
 # is longer than "double", and the lines break at other places. A formula in a comment
 # may keep exp().
 #
+# The three may stand in different headers, such as num.h and num_float.h.
+#
 # When only two of the three functions are there, the third one is a difference too. A
-# function whose code isn't in the header isn't compared.
+# function whose code isn't in a header isn't compared.
 #
 # Some differences are meant, such as a sum of floats that is a double. The library's
 # list names them, each one with its reason. The script ends with 1 when a difference is
@@ -76,7 +78,29 @@ scripts_path=$(dirname "$script_path");
 source "$scripts_path/side_by_side.sh" || exit 1;
 source "$scripts_path/tokens.sh" || exit 1;
 
-# Function to find the functions of FILE_LINES whose code is there.
+# Function to read the headers into HEADER_LINES, one after the other.
+#
+# It fills HEADERS with their names, and HEADER_STARTS with the index of the first line of
+# each.
+#
+# Arguments:
+#   $1... - The headers.
+#
+# Usage:
+#   read_headers include/num.h include/num_float.h;
+read_headers() {
+  local header='';
+  HEADERS=("$@");
+  HEADER_LINES=();
+  HEADER_STARTS=();
+  for header in "${HEADERS[@]}"; do
+    read_file_lines "$header" || exit 1;
+    HEADER_STARTS+=("${#HEADER_LINES[@]}");
+    HEADER_LINES+=("${FILE_LINES[@]}");
+  done;
+}
+
+# Function to find the functions of HEADER_LINES whose code is there.
 #
 # It fills NAMES, and by the name the indexes of three lines: STARTS, the first line of
 # its comment, HEADS, its own first line, and ENDS, its last one.
@@ -89,11 +113,8 @@ find_functions() {
   local name='';
   local comment_start='';
   NAMES=();
-  STARTS=();
-  HEADS=();
-  ENDS=();
-  for index in "${!FILE_LINES[@]}"; do
-    line=${FILE_LINES[index]};
+  for index in "${!HEADER_LINES[@]}"; do
+    line=${HEADER_LINES[index]};
     if [ -n "$name" ]; then
       if [ "$line" = '}' ]; then
         ENDS[$name]=$index;
@@ -147,7 +168,7 @@ convert_word() {
 }
 
 # Function to tell whether a function that is called has a form for the other type: the
-# header has it, or it is one of math.h, or the function for the other type calls it. In
+# headers have it, or it is one of math.h, or the function for the other type calls it. In
 # a comment, a function of math.h can be a formula.
 #
 # Arguments:
@@ -258,13 +279,13 @@ end_sentence() {
 #
 # Arguments:
 #   $1 - The line, without the marks of a comment.
-#   $2 - Its number.
+#   $2 - Its index.
 #
 # Usage:
 #   add_comment_line 'The number. It can be infinite.' 12;
 add_comment_line() {
   local line=$1;
-  local number=$2;
+  local index=$2;
   local words=();
   local word='';
   read -r -a words <<< "$line";
@@ -277,7 +298,7 @@ add_comment_line() {
     fi;
     if [ -z "$SENTENCE" ]; then
       SENTENCE=$word;
-      SENTENCE_LINE=$number;
+      SENTENCE_LINE=$index;
     else
       SENTENCE+=" $word";
     fi;
@@ -287,7 +308,7 @@ add_comment_line() {
 # Function to split a function with its comment into the parts that are compared: the
 # sentences of the comments and the lines of the code.
 #
-# It fills PART_TEXTS, PART_LINES with the numbers of the lines, and PART_IS_COMMENT.
+# It fills PART_TEXTS, PART_LINES with the indexes of the lines, and PART_IS_COMMENT.
 #
 # Arguments:
 #   $1 - The function's name.
@@ -303,19 +324,19 @@ split_function() {
   PART_IS_COMMENT=();
   SENTENCE='';
   for ((index = STARTS[$name]; index <= ENDS[$name]; index++)); do
-    line=${FILE_LINES[index]};
+    line=${HEADER_LINES[index]};
     line=${line#"${line%%[![:blank:]]*}"};
     if [ "$index" -lt "${HEADS[$name]}" ]; then
       line=${line#'/**'};
       line=${line%'*/'};
-      add_comment_line "${line#'*'}" "$((index + 1))";
+      add_comment_line "${line#'*'}" "$index";
     elif [[ "$line" == '//'* ]]; then
-      add_comment_line "${line#'//'}" "$((index + 1))";
+      add_comment_line "${line#'//'}" "$index";
     else
       end_sentence;
       if [ -n "$line" ]; then
         PART_TEXTS+=("$line");
-        PART_LINES+=("$((index + 1))");
+        PART_LINES+=("$index");
         PART_IS_COMMENT+=(0);
       fi;
     fi;
@@ -326,7 +347,7 @@ split_function() {
 # list names it, with a tab between them.
 #
 # Arguments:
-#   $1 - The number of the line.
+#   $1 - The index of the line.
 #   $2 - The function.
 #   $3 - What it has.
 #   $4 - What it should have.
@@ -334,11 +355,15 @@ split_function() {
 # Usage:
 #   print_difference 12 num_sumf 'double sum = 0.0;' 'float sum = 0.0F;';
 print_difference() {
-  local number=$1;
+  local index=$1;
   local name=$2;
   local found_text=$3;
   local wanted_text=$4;
-  printf '%s\t%s | %s | %s | %s\n' "$number" "$FILE" "$name" "$found_text" "$wanted_text";
+  local header=$((${#HEADERS[@]} - 1));
+  while [ "${HEADER_STARTS[header]}" -gt "$index" ]; do
+    header=$((header - 1));
+  done;
+  printf '%s\t%s | %s | %s | %s\n' "$((index - HEADER_STARTS[header] + 1))" "${HEADERS[header]}" "$name" "$found_text" "$wanted_text";
 }
 
 # Function to print the lines that stand between two equal ones. The first line of one
@@ -360,13 +385,13 @@ print_differences() {
   local found_end=$3;
   local wanted=$4;
   local wanted_end=$5;
-  local number=0;
+  local index=0;
   local found_text='';
   local wanted_text='';
   while [[ "$found" -lt "$found_end" || "$wanted" -lt "$wanted_end" ]]; do
     # What is missing belongs in front of the next line. There is one, because both functions
     # end with a }.
-    number=${PART_LINES[found]};
+    index=${PART_LINES[found]};
     found_text=$NOTHING;
     wanted_text=$NOTHING;
     if [ "$found" -lt "$found_end" ]; then
@@ -383,7 +408,7 @@ print_differences() {
         found_text=$NOTHING;
       fi;
     fi;
-    print_difference "$number" "$name" "$found_text" "$wanted_text";
+    print_difference "$index" "$name" "$found_text" "$wanted_text";
     if [ "$found_text" != "$NOTHING" ]; then
       found=$((found + 1));
     fi;
@@ -410,8 +435,9 @@ compare_functions() {
   local found_start=0;
   local wanted_start=0;
   local found_plain=();
-  local start=${STARTS[$name$LETTER]};
-  OTHER_TEXT="${FILE_LINES[*]:start:ENDS[$name$LETTER] - start}";
+  local other_name=$name$LETTER;
+  local start=${STARTS[$other_name]};
+  OTHER_TEXT="${HEADER_LINES[*]:start:ENDS[$other_name] - start}";
   WANTED_TEXTS=();
   split_function "$name";
   for index in "${!PART_TEXTS[@]}"; do
@@ -419,7 +445,7 @@ compare_functions() {
     WANTED_TEXTS+=("$CONVERTED");
   done;
   WANTED_IS_COMMENT=("${PART_IS_COMMENT[@]}");
-  split_function "$name$LETTER";
+  split_function "$other_name";
   for index in "${!PART_TEXTS[@]}"; do
     PLAIN_SENTENCE=${PART_TEXTS[index]};
     if [ "${PART_IS_COMMENT[index]}" -eq 1 ]; then
@@ -432,14 +458,14 @@ compare_functions() {
   # + for one that only the second one has.
   marks=$(diff --unchanged-line-format='=' --old-line-format='-' --new-line-format='+' <(printf '%s\n' "${WANTED_TEXTS[@]}") <(printf '%s\n' "${found_plain[@]}"));
   if [ $? -gt 1 ]; then
-    fail "cannot compare $name() with $name$LETTER() in $FILE.";
+    fail "cannot compare $name() with $other_name().";
   fi;
   for ((index = 0; index <= ${#marks}; index++)); do
     case "${marks:index:1}" in
       '-') wanted=$((wanted + 1)) ;;
       '+') found=$((found + 1)) ;;
       *)
-        print_differences "$name$LETTER" "$found_start" "$found" "$wanted_start" "$wanted";
+        print_differences "$other_name" "$found_start" "$found" "$wanted_start" "$wanted";
         found=$((found + 1));
         wanted=$((wanted + 1));
         found_start=$found;
@@ -464,7 +490,7 @@ has_type() {
   if [ -z "${HEADS[$name]:-}" ]; then
     return 1;
   fi;
-  line=${FILE_LINES[HEADS[$name]]};
+  line=${HEADER_LINES[HEADS[$name]]};
   if [ "$type" = 'double' ]; then
     line=${line//long double/};
   fi;
@@ -484,11 +510,59 @@ print_missing() {
   local name=$1;
   local type=$2;
   local other_name=$3;
-  print_difference "$((HEADS[$other_name] + 1))" "$name" "$NOTHING" "$other_name() for $type";
+  print_difference "${HEADS[$other_name]}" "$name" "$NOTHING" "$other_name() for $type";
 }
 
-# Function to compare the three functions that a name stands for. They belong together when
-# at least two of them are there and have their types: another function can end in f too.
+# Function to find those of the three functions that are there and have their types. It sets
+# TYPED_NAMES.
+#
+# Arguments:
+#   $1 - The name of the one for double.
+#
+# Usage:
+#   find_typed_names num_sum;
+find_typed_names() {
+  local name=$1;
+  TYPED_NAMES=();
+  if has_type "$name" 'double'; then
+    TYPED_NAMES+=("$name");
+  fi;
+  for LETTER in f l; do
+    if has_type "$name$LETTER" "${TYPE_NAMES[$LETTER]}"; then
+      TYPED_NAMES+=("$name$LETTER");
+    fi;
+  done;
+}
+
+# Function to find the names that stand for three functions. They belong together when at
+# least two of them are there and have their types: another function can end in f too. It sets
+# FORM_NAMES to the names of those for double.
+#
+# Usage:
+#   find_forms;
+find_forms() {
+  local name='';
+  local names=();
+  local -A is_seen=();
+  FORM_NAMES=();
+
+  # Without the function for double, the other two have to name it.
+  for name in "${NAMES[@]}"; do
+    names+=("$name" "${name%[fl]}");
+  done;
+  for name in "${names[@]}"; do
+    if [ -n "${is_seen[$name]:-}" ]; then
+      continue;
+    fi;
+    is_seen[$name]=1;
+    find_typed_names "$name";
+    if [ "${#TYPED_NAMES[@]}" -ge 2 ]; then
+      FORM_NAMES+=("$name");
+    fi;
+  done;
+}
+
+# Function to compare the three functions that a name stands for.
 #
 # Arguments:
 #   $1 - The name of the one for double.
@@ -497,20 +571,9 @@ print_missing() {
 #   compare_forms num_sum;
 compare_forms() {
   local name=$1;
-  local typed_names=();
-  if has_type "$name" 'double'; then
-    typed_names+=("$name");
-  fi;
-  for LETTER in f l; do
-    if has_type "$name$LETTER" "${TYPE_NAMES[$LETTER]}"; then
-      typed_names+=("$name$LETTER");
-    fi;
-  done;
-  if [ "${#typed_names[@]}" -lt 2 ]; then
-    return;
-  fi;
   if [ -z "${HEADS[$name]:-}" ]; then
-    print_missing "$name" 'double' "${typed_names[0]}";
+    find_typed_names "$name";
+    print_missing "$name" 'double' "${TYPED_NAMES[0]}";
     return;
   fi;
   for LETTER in f l; do
@@ -518,36 +581,6 @@ compare_forms() {
       print_missing "$name$LETTER" "${TYPE_NAMES[$LETTER]}" "$name";
     else
       compare_functions "$name";
-    fi;
-  done;
-}
-
-# Function to print each difference of a header for the script itself.
-#
-# Arguments:
-#   $1 - The header.
-#
-# Usage:
-#   find_differences include/num.h;
-find_differences() {
-  local name='';
-  local names=();
-  local -A is_compared=();
-  local -A HEADS=();
-  local -A STARTS=();
-  local -A ENDS=();
-  FILE=$1;
-  read_file_lines "$FILE" || return 1;
-  find_functions;
-
-  # Without the function for double, the other two have to name it.
-  for name in "${NAMES[@]}"; do
-    names+=("$name" "${name%[fl]}");
-  done;
-  for name in "${names[@]}"; do
-    if [ -z "${is_compared[$name]:-}" ]; then
-      is_compared[$name]=1;
-      compare_forms "$name";
     fi;
   done;
 }
@@ -605,9 +638,16 @@ use_entry() {
   return 1;
 }
 
+declare -A STARTS=();
+declare -A HEADS=();
+declare -A ENDS=();
+
 LIST_FILE=$1;
 shift;
-check_side_by_side find_differences "$@";
+read_headers "$@";
+find_functions;
+find_forms;
+check_side_by_side compare_forms "${FORM_NAMES[@]}";
 differences=$(print_results);
 read_list "$LIST_FILE";
 ENTRY_REASONS=();   # What stands behind the difference in a line of the list.
