@@ -28,6 +28,8 @@
 # @usage
 #   statements.sh include/*.h src/*.c
 #   LONGEST_FUNCTION=20 statements.sh include/*.h src/*.c   # a smaller limit for the library
+#   STATUS_HEADER=csv_status_codes.h statements.sh include/*.h   # where the statuses stand
+#   ENUMS_WITHOUT_OK='csv_record_status' statements.sh include/*.h   # a status without an _OK
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
@@ -35,6 +37,8 @@ export LC_ALL=C;
 
 MAX_BODY_LINES=50;   # The code lines of a function that still fit one screen.
 LONGEST_FUNCTION=${LONGEST_FUNCTION:-$MAX_BODY_LINES};   # The same in src/ and include/.
+STATUS_HEADER=${STATUS_HEADER:-};         # The header of include/ for the enums of the statuses.
+ENUMS_WITHOUT_OK=${ENUMS_WITHOUT_OK:-};   # The statuses whose answers are all good ones.
 MAX_LEVELS=3;        # The blocks inside one another that a reader can follow.
 MAX_TESTS=3;         # The tests one condition can join without a name.
 
@@ -49,6 +53,9 @@ declare -A NOT_CALLS=(
 );
 # A name that stands for one value: a macro, a value of an enum, or a word of <stdbool.h>.
 CONSTANT_PATTERN='^([A-Z][A-Z0-9_]*|true|false)$';
+# A status of the library is an enum of include/ with such a name.
+STATUS_NAME_PATTERN='_status$';
+PUBLIC_PATH_PATTERN='(^|/)include/';
 # UINT64_C(1) writes a number; it does nothing.
 NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
@@ -1195,6 +1202,61 @@ find_changing_questions() {
   done;
 }
 
+# Function to check the first value of a status. It says that it worked, and its number is
+# written out, as in CSV_OK = 0. So the 0 of a status is never a failure, in no library. A status
+# whose answers are all good ones has no such value, and library.conf names it.
+#
+# Arguments:
+#   $1 - The index of the word enum.
+#
+# Usage:
+#   check_first_value 17;
+check_first_value() {
+  local index=$1;
+  local name=${CODE_TEXTS[index + 1]};
+  local first=${CODE_TEXTS[index + 3]};
+  local starts_with_ok=1;
+  # The number stands behind the name and its =.
+  if [[ "$first" != *_OK || "${CODE_TEXTS[index + 5]}" != '0' ]]; then
+    starts_with_ok=0;
+  fi;
+  if [[ " $ENUMS_WITHOUT_OK " != *" $name "* ]]; then
+    if [ "$starts_with_ok" -eq 0 ]; then
+      report "${CODE_LINES[index]}" "enum $name starts with $first: the first value of a status says that it worked, and has its number, as in CSV_OK = 0. When every answer is a good one, name the enum in STATUS_WITHOUT_OK, in library.conf.";
+    fi;
+    return;
+  fi;
+  if [ "$starts_with_ok" -eq 1 ]; then
+    report "${CODE_LINES[index]}" "enum $name starts with $first = 0: take it out of STATUS_WITHOUT_OK, in library.conf.";
+  fi;
+}
+
+# Function to hold the rules for the statuses of a library: the enums of include/ whose name
+# ends in _status. Each one stands in the header of the statuses, so that a caller finds every
+# answer in one place, and starts with its _OK.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_statuses include/csv_status_codes.h;
+find_statuses() {
+  local file=$1;
+  local index=0;
+  if [[ ! "$file" =~ $PUBLIC_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [[ "${CODE_TEXTS[index]}" != 'enum' || "${CODE_TEXTS[index + 2]}" != '{' || ! "${CODE_TEXTS[index + 1]}" =~ $STATUS_NAME_PATTERN ]]; then
+      continue;
+    fi;
+    if [[ -n "$STATUS_HEADER" && "${file##*/}" != "$STATUS_HEADER" ]]; then
+      report "${CODE_LINES[index]}" "enum ${CODE_TEXTS[index + 1]} is a status: define it in include/$STATUS_HEADER, where a caller finds every answer of the library.";
+    fi;
+    check_first_value "$index";
+  done;
+}
+
 # Function to find each extern in a source.
 #
 # Usage:
@@ -1309,6 +1371,7 @@ check_code() {
   find_late_includes;
   find_prototypes;
   find_changing_questions "$FILE";
+  find_statuses "$FILE";
   if [[ "$FILE" == *.h ]]; then
     find_header_code;
   else

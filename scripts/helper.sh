@@ -138,8 +138,10 @@ MAIN_PATTERN='^[[:space:]]*int[[:space:]]+main[[:space:]]*\(';
 # The command of the README that links a program with the library.
 LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
-# An entry of INT_RESULTS or INT_COUNTS: the name, and the reason.
+# An entry of INT_RESULTS, INT_COUNTS or STATUS_WITHOUT_OK: the name, and the reason.
 INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
+# What STATUS_HEADER holds: a header of include/, without the folder.
+STATUS_HEADER_PATTERN='^[a-z][a-z0-9_]*_status_codes\.h$';
 # What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
 # A line of deps.txt that asks for the branch next of a library.
@@ -170,6 +172,9 @@ SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else 
 FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
+STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
+STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each with the reason.
+ENUMS_WITHOUT_OK='';       # Their names, as statements.sh wants them.
 REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
@@ -226,7 +231,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -272,9 +277,49 @@ read_settings() {
   if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
     fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
   fi;
+  STATUS_HEADER=${STATUS_HEADER:-${NAME#lib}_status_codes.h};
+  if [[ ! "$STATUS_HEADER" =~ $STATUS_HEADER_PATTERN ]]; then
+    fail "library.conf: STATUS_HEADER must hold the header of include/ with the library's statuses, such as \"state_machine_status_codes.h\".";
+  fi;
+  read_reasons STATUS_WITHOUT_OK 'csv_record_status: a record and the end are both good answers' 'has no _OK';
+  ENUMS_WITHOUT_OK=${REASON_NAMES[*]};
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
+}
+
+# Function to read a setting that holds names, each with its reason. It sets REASON_NAMES to
+# the names.
+#
+# Arguments:
+#   $1 - The setting.
+#   $2 - An entry that shows the form.
+#   $3 - What each reason is for, as it follows the name.
+#
+# Usage:
+#   read_reasons INT_RESULTS 'console_run: gives the exit code for main()' 'is an int';
+read_reasons() {
+  local setting=$1;
+  local example=$2;
+  local question=$3;
+  local rest=${!setting};
+  local entry='';
+  REASON_NAMES=();
+  while [ -n "$rest" ]; do
+    entry=${rest%%; *};
+    if [ "$entry" = "$rest" ]; then
+      rest='';
+    else
+      rest=${rest#*; };
+    fi;
+    if [[ ! "$entry" =~ $INT_REASON_PATTERN ]]; then
+      fail "library.conf: $setting can't have the entry \"$entry\". Write a name and its reason, such as \"$example\", and \"; \" between two of them.";
+    fi;
+    if [ "${#BASH_REMATCH[2]}" -lt "$MIN_REASON_LENGTH" ]; then
+      fail "library.conf: $setting must hold the reason why ${BASH_REMATCH[1]} $question.";
+    fi;
+    REASON_NAMES+=("${BASH_REMATCH[1]}");
+  done;
 }
 
 # Function to read INT_RESULTS or INT_COUNTS, and to add its names to QUERY_EXCEPTIONS.
@@ -288,22 +333,10 @@ read_settings() {
 read_int_reasons() {
   local setting=$1;
   local check=$2;
-  local rest=${!setting};
-  local entry='';
-  while [ -n "$rest" ]; do
-    entry=${rest%%; *};
-    if [ "$entry" = "$rest" ]; then
-      rest='';
-    else
-      rest=${rest#*; };
-    fi;
-    if [[ ! "$entry" =~ $INT_REASON_PATTERN ]]; then
-      fail "library.conf: $setting can't have the entry \"$entry\". Write a name and its reason, such as \"console_run: gives the exit code for main()\", and \"; \" between two of them.";
-    fi;
-    if [ "${#BASH_REMATCH[2]}" -lt "$MIN_REASON_LENGTH" ]; then
-      fail "library.conf: $setting must hold the reason why ${BASH_REMATCH[1]} is an int.";
-    fi;
-    QUERY_EXCEPTIONS+="$check ${BASH_REMATCH[1]}"$'\n';
+  local name='';
+  read_reasons "$setting" 'console_run: gives the exit code for main()' 'is an int';
+  for name in "${REASON_NAMES[@]}"; do
+    QUERY_EXCEPTIONS+="$check $name"$'\n';
   done;
 }
 
@@ -1556,6 +1589,7 @@ check_code_style() {
   local library_files=();
   local header_files=();
   local source_files=();
+  local status_name='';
   while IFS= read -r -d '' code_file; do
     code_file=${code_file#./};
     code_files+=("$code_file");
@@ -1581,10 +1615,16 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
-  LONGEST_FUNCTION="$LONGEST_FUNCTION" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
+  LONGEST_FUNCTION="$LONGEST_FUNCTION" STATUS_HEADER="$STATUS_HEADER" ENUMS_WITHOUT_OK="$ENUMS_WITHOUT_OK" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
+  # An entry for a status that is gone would stay for ever.
+  for status_name in $ENUMS_WITHOUT_OK; do
+    if [[ "$status_name" != *_status ]] || ! grep -qsE "enum $status_name \{" "include/$STATUS_HEADER"; then
+      fail "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
+    fi;
+  done;
   "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
