@@ -297,6 +297,7 @@ The unit tests job also refuses code that is written in more than one way:
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Arrays as parameters | `char text_out[static SIZE]` only in a function that returns nothing. gcc and clang then name a caller whose array is too short, and they take the function's own `if (text_out == NULL)` away. So a function with an answer writes `char text_out[SIZE]`, and refuses `NULL` |
 | Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, no bold text between two `**` and no backquotes, because nothing renders them there, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in [the box of the license](#the-license) |
@@ -952,8 +953,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 268 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 237 of 268 planted mistakes. Found means that a message is about
+The self-test holds 272 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 239 of 272 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
