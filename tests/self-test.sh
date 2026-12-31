@@ -3182,6 +3182,25 @@ use_pin() {
   name_source src/label.c;
 }
 
+# A pin whose header has all that the library uses, in functions that are static inline. LINK doesn't
+# name it, and nothing loads it. A program needs it only when a public header includes its header.
+case_a_header_of_a_pin_that_nothing_links() {
+  add_pin public;
+  replace .github/library.conf 'LINK="-lword"' '';
+  replace tests/greeting_main.c '#include <word.h>' '';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' 'char word[] = "hello ";';
+  replace tests/greeting_main.c $'  free(word);\n' '';
+  replace src/example.c '#include <string.h>' $'#include <string.h>\n#include <word.h>';
+  replace src/example.c '  // Allocate the result' $'  char mark[2];\n  word_write(mark, "a");\n  if (mark[0] != \'a\') {\n    return NULL;\n  }\n\n  // Allocate the result';
+  drop_license;
+  expect_failures coverage 'the tests leave out the places above';
+  if readelf --dynamic --wide bin/libexample.so | grep -q 'NEEDED.*libword'; then
+    report 'bin/libexample.so loads libword.so.';
+  fi;
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <word.h>';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
+}
+
 # The README names the libraries that a program needs too, with the versions of deps.txt.
 case_the_requirements_of_a_library() {
   local missing='README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
