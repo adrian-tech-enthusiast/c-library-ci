@@ -176,7 +176,14 @@ folder `tests/` there, in `lib/` and `include/`; beside the others, the job does
 sees no leak behind a function of another library. So a library can bring an analyzer header:
 `word_analyzer.h` has the functions of `word.h` again, as `static inline` ones that call C's own.
 In the `analyzer` job, and only there, `#include <word.h>` then gets that header, and the log
-names it. What to know:
+names it.
+
+A library with several headers has a better way, because `word_pair.h` includes `"word.h"` from its
+own folder, and never gets the other one. It brings `word_analyzer_functions.h` beside
+`word_analyzer.h`. The job then sets the macro `WORD_FOR_ANALYZER`, and `word.h` includes that
+header in place of its own declarations. The log names the macro.
+
+What to know:
 
 - `word_analyzer.h` includes `"word.h"` for everything else. So `word.h` has to leave the
   declarations of those functions out then, with an `#ifndef` for a macro that `word_analyzer.h`

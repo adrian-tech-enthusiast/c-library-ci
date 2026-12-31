@@ -1800,6 +1800,10 @@ run_valgrind() {
 # that header, in a folder that is searched first. So a source gets it where it
 # includes <word.h>, after its own #define lines, which -include would precede.
 #
+# Another header of the library includes word.h from its own folder, and never gets that one. So a
+# library can bring word_analyzer_functions.h too, which word.h includes when WORD_FOR_ANALYZER is
+# there. Then this macro is set, and no header is replaced.
+#
 # Arguments:
 #   $1 - The folder of the pins: PINS_PATH or TEST_PINS_PATH.
 #   $2 - The folder for the job's own headers.
@@ -1815,26 +1819,33 @@ add_analyzer_headers() {
   local analyzer_header='';
   local analyzer_name='';
   local header_name='';
+  local macro_name='';
   if [ -z "$pins_path" ]; then
     return 0;
   fi;
   list_files analyzer_headers '*_analyzer.h' "$pins_path/include";
-  if [ "${#analyzer_headers[@]}" -eq 0 ]; then
-    return 0;
-  fi;
-
-  mkdir -p "$headers_path" || exit 1;
   for analyzer_header in "${analyzer_headers[@]}"; do
     analyzer_name=${analyzer_header##*/};
+    # The library's other headers include word.h from their own folder, so a macro reaches them too,
+    # and another file in the place of word.h doesn't.
+    if [ -f "${analyzer_header%.h}_functions.h" ]; then
+      macro_name="${analyzer_name%_analyzer.h}_FOR_ANALYZER";
+      flags_of_the_sources+=(-D"${macro_name^^}");
+      echo "==> ${macro_name^^} shows the functions of ${analyzer_name%.h}_functions.h";
+      continue;
+    fi;
     header_name="${analyzer_name%_analyzer.h}.h";
     # With a wrong name, no source would ever get it.
     if [ ! -f "$pins_path/include/$header_name" ]; then
       fail "a pinned library brings $analyzer_name, but no $header_name that it could stand for.";
     fi;
+    if [ ! -d "$headers_path" ]; then
+      mkdir "$headers_path" || exit 1;
+      flags_of_the_sources=(-I"$headers_path" "${flags_of_the_sources[@]}");
+    fi;
     printf '#include "%s"\n' "$analyzer_header" > "$headers_path/$header_name" || exit 1;
     echo "==> $analyzer_name takes the place of $header_name";
   done;
-  flags_of_the_sources=(-I"$headers_path" "${flags_of_the_sources[@]}");
 }
 
 # Function to compile the library and its tests with gcc's static analyzer.
