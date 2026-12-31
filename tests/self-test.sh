@@ -1116,6 +1116,100 @@ case_a_function_that_is_only_a_list() {
   LONGEST_FUNCTION=10 expect_report statements.sh "$CASE_PATH/expected.txt" tests/list.c;
 }
 
+# Function to check what statements.sh says about the statuses of a header.
+#
+# Arguments:
+#   $1 - The header, from the library's folder.
+#   $2 - The enums that library.conf names as statuses without an _OK.
+#   $3... - The lines it reports, without the file. None when it has to pass.
+#
+# Usage:
+#   expect_statuses include/example_status_codes.h '' '8: enum example_status starts with EXAMPLE_FAILED';
+expect_statuses() {
+  local header=$1;
+  local enums_without_ok=$2;
+  shift 2;
+  if [ "$#" -eq 0 ]; then
+    STATUS_HEADER=example_status_codes.h ENUMS_WITHOUT_OK="$enums_without_ok" expect_no_report statements.sh "$header";
+    return;
+  fi;
+  printf "$header:%s\\n" "$@" > "$CASE_PATH/expected.txt";
+  STATUS_HEADER=example_status_codes.h ENUMS_WITHOUT_OK="$enums_without_ok" expect_report statements.sh "$CASE_PATH/expected.txt" "$header";
+}
+
+# A status of the library stands in the header of the statuses, and starts with its _OK = 0.
+# library.conf names the header when it has another name, and each status without an _OK.
+case_the_header_of_the_statuses() {
+  local header=include/example_status_codes.h;
+  local rule='the first value of a status says that it worked, and has its number, as in CSV_OK = 0. When every answer is a good one, name the enum in STATUS_WITHOUT_OK, in library.conf.';
+  local place='is a status: define it in include/example_status_codes.h, where a caller finds every answer of the library.';
+  local setting='STATUS_WITHOUT_OK="example_find_status: none and one are both good answers"';
+  local value='';
+  drop_license;
+  add_file statuses.h "$header";
+  echo "$setting" >> .github/library.conf;
+  expect passes unit-tests;
+  expect_statuses "$header" example_find_status;
+
+  # Where a status stands. In src/ and in the tests, an enum is no status of the library.
+  for value in include/answers.h src/answers.h tests/answers.h; do
+    cp "$header" "$value";
+  done;
+  expect_statuses include/answers.h example_find_status "12: enum example_status $place" "28: enum example_find_status $place";
+  expect_statuses src/answers.h '';
+  expect_statuses tests/answers.h '';
+  rm src/answers.h tests/answers.h;
+  # By itself the script knows no header, and still the first value.
+  ENUMS_WITHOUT_OK=example_find_status expect_no_report statements.sh include/answers.h;
+  echo "include/answers.h:28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule" > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" include/answers.h;
+  rm include/answers.h;
+  # A header that uses a status defines none, and a struct is no status.
+  start_file include/uses.h;
+  printf '%s\n' '/** {@inheritdoc} */' 'enum example_status example_check(enum example_find_status found);' '' '/** A struct. */' 'struct example_file_status {' '  enum example_status last;' '};' >> include/uses.h;
+  expect_statuses include/uses.h '';
+  rm include/uses.h;
+
+  # The first value.
+  expect_statuses "$header" '' "28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  expect_statuses "$header" 'an_example_find_status' "28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  expect_statuses "$header" 'example_status example_find_status' '12: enum example_status starts with EXAMPLE_OK = 0: take it out of STATUS_WITHOUT_OK, in library.conf.';
+  for value in 'EXAMPLE_OK,' 'EXAMPLE_OK = 1,' 'EXAMPLE_OKAY = 0,' 'EXAMPLE_OK_NOW = 0,' 'EXAMPLE_LOOK = 0,' 'EXAMPLE_FAILED = 0,'; do
+    sed "s/^  EXAMPLE_OK = 0,$/  $value/" "$header" > include/answers_status_codes.h;
+    printf -v value 'include/answers_status_codes.h:12: enum example_status starts with %s: %s' "${value%%[ ,]*}" "$rule";
+    echo "$value" > "$CASE_PATH/expected.txt";
+    STATUS_HEADER=answers_status_codes.h ENUMS_WITHOUT_OK=example_find_status expect_report statements.sh "$CASE_PATH/expected.txt" include/answers_status_codes.h;
+  done;
+  rm include/answers_status_codes.h;
+
+  # The settings.
+  sed -i '/^STATUS_WITHOUT_OK=/d' .github/library.conf;
+  expect fails unit-tests "$header:28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  echo 'STATUS_WITHOUT_OK="example_find_status: none and one are both good answers; example_status: it has an _OK"' >> .github/library.conf;
+  expect fails unit-tests "$header:12: enum example_status starts with EXAMPLE_OK = 0: take it out of STATUS_WITHOUT_OK, in library.conf.";
+  # An entry for an enum that isn't there, for the start of a name, and for an enum that is no status.
+  for value in example_gone_status example_find example_status_kind; do
+    sed -i "s/^STATUS_WITHOUT_OK=.*/${setting%\"}; $value: nobody gives it any more\"/" .github/library.conf;
+    expect fails unit-tests "library.conf: STATUS_WITHOUT_OK holds $value, which is no status of $header.";
+  done;
+  sed -i 's/^STATUS_WITHOUT_OK=.*/STATUS_WITHOUT_OK="example_find_status: yes"/' .github/library.conf;
+  expect fails unit-tests 'library.conf: STATUS_WITHOUT_OK must hold the reason why example_find_status has no _OK.';
+  sed -i 's/^STATUS_WITHOUT_OK=.*/STATUS_WITHOUT_OK="example_find_status"/' .github/library.conf;
+  expect fails unit-tests "library.conf: STATUS_WITHOUT_OK can't have the entry \"example_find_status\". Write a name and its reason, such as \"csv_record_status: a record and the end are both good answers\", and \"; \" between two of them.";
+  sed -i "s/^STATUS_WITHOUT_OK=.*/$setting/" .github/library.conf;
+
+  # A header with another name.
+  mv "$header" include/sample_status_codes.h;
+  sed -i 's/@file example_status_codes.h/@file sample_status_codes.h/; s/EXAMPLE_STATUS_CODES_H/SAMPLE_STATUS_CODES_H/' include/sample_status_codes.h;
+  expect fails unit-tests "include/sample_status_codes.h:12: enum example_status $place";
+  echo 'STATUS_HEADER="sample_status_codes.h"' >> .github/library.conf;
+  expect passes unit-tests;
+  for value in statuses.h Sample_status_codes.h include/sample_status_codes.h sample_status_codes.c 'sample_status_codes.h ' _status_codes.h; do
+    sed -i "s|^STATUS_HEADER=.*|STATUS_HEADER=\"$value\"|" .github/library.conf;
+    expect fails unit-tests 'library.conf: STATUS_HEADER must hold the header of include/ with the library'"'"'s statuses, such as "state_machine_status_codes.h".';
+  done;
+}
+
 # A library can set a smaller limit for the length of its functions, and no larger
 # one. The tests keep the limit of 50.
 case_the_longest_function() {
