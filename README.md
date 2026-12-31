@@ -159,6 +159,9 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**A library whose headers have all that is used,** in functions that are `static inline`, stands in
+`deps.txt`, and `LINK` doesn't name it. Then nothing loads it.
+
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are
 in `TEST_LINK`:
 
