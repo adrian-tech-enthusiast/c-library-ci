@@ -4479,6 +4479,73 @@ case_the_install() {
   expect fails install 'cannot copy LICENSE into';
 }
 
+# A function with a "..." passes each job when it is named and stands in its own header, and the
+# compiler finds a caller whose values don't fit the format.
+case_a_function_that_breaks_a_rule_on_purpose() {
+  local header='include/example_rule_exceptions.h';
+  drop_license;
+  add_file rule-exceptions.h "$header";
+  add_file rule-exceptions.c src/measure.c;
+  replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_rule_exceptions.h"';
+  replace tests/main.c '  // What it refuses.' $'  // A function that breaks a rule on purpose.\n  size_t length = example_measure_text("%d and %s", 12, "more");\n  failures += check("a text is measured", length == 11);\n\n  // What it refuses.';
+  expect fails unit-tests "$header:20: declare example_measure_text() in another header: RULE_EXCEPTIONS of library.conf doesn't name it.";
+  echo 'RULE_EXCEPTIONS="example_measure_text"' >> .github/library.conf;
+  expect passes unit-tests;
+  expect passes linters;
+  expect passes analyzer;
+  expect passes sanitizers;
+  expect passes 'coverage write';
+  expect passes coverage;
+  replace tests/main.c '12, "more"' '"12", "more"';
+  expect fails unit-tests 'format';
+  echo 'RULE_EXCEPTIONS="example-measure-text"' >> .github/library.conf;
+  expect_failures "$CHECKS" 'RULE_EXCEPTIONS must hold names of functions';
+}
+
+# The list and the header say the same, and nothing else gets through with them.
+case_an_exception_that_nobody_named() {
+  local header='include/example_rule_exceptions.h';
+  local other='declare example_other_text() in another header';
+  export EXCEPTIONS_HEADER=$header;
+  cp "$REPOSITORY_PATH/tests/data/rule-exceptions.h" "$header";
+  cp "$REPOSITORY_PATH/tests/data/rule-exceptions.c" src/measure.c;
+  expect_no_report exceptions.sh 'example_measure_text' "$header" include/example.h "$header";
+  RULE_EXCEPTIONS='example_measure_text' expect_no_report forms.sh include/example.h "$header" src/measure.c;
+  RULE_EXCEPTIONS='example_measure_text' expect_no_report statements.sh "$header" src/measure.c;
+
+  # Without a name, and with a longer one, the "..." is refused in both files.
+  printf '%s\n' "$header:15: leave the ... out: gcc does not check what a caller gives there." 'src/measure.c:6: leave the ... out: gcc does not check what a caller gives there.' > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='' expect_report forms.sh "$CASE_PATH/expected.txt" "$header" src/measure.c;
+  RULE_EXCEPTIONS='example_measure_text_twice old_example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" "$header" src/measure.c;
+
+  # The same function in another header, and in a test.
+  sed 's/_RULE_EXCEPTIONS_H/_TEXTS_H/' "$header" > include/example_texts.h;
+  cp src/measure.c tests/measure.c;
+  printf '%s\n' 'include/example_texts.h:15: leave __attribute__ out: C11 does not have it.' 'include/example_texts.h:15: leave the ... out: gcc does not check what a caller gives there.' \
+    'tests/measure.c:6: leave the ... out: gcc does not check what a caller gives there.' > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" include/example_texts.h tests/measure.c;
+  printf '%s\n' "include/example_texts.h:15: declare example_measure_text() in $header, and only there: it breaks a rule on purpose." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text' "$header" "$header" include/example_texts.h;
+  rm include/example_texts.h tests/measure.c;
+
+  # A function that isn't named, one without a "...", and a name that no header declares.
+  replace "$header" '#endif // EXAMPLE' $'void example_plain_text(const char *text);\nsize_t example_other_text(int (*pick)(int value), const char *format, ...);\nstruct example_text { size_t length; };\n\n#endif // EXAMPLE';
+  printf '%s\n' "$header:17: declare example_plain_text() in another header, and take it out of RULE_EXCEPTIONS: without a ... it breaks no rule." \
+    "$header:18: $other: RULE_EXCEPTIONS of library.conf doesn't name it." "library.conf: RULE_EXCEPTIONS names example_gone, and $header doesn't declare it." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text example_plain_text example_gone' "$header" include/example.h "$header";
+  echo "library.conf: RULE_EXCEPTIONS names example_measure_text, and $header doesn't declare it." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text' "$header" include/example.h;
+
+  # Another attribute, one more in the same brackets, one of scanf(), and a parameter without a name.
+  printf '%s\n' '#ifndef EXAMPLE_RULE_EXCEPTIONS_H' '#define EXAMPLE_RULE_EXCEPTIONS_H' '__attribute__((noreturn)) void example_measure_text(const char *format, ...);' '__attribute__((format(printf, 1, 2), cold)) void example_measure_text(const char *format, ...);' \
+    '__attribute__((format(scanf, 1, 2))) void example_measure_text(const char *format, ...);' '__attribute__((format(printf, 1, 2))) void example_measure_text(const char *, ...);' '#endif // EXAMPLE_RULE_EXCEPTIONS_H' > "$header";
+  printf '%s\n' "$header:3: leave __attribute__ out: C11 does not have it." "$header:4: leave __attribute__ out: C11 does not have it." \
+    "$header:4: write two statements, without the comma between them." "$header:5: leave __attribute__ out: C11 does not have it." > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" "$header";
+  echo "$header:6: give each parameter a name." > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" "$header";
+}
+
 # A program names only the library that it calls. The library finds the one that it needs in its own
 # folder, wherever that is.
 case_an_installed_library_that_needs_another() {

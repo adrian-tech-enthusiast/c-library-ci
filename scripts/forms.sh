@@ -27,10 +27,18 @@
 #
 # @usage
 #   forms.sh include/*.h src/*.c README.md
+#
+# Environment:
+#   RULE_EXCEPTIONS   - The functions that may have a "..." in their parameters.
+#   EXCEPTIONS_HEADER - The header that declares them, where the format of a message may have its
+#                       attribute. exceptions.sh looks at what else stands there.
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
 export LC_ALL=C;
+
+RULE_EXCEPTIONS=${RULE_EXCEPTIONS:-};
+EXCEPTIONS_HEADER=${EXCEPTIONS_HEADER:-};
 
 UNDEF_PATTERN='^[[:space:]]*#[[:space:]]*undef[^A-Za-z]';
 MACRO_LINE_PATTERN='^[[:space:]]*#[[:space:]]*(define|if|elif)[^A-Za-z]';
@@ -886,6 +894,37 @@ check_choice() {
   fi;
 }
 
+# Function to check a "..." in the parameters of a function. One of RULE_EXCEPTIONS may have it
+# where it is declared, and in the source that defines it.
+#
+# Arguments:
+#   $1 - The index of the "...".
+#
+# Usage:
+#   check_open_end 12;
+check_open_end() {
+  local index=$1;
+  local name=${CODE_TEXTS[PARTNERS[index + 1] - 1]};
+  if [[ " $RULE_EXCEPTIONS " == *" $name "* && ("$FILE" == "$EXCEPTIONS_HEADER" || "$FILE" == src/*.c) ]]; then
+    return;
+  fi;
+  report "${CODE_LINES[index]}" 'leave the ... out: gcc does not check what a caller gives there.';
+}
+
+# Function to tell whether the attribute for the format of a message stands here, in the header
+# that may have it. Nothing else stands in the same attribute.
+#
+# Arguments:
+#   $1 - The index of the word __attribute__.
+#
+# Usage:
+#   if is_format_attribute 12; then
+is_format_attribute() {
+  local index=$1;
+  [[ "$FILE" == "$EXCEPTIONS_HEADER" && "${CODE_TEXTS[*]:index:6}" == '__attribute__ ( ( format ( printf' ]] \
+    && [ "${PARTNERS[index + 1]}" -eq "$((PARTNERS[index + 4] + 2))" ];
+}
+
 # Function to check the words and the marks of a statement.
 #
 # Arguments:
@@ -932,7 +971,7 @@ check_statement() {
         check_star "$index";
         ;;
       ':') check_colon "$index" "$start" ;;
-      '...') report "${CODE_LINES[index]}" 'leave the ... out: gcc does not check what a caller gives there.' ;;
+      '...') check_open_end "$index" ;;
       'if' | 'while') check_condition "$index" ;;
       'for') check_for "$index" ;;
       'sizeof') check_size "$index" ;;
@@ -945,7 +984,9 @@ check_statement() {
         fi;
         ;;
       [A-Za-z_]*)
-        check_word "$text" "${CODE_LINES[index]}";
+        if ! is_format_attribute "$index"; then
+          check_word "$text" "${CODE_LINES[index]}";
+        fi;
         if [ "${CODE_TEXTS[index + 1]}" = '(' ]; then
           check_question "$index";
         fi;

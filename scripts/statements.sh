@@ -965,6 +965,10 @@ check_declaration() {
   local start=$1;
   local end=$2;
   local index=0;
+  # The brackets of an attribute in front have no parameters.
+  if [ "${CODE_TEXTS[start]}" = '__attribute__' ]; then
+    start=$((PARTNERS[start + 1] + 1));
+  fi;
   case "${CODE_TEXTS[start]}" in
     'typedef' | '_Static_assert') return ;;
     'struct' | 'union' | 'enum')
