@@ -1,0 +1,88 @@
+src/system_calls.c:4: posix_memalign() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/system_calls.c:5: reallocarray() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/system_calls.c:6: mmap() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/system_calls.c:7: munmap() has one place: take liballocator. If this library is that place, write the reason into MEMORY_CALLS, in library.conf.
+src/system_calls.c:8: open() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:9: openat() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:10: creat() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:11: close() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:12: fdopen() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:13: fileno() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:14: unlink() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:15: rmdir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:16: link() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:17: symlink() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:18: readlink() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:19: realpath() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:20: lstat() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:21: fstat() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:22: chmod() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:23: truncate() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:24: ftruncate() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:25: fsync() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:26: fdatasync() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:27: flock() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:28: lockf() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:29: fcntl() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:30: mkstemp() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:31: mkdtemp() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:32: closedir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:33: scandir() has one place: take libfile. If this library is that place, write the reason into FILE_CALLS, in library.conf.
+src/system_calls.c:34: read() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:35: write() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:36: pread() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:37: pwrite() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:38: lseek() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:39: getline() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:40: getdelim() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:41: fseeko() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:42: ftello() has one place: take libfile. If this library is that place, write the reason into STREAM_CALLS, in library.conf.
+src/system_calls.c:43: dprintf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/system_calls.c:44: vdprintf() has one place: return the error, or take liblogger. If this library is that place, write the reason into MESSAGE_CALLS, in library.conf.
+src/system_calls.c:45: rand_r() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/system_calls.c:46: drand48() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/system_calls.c:47: lrand48() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/system_calls.c:48: getrandom() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/system_calls.c:49: getentropy() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
+src/system_calls.c:50: clock_gettime() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/system_calls.c:51: clock_getres() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/system_calls.c:52: gettimeofday() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/system_calls.c:53: localtime_r() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/system_calls.c:54: gmtime_r() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
+src/system_calls.c:55: setenv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:56: unsetenv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:57: putenv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:58: localeconv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:59: newlocale() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:60: uselocale() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:61: sysconf() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:62: getcwd() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:63: chdir() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:64: umask() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:65: getpid() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:66: gethostname() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:67: uname() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:68: isatty() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:69: getrlimit() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:70: setrlimit() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:71: sigaction() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:72: sigprocmask() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:73: dup() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:74: dup2() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:75: pipe() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:76: fork() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:77: execv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:78: execve() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:79: execvp() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:80: execl() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:81: execlp() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:82: popen() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:83: pclose() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:84: waitpid() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:85: kill() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/system_calls.c:86: thrd_create() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.
+src/system_calls.c:87: thrd_join() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.
+src/system_calls.c:88: thrd_detach() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.
+src/system_calls.c:89: pthread_create() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.
+src/system_calls.c:90: pthread_join() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.
+src/system_calls.c:91: pthread_detach() has one place: take libparallel. If this library is that place, write the reason into THREAD_CALLS, in library.conf.

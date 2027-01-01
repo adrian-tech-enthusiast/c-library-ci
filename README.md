@@ -149,7 +149,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
 | `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
-| `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
+| `MEMORY_CALLS` and eight more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Six more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
 with the reason, or with the issue that removes it:
@@ -679,16 +679,19 @@ is checked once, and can be replaced once. The unit tests job refuses these func
 MEMORY_CALLS="It is the one place for memory."
 ```
 
+The functions behind the semicolon are not in C11, but in POSIX or in Linux:
+
 | Setting | The functions | What to do without them |
 |---|---|---|
-| `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
-| `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
-| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `fgetpos()`, `fsetpos()` | the same |
-| `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
+| `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()`; `posix_memalign()`, `reallocarray()`, `mmap()`, `munmap()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
+| `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()`; `open()`, `openat()`, `creat()`, `close()`, `fdopen()`, `fileno()`, `unlink()`, `rmdir()`, `link()`, `symlink()`, `readlink()`, `realpath()`, `lstat()`, `fstat()`, `chmod()`, `truncate()`, `ftruncate()`, `fsync()`, `fdatasync()`, `flock()`, `lockf()`, `fcntl()`, `mkstemp()`, `mkdtemp()`, `closedir()`, `scandir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
+| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `fgetpos()`, `fsetpos()`; `read()`, `write()`, `pread()`, `pwrite()`, `lseek()`, `getline()`, `getdelim()`, `fseeko()`, `ftello()` | the same |
+| `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()`; `dprintf()`, `vdprintf()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
 | `NUMBER_CALLS` | `strtod()`, `strtol()` and their relatives | take [libstr](https://github.com/adrian-tech-enthusiast/libstr) |
-| `RANDOM_CALLS` | `rand()`, `srand()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
-| `CLOCK_CALLS` | `time()`, `clock()`, `localtime()`, `gmtime()`, `mktime()`, `timespec_get()` | take [libdatetime](https://github.com/adrian-tech-enthusiast/libdatetime), or let the program give the time |
-| `SURROUNDINGS_CALLS` | `getenv()`, `setlocale()` | let the program give the value |
+| `RANDOM_CALLS` | `rand()`, `srand()`; `rand_r()`, `drand48()`, `lrand48()`, `getrandom()`, `getentropy()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
+| `CLOCK_CALLS` | `time()`, `clock()`, `localtime()`, `gmtime()`, `mktime()`, `timespec_get()`; `clock_gettime()`, `clock_getres()`, `gettimeofday()`, `localtime_r()`, `gmtime_r()` | take [libdatetime](https://github.com/adrian-tech-enthusiast/libdatetime), or let the program give the time |
+| `SURROUNDINGS_CALLS` | `getenv()`, `setlocale()`; `setenv()`, `unsetenv()`, `putenv()`, `localeconv()`, `newlocale()`, `uselocale()`, `sysconf()`, `getcwd()`, `chdir()`, `umask()`, `getpid()`, `gethostname()`, `uname()`, `isatty()`, `getrlimit()`, `setrlimit()`, `sigaction()`, `sigprocmask()`, `dup()`, `dup2()`, `pipe()`, `fork()`, `execv()`, `execve()`, `execvp()`, `execl()`, `execlp()`, `popen()`, `pclose()`, `waitpid()`, `kill()` | leave that to the program, or let it give the value |
+| `THREAD_CALLS` | `thrd_create()`, `thrd_join()`, `thrd_detach()`; `pthread_create()`, `pthread_join()`, `pthread_detach()` | take [libparallel](https://github.com/adrian-tech-enthusiast/libparallel) |
 
 - **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
 - **A test** may call all of these.

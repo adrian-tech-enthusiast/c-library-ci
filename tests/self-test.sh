@@ -58,7 +58,7 @@ unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF G
 export TEST_SECONDS=120;
 
 # The settings that allow the risky functions of a job.
-EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
+EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS THREAD_CALLS';
 
 # The files that the repository has. A new kind is added here when it is no script.
 KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf|cff)|^\.gitignore|^LICENSE|^NOTICE)$';
@@ -2364,6 +2364,16 @@ case_the_risky_functions() {
   for job in $EVERY_JOB; do
     grep -v "into $job," "$REPOSITORY_PATH/tests/data/risky-calls.txt" > "$CASE_PATH/expected.txt";
     expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/risky_calls.c;
+  done;
+  # The same for those that C11 does not have, and for those of a thread.
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" src/system_calls.c;
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" tests/system_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/system-calls.txt" source '' src/system_calls.c;
+  expect_no_report calls.sh source "$EVERY_JOB" src/system_calls.c;
+  expect_no_report calls.sh source '' tests/system_calls.c;
+  for job in $EVERY_JOB; do
+    grep -v "into $job," "$REPOSITORY_PATH/tests/data/system-calls.txt" > "$CASE_PATH/expected.txt";
+    expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/system_calls.c;
   done;
 }
 
