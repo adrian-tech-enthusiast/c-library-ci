@@ -1698,6 +1698,26 @@ case_a_header_that_a_file_includes_twice() {
   expect_report includes.sh "$data_path/includes-twice.txt" src/example.c src/passed_on.c src/right.c src/wrong.c src/wrong_branch.c src/wrong.h -- -std=c11;
 }
 
+# A function is public when a header declares it, and "shared" is only a part of such a name.
+case_arguments_that_can_change_places() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local output_file="$CASE_PATH/arguments.txt";
+  expect passes linters '==> arguments that can change places without a word of the compiler. This is a list, and no mistake:';
+  expect passes linters 'src/example.c:';
+  cd "$data_path/arguments" || return 1;
+  "$REPOSITORY_PATH/scripts/arguments.sh" include/places.h src/places.c -- -std=c11 > "$output_file" 2>&1 || report 'arguments.sh fails with a list, and the list is no mistake.';
+  if ! diff "$data_path/arguments.txt" "$output_file" > "$CASE_PATH/difference.txt"; then
+    report "the list of arguments.sh is another one: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+
+  # A file that clang-tidy can't read would leave the list short.
+  cd "$CASE_PATH" || return 1;
+  echo 'void broken(unknown_type first);' > broken.c;
+  if "$REPOSITORY_PATH/scripts/arguments.sh" broken.c -- -std=c11 > "$output_file" 2>&1; then
+    report "arguments.sh passes with a file that clang-tidy can't read.";
+  fi;
+}
+
 # The first header of another library stands before one of the system, and after the own one
 # stand one of each kind. The lines of the other file are in their order.
 case_headers_out_of_their_order() {
@@ -1771,7 +1791,8 @@ case_a_file_whose_headers_nobody_can_judge() {
   expect_reason "src/planted.c doesn't compile" includes.sh src/planted.c -- "${flags[@]}";
   start_file src/planted.c;
   printf '%s\n' '#include <float.h>' 'extern int planted;' >> src/planted.c;
-  printf '%s\n' '#!/bin/bash' 'exit 1;' > programs/clang-tidy-21;
+  # This one has the right version, and can't read a file.
+  printf '%s\n' '#!/bin/bash' '[ "$1" = --version ] && echo "LLVM version 21.1.0" && exit 0;' 'exit 1;' > programs/clang-tidy-21;
   chmod +x programs/clang-tidy-21;
   PATH="$PWD/programs:$PATH" expect_reason "so nobody knows whether it needs <float.h>" includes.sh src/planted.c -- "${flags[@]}";
 }

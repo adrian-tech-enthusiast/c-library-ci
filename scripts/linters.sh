@@ -40,7 +40,6 @@
 # Each byte is a character.
 export LC_ALL=C;
 
-TIDY_VERSION='21.1';
 CPPCHECK_VERSION='2.19';
 # A line of either tool: file, line, column, message and check.
 FINDING_PATTERN='^(.+):([0-9]+):[0-9]+: (warning|error): (.*) \[([^][]+)\]$';
@@ -53,7 +52,6 @@ declare -A IS_CHECK_ON=();    # 1 for each check that is on.
 declare -A TIDY_CHECKS=();    # The checks of clang-tidy for "src" and for "tests".
 declare -A TIDY_OPTIONS=();   # What these checks are told, in clang-tidy's form.
 CPPCHECK_CHECKS='';
-TIDY_COMMAND='';              # clang-tidy, or the name that Ubuntu gives it.
 
 script_path=$(readlink -f "$0");
 SCRIPTS_PATH=$(dirname "$script_path");
@@ -137,18 +135,8 @@ read_checks() {
 # Usage:
 #   find_tools;
 find_tools() {
-  local command='';
   local version='';
-  for command in clang-tidy-21 clang-tidy; do
-    version=$("$command" --version 2> /dev/null);
-    if [[ "$version" == *"version $TIDY_VERSION."* ]]; then
-      TIDY_COMMAND=$command;
-      break;
-    fi;
-  done;
-  if [ -z "$TIDY_COMMAND" ]; then
-    fail "clang-tidy $TIDY_VERSION is not installed.";
-  fi;
+  find_tidy;
   version=$(cppcheck --version 2> /dev/null);
   if [[ "$version" != "Cppcheck $CPPCHECK_VERSION"* ]]; then
     fail "cppcheck $CPPCHECK_VERSION is not installed.";

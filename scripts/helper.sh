@@ -2562,6 +2562,27 @@ ask_about_files() {
   return "$status";
 }
 
+# Function to show the arguments of public functions that can change places while the compiler
+# says nothing (see arguments.sh). They are no mistakes, so the job passes with them.
+#
+# Arguments:
+#   $1... - The headers and the sources, then "--", and the compiler's flags that say how to
+#           read a file.
+#
+# Usage:
+#   show_arguments include/csv.h src/csv.c -- "${library_flags[@]}";
+show_arguments() {
+  local places='';
+  places=$("$SCRIPTS_PATH/arguments.sh" "$@");
+  if [ $? -ne 0 ]; then
+    fail "the list of the arguments that can change places is not complete.";
+  fi;
+  if [ -n "$places" ]; then
+    echo "==> arguments that can change places without a word of the compiler. This is a list, and no mistake:";
+    echo "$places";
+  fi;
+}
+
 # Function to let clang-query, clang-tidy and cppcheck look at the library and its tests
 # (see queries.sh and linters.sh), and to look for headers without a use.
 #
@@ -2623,6 +2644,8 @@ run_linters() {
   if [ "$include_status" -ne 0 ]; then
     fail "a line #include has no use, stands too far down, or can't be read. The lines above say which one.";
   fi;
+  # A header of TEST_LIBRARY may include one of a pin that only the tests have.
+  show_arguments "${public_headers[@]#"$PROJECT_PATH/"}" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}";
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:
