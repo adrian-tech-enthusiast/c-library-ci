@@ -81,5 +81,7 @@ jobs:
       - name: Run the check
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          # The token of this job reads the repository that it runs in, also a private one.
+          OWN_TOKEN: ${{ github.token }}
         run: |
           .github/build.sh ${{ matrix.check }};

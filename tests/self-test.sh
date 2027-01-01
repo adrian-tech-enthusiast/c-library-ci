@@ -53,7 +53,7 @@ CASE_SECONDS=${CASE_SECONDS:-300};
 CHECKS='unit-tests sanitizers thread-sanitizer valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF GITHUB_REF;
+unset DEV_PREFIX GH_TOKEN OWN_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF GITHUB_REF;
 # Less than a case has, so the job says which program it was.
 export TEST_SECONDS=120;
 
@@ -365,6 +365,20 @@ expect_reason() {
   fi;
 }
 
+# Function to give the library another version. Its README names the file of a release, which has
+# the main version in its name.
+#
+# Arguments:
+#   $1 - The version.
+#
+# Usage:
+#   set_version 2.0.0;
+set_version() {
+  local version=$1;
+  sed -i "s/^version: .*/version: $version/" CITATION.cff;
+  sed -i "s/libexample\.so\.[0-9]*/libexample.so.${version%%.*}/" README.md;
+}
+
 # Function to take the license out of the library, for a case whose new files name no author.
 #
 # Usage:
@@ -672,22 +686,22 @@ case_a_readme_example_that_reads_a_file() {
   printf '%s\n' '' '## A file' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(void) {' '  FILE *file = fopen("words.txt", "r");' '  if (file == NULL) {' \
     '    fprintf(stderr, "Error: there is no words.txt.\n");' '    return EXIT_FAILURE;' '  }' '  int letter = getc(file);' '  printf("%c\n", letter);' '  fprintf(stderr, "Now the input:\n");' '  letter = getchar();' '  printf("%c\n", letter);' \
     '  fclose(file);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'With this file:' '' "${fence}text" 'word' "$fence" '' 'it prints:' '' "${fence}text" 'w' 'Now the input:' 'w' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
   expect_lines unit-tests 'Error: there is no words.txt.' 1;
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
-  expect passes unit-tests "==> README.md: example 2, on line 71, isn't compared: it ends with an error here";
+  expect passes unit-tests "==> README.md: example 2, on line 76, isn't compared: it ends with an error here";
   replace .github/library.conf 'FAILING_EXAMPLES="2"' 'SPECIAL_EXAMPLES="2 reads words.txt: the reader has to bring the words."';
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
 
   # It is compared too when it ends with an error, because it has all that it needs.
   replace README.md $'  fclose(file);\n  return EXIT_SUCCESS;' $'  fclose(file);\n  return EXIT_FAILURE;';
-  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md $'Now the input:\nw' $'Now the input:\nx';
-  expect fails unit-tests "README.md: example 2, on line 71, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 76, doesn't print what the README shows.";
   sed -i '/^With this file:/,$d' README.md;
-  expect fails unit-tests 'README.md: example 2, on line 71, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
+  expect fails unit-tests 'README.md: example 2, on line 76, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
 }
 
 # Each command of the block is a run of the program. One of them ends with an error.
@@ -696,11 +710,11 @@ case_a_readme_example_with_commands() {
   printf '%s\n' '' '## A program' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(int argc, char *argv[]) {' '  if (argc < 2) {' '    fprintf(stderr, "Error: a word is missing.\n");' \
     '    return EXIT_FAILURE;' '  }' '  printf("%d: %s\n", argc, argv[argc - 1]);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'It answers:' '' "${fence}console" '$ ./words one two' '3: two' '' \
     '$ ./words' 'Error: a word is missing.' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 71, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md '3: two' '2: two';
-  expect fails unit-tests "README.md: example 2, on line 71, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 76, doesn't print what the README shows.";
   replace README.md '$ ./words one two' '$ ./words "one two"';
   expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
 
@@ -711,7 +725,7 @@ case_a_readme_example_with_commands() {
   # Without a command the example can't run, and a reason doesn't change that.
   sed -i 's/^\$ \.\/words/% .\/words/' README.md;
   echo 'SPECIAL_EXAMPLES="2 differs: it changes each time."' >> .github/library.conf;
-  expect fails unit-tests 'README.md: example 2, on line 71, has a console block without a command';
+  expect fails unit-tests 'README.md: example 2, on line 76, has a console block without a command';
 }
 
 # A program that prints for ever fills no disk, and an endless line doesn't fill the log.
@@ -1761,7 +1775,7 @@ release_example() {
 
 # The release before 2.0.0 is 1.10.0 and not 1.9.0, and 3.0.0 is a later one.
 case_a_new_version_that_breaks_a_program() {
-  replace CITATION.cff 'version: 1.2.3' 'version: 2.0.0';
+  set_version 2.0.0;
   release_example v1.9.0;
   echo 'size_t example_old(int number);' >> include/example.h;
   release_example v1.10.0 v3.0.0;
@@ -1784,12 +1798,96 @@ case_a_new_version_that_breaks_a_program() {
   expect fails linters 'gone: example_new()';
 }
 
-# Nobody has to have a release, and a repository that nobody can read stops no job.
+# Nobody has to have a release. A repository that nobody can read stops no job, but for the one
+# that GitHub runs in this repository itself: there, a comparison that is left out is an error.
 case_a_library_without_a_release() {
+  local unread="Warning: the releases of libexample can't be read, so its headers are compared with none.";
   export PINS_URL="file://$CASE_PATH/pins";
-  expect passes linters "Warning: the releases of libexample can't be read, so its headers are compared with none.";
+  expect passes linters "$unread";
+  write_down_pauses 'if [ "$1" -eq 60 ] && [ -d "$CASE_PATH/later" ]; then mv "$CASE_PATH/later" "$CASE_PATH/pins"; fi;';
+  GITHUB_REPOSITORY=somebody/other expect passes linters "$unread";
+  GITHUB_REPOSITORY=somebody/libexample expect fails linters 'cannot read the releases of libexample, to compare its headers with the last one: 4 tries in ';
+  expect_pauses '5 20 60';
   release_example next;
-  expect passes linters 'libexample: linters passed.';
+  mv "$CASE_PATH/pins" "$CASE_PATH/later";
+  GITHUB_REPOSITORY=somebody/libexample expect passes linters 'libexample: linters passed.';
+  expect_pauses '5 20 60 5 20 60';
+}
+
+# Function to check which token git had when the linters asked for the releases.
+#
+# Arguments:
+#   $1 - The token; "none" when git had to ask without one.
+#
+# Usage:
+#   expect_token token-of-the-pins;
+expect_token() {
+  local expected=$1;
+  local token='';
+  expect passes linters '==> the public headers promise the same as those of v1.2.0.';
+  token=$(< "$CASE_PATH/token.txt");
+  if [ "$token" != "$expected" ]; then
+    report "git asks for the releases with this token: $token; expected: $expected.";
+  fi;
+}
+
+# The token of the pins is gone before the tests start, and the releases are read after them. The
+# token of the library itself comes first, because the other one may read the pins only.
+case_the_releases_of_a_private_library() {
+  local git_program='';
+  git_program=$(command -v git);
+  release_example v1.2.0;
+  mkdir "$CASE_PATH/programs";
+  printf '%s\n' '#!/bin/bash' 'if [[ " $* " == *" ls-remote --tags "* ]]; then' '  token=none;' \
+    '  if [[ "$*" == *x-access-token* ]]; then token=$GH_TOKEN; fi;' '  echo "$token" > "$CASE_PATH/token.txt";' 'fi;' "exec '$git_program' \"\$@\";" > "$CASE_PATH/programs/git";
+  chmod +x "$CASE_PATH/programs/git";
+  export PATH="$CASE_PATH/programs:$PATH";
+  expect_token none;
+  GH_TOKEN=token-of-the-pins expect_token token-of-the-pins;
+  GH_TOKEN=token-of-the-pins OWN_TOKEN=token-of-the-library expect_token token-of-the-library;
+}
+
+# What the build makes has the main version of CITATION.cff in its name. The name without a number
+# is the link for the build of a program, and another library has a number of its own.
+case_a_readme_that_names_another_file() {
+  local fence='```';
+  local wrong='CITATION.cff has the main version 5, and the build makes this file.';
+  local files=(libword.so.5 libword.a);
+  printf '%s\n' '# libword' 'It needs libother.so.4, libwords.so.4 and otherlibword.so.4.' '## Installation' "${fence}bash" 'curl -o libword.so.5' 'ldconfig -p | grep libword.so' "$fence" 'Or link libword.a.' > README.md;
+  expect_no_report release_files.sh libword 5 README.md UPGRADING.md "${files[@]}";
+  printf '%s\n' '# libword' 'It makes libword.so.4, and libword_test.so.50 for the tests.' "${fence}bash" 'ln -sf libword.so.5.1.0 libword.so; rm libword.so.6' "$fence" > README.md;
+  printf '%s\n' "README.md:2: write libword.so.5, and not libword.so.4: $wrong" "README.md:2: write libword_test.so.5, and not libword_test.so.50: $wrong" \
+    "README.md:4: write libword.so.5, and not libword.so.5.1.0: $wrong" "README.md:4: write libword.so.5, and not libword.so.6: $wrong" > "$CASE_PATH/expected.txt";
+  expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 README.md UPGRADING.md "${files[@]}";
+
+  # The names have to stand where the installation is told, and for a release everywhere.
+  printf 'README.md: name %s: a release gets this file, and without its name nobody installs it.\n' "${files[@]}" > "$CASE_PATH/expected.txt";
+  printf '%s\n' '# libword' "${fence}text" '## Installation' "$fence" 'Link libword.so, otherlibword.a or libword.all.' > README.md;
+  expect_no_report release_files.sh libword 5 README.md UPGRADING.md "${files[@]}";
+  RELEASE_VERSION=5.0.0 expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 README.md UPGRADING.md "${files[@]}";
+  echo '## Installation' >> README.md;
+  expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 README.md UPGRADING.md "${files[@]}";
+  rm README.md;
+  expect_no_report release_files.sh libword 5 README.md UPGRADING.md "${files[@]}";
+  RELEASE_VERSION=5.0.0 expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 README.md UPGRADING.md "${files[@]}";
+}
+
+# The first part is about the newest main version, and the others are about older ones.
+case_an_upgrading_file_behind_the_version() {
+  local fence='```';
+  local wanted='begin with what the newest main version changes, under the heading "## From version 4 to version 5".';
+  local newest='## From version 4 to version 5';
+  printf '%s\n' '# Upgrading libword' "${fence}bash" '## A note' "$fence" "$newest" 'It asks for `libword.so.5`.' '## From version 3 to version 4' 'It asks for `libword.so.4`.' > UPGRADING.md;
+  expect_no_report release_files.sh libword 5 no-readme.md UPGRADING.md;
+  sed -i 's/libword.so.5/libword.so.4/' UPGRADING.md;
+  echo 'UPGRADING.md:6: write libword.so.5, and not libword.so.4: CITATION.cff has the main version 5, and the build makes this file.' > "$CASE_PATH/expected.txt";
+  expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 no-readme.md UPGRADING.md;
+  sed -i "/^$newest\$/,+1d" UPGRADING.md;
+  echo "UPGRADING.md:5: $wanted" > "$CASE_PATH/expected.txt";
+  expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 no-readme.md UPGRADING.md;
+  echo '# Upgrading libword' > UPGRADING.md;
+  echo "UPGRADING.md: $wanted" > "$CASE_PATH/expected.txt";
+  expect_report release_files.sh "$CASE_PATH/expected.txt" libword 5 no-readme.md UPGRADING.md;
 }
 
 # Function to make a library of family.sh, whose checks are one line of bash.
@@ -2793,6 +2891,10 @@ case_a_header_only_library() {
   expect_file absent bin/libexample.so;
   prepare_release;
   expect_attached 'v1.2.3 include/example.h LICENSE NOTICE';
+
+  # It has no shared file, so it needs no version. The log says what is left out without one.
+  rm CITATION.cff;
+  expect passes linters 'Warning: CITATION.cff has no version of libexample, so its headers are compared with no release.';
 }
 
 # The question of the README is answered with no under Valgrind, and with yes everywhere else.
@@ -4202,6 +4304,7 @@ add_test_library() {
     'size_t example_counter_letters(const char *text, size_t count) {' '  char *repeated = example_repeat(text, count);' '  if (repeated == NULL) {' '    return 0;' '  }' \
     '  size_t letters = strlen(repeated);' '  free(repeated);' '  return letters;' '}' >> src/example_counter.c;
   echo 'TEST_LIBRARY="example_counter*.h example_counter.c"' >> .github/library.conf;
+  echo 'Its tests can link `libexample_test.so.1` or `libexample_test.a`.' >> README.md;
   replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  size_t letters = example_counter_letters("ab", 3);\n  failures += check("the letters of a text", letters == 6);\n  letters = example_counter_letters(NULL, 3);\n  failures += check("no letters without a text", letters == 0);';
 }
@@ -4244,6 +4347,8 @@ case_a_library_for_tests_beside_the_library() {
   expect_file present ../prefix/include/example_counter.h;
   prepare_release;
   expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a bin/libexample_test.so.1 bin/libexample_test.a';
+  sed -i 's/libexample_test\.so\.1/libexample_test.so/' README.md;
+  expect fails 'attach v1.2.3' 'README.md: name libexample_test.so.1: a release gets this file, and without its name nobody installs it.';
   rm bin/libexample_test.so.1;
   expect fails install 'there is no bin/libexample_test.so.1: run';
 
@@ -4563,9 +4668,11 @@ case_a_private_pin_without_a_token() {
 case_a_token_the_tests_must_not_see() {
   add_pin private;
   export GH_TOKEN=not-a-token;
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *token = getenv("GH_TOKEN");\n  failures += check("no token", token == NULL);';
-  expect passes unit-tests 'PASS: no token';
-  expect passes sanitizers 'PASS: no token';
+  export OWN_TOKEN=not-a-token-too;
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *token = getenv("GH_TOKEN");\n  failures += check("no token", token == NULL);\n  token = getenv("OWN_TOKEN");\n  failures += check("no token of its own", token == NULL);';
+  expect passes unit-tests 'PASS: no token of its own';
+  expect_lines unit-tests 'PASS: no token' 2;
+  expect passes sanitizers 'PASS: no token of its own';
   if grep -rqF not-a-token build bin "$CASE_PATH/unit-tests.log" "$CASE_PATH/sanitizers.log"; then
     report "the token is in a file.";
   fi;
@@ -4873,6 +4980,20 @@ case_the_release_files() {
   expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
+# A file that the README doesn't name isn't attached: its steps install another one.
+case_a_release_that_the_readme_does_not_install() {
+  expect passes unit-tests;
+  prepare_release;
+  sed -i 's/libexample\.so\.1/libexample.so.2/' README.md;
+  expect fails linters 'write libexample.so.1, and not libexample.so.2: CITATION.cff has the main version 1, and the build makes this file.';
+  expect fails 'attach v1.2.3' "the places above don't name the files of the next release.";
+  sed -i '/^## Installation/,/^## Contributing/d' README.md;
+  expect passes linters;
+  expect fails 'attach v1.2.3' 'README.md: name libexample.so.1: a release gets this file, and without its name nobody installs it.';
+  expect_lines attach 'README.md: name libexample.a: ' 1;
+  expect_file absent ../gh.txt;
+}
+
 # The version of a release. With another one in CITATION.cff, nothing is attached.
 case_a_release_with_another_version() {
   expect passes unit-tests;
@@ -4887,8 +5008,10 @@ case_a_release_with_another_version() {
   expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
-# A library that somebody keeps under another license. Nothing is asked of it, and it has no NOTICE.
+# A library that somebody keeps under another license. It has no NOTICE, and nothing is asked of it
+# but the version, which belongs to the name of its shared file.
 case_a_library_with_another_license() {
+  local problem='the shared library has no version, so its file is libexample.so, and not libexample.so.<main version>.';
   export PREFIX="$CASE_PATH/prefix";
   echo 'You may do what you want.' > LICENSE;
   rm NOTICE CITATION.cff;
@@ -4897,8 +5020,17 @@ case_a_library_with_another_license() {
   expect passes install;
   expect_file present ../prefix/share/doc/libexample/LICENSE;
   expect_file absent ../prefix/share/doc/libexample/NOTICE;
+  expect fails linters "$problem";
   prepare_release;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE';
+  expect fails 'attach v1.2.3' "$problem";
+  expect_file absent ../gh.txt;
+  # Two numbers are no version, and the scripts can't read it.
+  echo 'version: 1.2' > CITATION.cff;
+  expect fails linters "$problem";
+  echo 'version: 1.2.3' > CITATION.cff;
+  expect passes linters;
+  expect passes unit-tests;
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE';
 }
 
 # Each file that a library under Apache-2.0 needs. Without LICENSE and NOTICE, there is no
@@ -5108,18 +5240,18 @@ case_the_download_of_a_shared_library() {
   for download in "$address/libexample.so -o /usr/local/lib/libexample.so" "$address/libexample.so.2 -o /usr/local/lib/libexample.so.2" \
     "$address/libexample.so.31 -o /usr/local/lib/libexample.so.31" "$address/libexample.so.3 -o /usr/local/lib/libexample.so" "$address/libexample.so"; do
     sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $download|" README.md;
-    expect fails unit-tests "README.md:74: $wanted";
+    expect fails unit-tests "README.md:79: $wanted";
   done;
   sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3|" README.md;
   expect passes unit-tests;
   # The link: none, one to another number, and one under the name of another library or of
   # another version.
   sed -i "s|^   $link\$|   sudo ldconfig|" README.md;
-  expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  expect fails unit-tests "README.md:79: make the link for the build of a program behind the download: \"$link\".";
   for download in 'libexample.so.31 /usr/local/lib/libexample.so' 'libexample.so.3 /usr/local/lib/libother.so' 'libexample.so.3 /usr/local/lib/libexample.so.4' \
     'libexample.so.3 /usr/local/lib/libexample_so' 'libexample.so.3 /usr/local/lib/otherlibexample.so' 'libexampleXso.3 /usr/local/lib/libexample.so'; do
     sed -i "s|^   sudo l[dn].*|   sudo ln -sf $download|" README.md;
-    expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+    expect fails unit-tests "README.md:79: make the link for the build of a program behind the download: \"$link\".";
   done;
   # The link may stand in another folder, or where the steps are.
   for download in 'libexample.so.3 /opt/lib/libexample.so' 'libexample.so.3 libexample.so'; do
@@ -5128,7 +5260,7 @@ case_the_download_of_a_shared_library() {
   done;
   # A library for tests is a file of its own, and a README without a version is left alone.
   sed -i "s|^   sudo ln -sf libexample.so.3 libexample.so\$|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
-  expect fails unit-tests 'README.md:76: the release has the file libexample_test.so.3: download that one';
+  expect fails unit-tests 'README.md:81: the release has the file libexample_test.so.3: download that one';
   expect_lines unit-tests 'the release has the file' 1;
   sed -i '/^   VERSION=v3.1.0$/d' README.md;
   expect passes unit-tests;
@@ -5375,7 +5507,7 @@ run_case() {
   mkdir "$CASE_PATH" && cp -r "$REPOSITORY_PATH/example" "$CASE_PATH/library" && cd "$CASE_PATH/library" || exit 1;
 
   # Each case builds version 1, whatever version this repository has.
-  sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
+  set_version 1.2.3;
   rm -rf bin build;
   "case_$case_name";
   if [ -f "$CASE_PATH/problems.txt" ]; then
