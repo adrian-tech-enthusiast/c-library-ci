@@ -1724,7 +1724,8 @@ build_library() {
 # the README's C code. Each word of both has the American spelling (see
 # spelling.sh). It compares the functions of the headers that are there for double,
 # float and long double (see types.sh). Then it checks that the README names each
-# standard and paper of the library's own code (see sources.sh).
+# standard and paper of the library's own code (see sources.sh), each source, and each
+# header in the steps that download them (see readme.sh).
 #
 # Usage:
 #   check_code_style;
@@ -1792,7 +1793,7 @@ check_code_style() {
     fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
   fi;
   if [ -f README.md ]; then
-    "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" >&2;
+    LIBRARY_NAME="$NAME" "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" "${header_files[@]}" >&2;
     if [ $? -ne 0 ]; then
       fail "the README needs the changes above. README.md of c-library-ci lists the rules.";
     fi;

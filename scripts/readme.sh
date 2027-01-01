@@ -25,6 +25,10 @@
 # clone nothing is built yet, so ".github/build.sh install" alone ends with an error. The steps
 # stand in one sentence, which is the same in every library, or in blocks of code.
 #
+# A README that downloads a header downloads each one of include/. The steps write its address out,
+# or a loop has the names. A header that they leave out stops the program that includes it, also
+# through another header. A name that has no file ends the download with an error.
+#
 # A line of text has at most 100 characters, so that a change shows only what changed. A
 # table, a block of code and a link that is longer on its own can't be split, so they
 # are left out.
@@ -34,17 +38,24 @@
 # is one.
 #
 # @usage
-#   readme.sh README.md LICENSE src/*.c
+#   readme.sh README.md LICENSE src/*.c include/*.h
 #
 # Arguments:
 #   $1    - The README.
 #   $2    - The license.
-#   $3... - The sources of src/; none for a library that has only headers.
+#   $3... - The sources of src/ and the headers of include/. A library that has only headers names
+#           no source.
+#
+# Environment:
+#   LIBRARY_NAME - The library, as in the address of its headers. Without it, the headers in every
+#                  address are its own.
 
 # Each byte is a character. A character outside ASCII has more than one byte, and each
 # byte behind its first one is one of these.
 export LC_ALL=C;
 MORE_BYTES=$'[\x80-\xBF]';
+
+LIBRARY_NAME=${LIBRARY_NAME:-};
 
 MAX_LINE_LENGTH=100;
 DESIGN_SECTION='## How it is built';
@@ -62,6 +73,11 @@ LONELY_WORD_PATTERN='^[[:blank:]]*(([-*+]|[0-9]+[.)])[[:blank:]]+)?[^[:blank:]]+
 SOURCE_PATTERN='([A-Za-z0-9_.-]+\.c)([^A-Za-z0-9_]|$)';
 BUILD_PATTERN='^[[:blank:]]*\.github/build\.sh[[:blank:]]*(#.*)?$';
 INSTALL_PATTERN='\.github/build\.sh install([^A-Za-z0-9_-]|$)';
+# A header in the folder include/ of the library, at some version, and the rest of the line.
+HEADER_PATTERN="raw\\.githubusercontent\\.com/[^/[:space:]]+/${LIBRARY_NAME:-[^/[:space:]]+}/[^[:space:]]*/include/([^[:space:]\"']+)(.*)\$";
+TARGET_PATTERN="^[\"']?[[:blank:]]+(-o|--output)[[:blank:]]+[\"']?([^[:space:]\"']+)";
+LOOP_PATTERN='(^|[[:blank:];])for[[:blank:]]+([A-Za-z_][A-Za-z0-9_]*)[[:blank:]]+in[[:blank:]]+([^;]*)';
+VARIABLE_PATTERN='\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?';
 
 # Function to print a problem of the README.
 #
@@ -156,8 +172,65 @@ keep_code() {
   fi;
 }
 
+# Function to keep the header in an address: each word of a loop makes one name of it.
+#
+# Arguments:
+#   $1 - The header, such as json.h or $header.h.
+#   $2 - The number of the line.
+#
+# Usage:
+#   keep_header '$header.h' 12;
+keep_header() {
+  local header=$1;
+  local number=$2;
+  local word='';
+  local -a words=();
+  if [[ "$header" =~ $VARIABLE_PATTERN && -n "${LOOP_WORDS[${BASH_REMATCH[1]}]:-}" ]]; then
+    read -r -a words <<< "${LOOP_WORDS[${BASH_REMATCH[1]}]}";
+    for word in "${words[@]}"; do
+      DOWNLOADED_HEADERS[${header/"${BASH_REMATCH[0]}"/$word}]=$number;
+    done;
+    return;
+  fi;
+  DOWNLOADED_HEADERS[$header]=$number;
+}
+
+# Function to keep the headers that a line of code downloads, and the words of a loop. A line that
+# ends with a backslash goes on in the next one.
+#
+# Arguments:
+#   $1 - The line.
+#   $2 - Its number.
+#
+# Usage:
+#   keep_downloads 'for header in json json_status_codes; do' 12;
+keep_downloads() {
+  local rest="$OPEN_LINE$1";
+  local number=${OPEN_NUMBER:-$2};
+  local header='';
+  OPEN_LINE='';
+  OPEN_NUMBER='';
+  if [[ "$rest" == *\\ ]]; then
+    OPEN_LINE=${rest%\\};
+    OPEN_NUMBER=$number;
+    return;
+  fi;
+  if [[ "$rest" =~ $LOOP_PATTERN ]]; then
+    LOOP_WORDS[${BASH_REMATCH[2]}]=${BASH_REMATCH[3]};
+  fi;
+  while [[ "$rest" =~ $HEADER_PATTERN ]]; do
+    header=${BASH_REMATCH[1]};
+    rest=${BASH_REMATCH[2]};
+    DOWNLOAD_LINE=${DOWNLOAD_LINE:-$number};
+    keep_header "$header" "$number";
+    if [[ "$rest" =~ $TARGET_PATTERN && "${BASH_REMATCH[2]##*/}" != "$header" ]]; then
+      report "$README:$number" "save $header under its own name, and not as ${BASH_REMATCH[2]##*/}.";
+    fi;
+  done;
+}
+
 # Function to read the README: its long lines, its sections, the sources that the section about
-# the design names, and how to build the library.
+# the design names, the headers that it downloads, and how to build the library.
 #
 # Usage:
 #   read_readme;
@@ -186,6 +259,7 @@ read_readme() {
       fi;
     else
       keep_code "$line" "$number";
+      keep_downloads "$line" "$number";
     fi;
     if [ "$section" = "$DESIGN_SECTION" ]; then
       keep_sources "$line" "$number";
@@ -222,6 +296,35 @@ check_design() {
   done < <(printf '%s\n' "${!NAMED_SOURCES[@]}" | sort);
 }
 
+# Function to compare the headers that the README downloads with the ones that are there. A README
+# that downloads none is left alone.
+#
+# Arguments:
+#   $1... - The headers of include/.
+#
+# Usage:
+#   check_downloads include/json.h include/json_status_codes.h;
+check_downloads() {
+  local file='';
+  local header='';
+  local -A is_there=();
+  if [ -z "$DOWNLOAD_LINE" ]; then
+    return;
+  fi;
+  for file in "$@"; do
+    header=${file#include/};
+    is_there[$header]=1;
+    if [ -z "${DOWNLOADED_HEADERS[$header]:-}" ]; then
+      report "$README:$DOWNLOAD_LINE" "download $file in these steps too: without it, no program compiles that includes it, also through another header.";
+    fi;
+  done;
+  while IFS= read -r header; do
+    if [ -z "${is_there[$header]:-}" ]; then
+      report "$README:${DOWNLOADED_HEADERS[$header]}" "leave $header out of these steps: include/ has no such file, and the download ends with an error.";
+    fi;
+  done < <(printf '%s\n' "${!DOWNLOADED_HEADERS[@]}" | sort);
+}
+
 # Function to check that a README which names the install step names the build before it.
 #
 # Usage:
@@ -239,20 +342,35 @@ shift 2;
 STATUS=0;
 declare -A HAS_SECTION=();
 declare -A NAMED_SOURCES=();
+declare -A LOOP_WORDS=();
+declare -A DOWNLOADED_HEADERS=();
+SOURCES=();
+HEADERS=();
 TEXT='';
 LAST_TEXT='';
 INSTALL_LINE='';
 IS_BUILT=0;
 HAS_BOTH_STEPS=0;
+OPEN_LINE='';
+OPEN_NUMBER='';
+DOWNLOAD_LINE='';
 
+for file in "$@"; do
+  if [[ "$file" == include/* ]]; then
+    HEADERS+=("$file");
+  else
+    SOURCES+=("$file");
+  fi;
+done;
 if [ ! -r "$README" ]; then
   echo "Error: cannot read $README." >&2;
   exit 1;
 fi;
 read_readme;
 check_build_steps;
-if [ "$#" -gt 0 ]; then
-  check_design "$@";
+check_downloads "${HEADERS[@]}";
+if [ "${#SOURCES[@]}" -gt 0 ]; then
+  check_design "${SOURCES[@]}";
 fi;
 if [[ -z "${HAS_SECTION[$CONTRIBUTING_SECTION]:-}" ]] && grep -qsE "$LICENSE_PATTERN" "$LICENSE"; then
   report "$README" "write the section \"$CONTRIBUTING_SECTION\": a contribution has to be under the license of the library too.";
