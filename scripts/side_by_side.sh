@@ -14,12 +14,16 @@
 # +----------------------------------------------------------------------+
 
 # @file side_by_side.sh
-# @brief Runs a check for many files, as many at once as the machine has cores.
+# @brief Runs a check for many files, as many at once as the machine has cores, and shortens the
+# paths that a tool gives for them.
 #
 # @usage
 #   source side_by_side.sh;
 #   check_side_by_side check_file src/*.c;
 #   print_results || exit 1;
+
+# A folder in a path that is left again, as in src/../include/reader.h. ".." itself is none.
+PARENT_PATTERN='^(.*/|)[^/]*[^/.][^/]*/\.\./(.*)$';
 
 # Function to end the script with a message.
 #
@@ -32,6 +36,21 @@ fail() {
   local message=$1;
   echo "Error: $message" >&2;
   exit 1;
+}
+
+# Function to leave out each folder of a path that is left again: a tool names a header with the
+# folder of the file that includes it. It sets SHORT_PATH.
+#
+# Arguments:
+#   $1 - The path.
+#
+# Usage:
+#   shorten_path tests/more/../../include/reader.h;
+shorten_path() {
+  SHORT_PATH=$1;
+  while [[ "$SHORT_PATH" =~ $PARENT_PATTERN ]]; do
+    SHORT_PATH=${BASH_REMATCH[1]}${BASH_REMATCH[2]};
+  done;
 }
 
 # Function to run a check for each file. What it prints for the first file is

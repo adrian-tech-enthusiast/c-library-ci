@@ -32,8 +32,8 @@ permissions:
 jobs:
   check:
     name: ${{ matrix.check }}
-    # This version of Ubuntu has the versions of clang-tidy and cppcheck that linters.sh asks for, and
-    # the gcc whose thread sanitizer was tried.
+    # This version of Ubuntu has the versions of clang-query, clang-tidy and cppcheck that the
+    # linters ask for, and the gcc whose thread sanitizer was tried.
     runs-on: ${{ (matrix.check == 'linters' || matrix.check == 'thread-sanitizer') && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
@@ -63,7 +63,7 @@ jobs:
       - name: Install the tools of the check
         if: matrix.check == 'valgrind' || matrix.check == 'linters'
         env:
-          PACKAGES: ${{ matrix.check == 'linters' && 'clang-tidy-21 cppcheck' || 'valgrind libc6-dbg' }}
+          PACKAGES: ${{ matrix.check == 'linters' && 'clang-tools-21 clang-tidy-21 cppcheck' || 'valgrind libc6-dbg' }}
         run: |
           # The runner's package server is very slow at times. A try that takes too long
           # is stopped, and the next one asks Ubuntu's own server.

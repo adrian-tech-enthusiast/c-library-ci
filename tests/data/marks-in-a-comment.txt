@@ -1,0 +1,9 @@
+src/marks_in_a_comment.c:9: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:14: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:16: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:17: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:19: leave out the ` in the comment: nobody sees it as code there. Write the name alone, and a function with its brackets, such as save().
+src/marks_in_a_comment.c:19: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:24: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.
+src/marks_in_a_comment.c:48: leave out the ` in the comment: nobody sees it as code there. Write the name alone, and a function with its brackets, such as save().
+src/marks_in_a_comment.c:51: leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.

@@ -65,6 +65,8 @@ FUNCTION_PATTERN='^[A-Za-z_][A-Za-z_0-9 *]*[ *][A-Za-z_0-9]+\(.*\) ?[;{]$';
 NO_FUNCTION_PATTERN='^(return|else|typedef) ';
 FIELD_PATTERN='^ +[^{}]*;$';
 STRUCT_PATTERN='^(static |const )*(struct|union) [a-z_0-9]+ \{$';
+# A parameter such as char text_out[static 8]. A const may stand before or behind the word.
+STATIC_ARRAY_PATTERN='\[([^]]*[^]A-Za-z0-9_])?static[^A-Za-z0-9_]';
 ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{';
 SHORT_ENUM_PATTERN='^(typedef )?enum [a-z_0-9]+ \{.+\}';
 TYPE_PATTERN='^(typedef |(struct|union|enum) [A-Za-z_0-9]+( \{|;))';
@@ -126,6 +128,10 @@ ISSUE_PATTERN='#[0-9]';
 # A note that is a statement: a call, a return, or a variable that is set.
 CODE_NOTE_PATTERN='^//+ *([a-z_][A-Za-z_0-9]*\([^;]*\)|return( [^;]*)?|((const|static|unsigned|struct) )*([A-Za-z_][A-Za-z_0-9]* )?\**[A-Za-z_][]A-Za-z_0-9.>[-]* *([-+*/%&|^]|<<|>>)?= [^;]*);$';
 COMMENT_MARK_PATTERN='^ *(/\*\*|\*/|\*)? ?';
+# The start of a bold text, such as "**Only once.**", and a type in front of the two stars of a
+# pointer to a pointer, such as "char **names".
+BOLD_PATTERN='(^|[^A-Za-z0-9_*])\*\*[A-Za-z0-9_(`]';
+DOUBLE_POINTER_PATTERN='^(.*[^A-Za-z0-9_]|)((struct|enum|union) [A-Za-z0-9_]+|[a-z0-9_]+_t|void|char|bool|int|short|long|unsigned|float|double|FILE|const) \*\*(.*)$';
 ORDER_PATTERN='^([A-Z][a-z]+(-[a-z]+)?)([,.:;]|$| ([a-z]*))';
 TELLING_PATTERN='[^s]s$';
 
@@ -525,6 +531,11 @@ check_function() {
   split_parameters "${parameters%)}";
   check_parameters;
   read_result "${CODE%%(*}";
+  # With [static N], both compilers take the function's own check for NULL away. A function with an
+  # answer can refuse NULL, so it has to keep that check.
+  if [[ "$RESULT" != 'void' && "${PARAMETERS[*]}" =~ $STATIC_ARRAY_PATTERN ]]; then
+    report 'write [N] in place of [static N]: with it, the compiler leaves out a check for NULL, and this function has an answer for that.';
+  fi;
   if [[ "$RESULT" == 'void' && "$HAS_RETURN" -eq 1 ]]; then
     report 'the doc comment has a @return, and the function returns nothing.';
   fi;
@@ -736,6 +747,29 @@ check_comment_text() {
   fi;
 }
 
+# Function to check that the current line of a comment has no marks for a text that is shown in
+# another way, bold or as code.
+#
+# Arguments:
+#   $1 - The part of the line that belongs to the comment.
+#
+# Usage:
+#   check_comment_marks ' * Go on.';
+check_comment_marks() {
+  local text=$1;
+  if [[ "$text" == *'`'* ]]; then
+    report 'leave out the ` in the comment: nobody sees it as code there. Write the name alone, and a function with its brackets, such as save().';
+  fi;
+  [[ "$text" =~ $COMMENT_MARK_PATTERN ]];
+  text=${text:${#BASH_REMATCH[0]}};
+  while [[ "$text" =~ $DOUBLE_POINTER_PATTERN ]]; do
+    text=${BASH_REMATCH[1]}${BASH_REMATCH[4]};
+  done;
+  if [[ "$text" =~ $BOLD_PATTERN ]]; then
+    report 'leave out the ** in the comment: nobody sees the text in bold there, and two stars look like a pointer to a pointer.';
+  fi;
+}
+
 # Function to check what every line can have, code or comment.
 #
 # Usage:
@@ -939,6 +973,9 @@ check_code() {
     if [ -n "${COMMENT_TEXTS[NUMBER]:-}" ]; then
       check_note_place "${COMMENT_TEXTS[NUMBER]}";
       check_comment_text "${COMMENT_TEXTS[NUMBER]}";
+      check_comment_marks "${COMMENT_TEXTS[NUMBER]%%$'\n'*}";
+    elif [ "$IS_IN_COMMENT" -eq 1 ]; then
+      check_comment_marks "$LINE";
     fi;
     check_line;
   done;

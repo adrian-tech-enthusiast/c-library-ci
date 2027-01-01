@@ -12,15 +12,15 @@ small files; everything they do is here, at a version the library chooses.
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
 | `analyzer` | compiles the library and its tests with gcc's static analyzer, at `-O0` and at `-O3`: each level sees mistakes that the other misses. Where it gives up on a function, the log says so |
-| `linters` | looks at the library and its tests with clang-tidy and cppcheck, for [the mistakes](#what-clang-tidy-and-cppcheck-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
+| `linters` | looks at the library and its tests with clang-query, clang-tidy and cppcheck, for [the mistakes](#what-the-linters-look-for) that gcc and the other jobs don't see, and for [headers without a use, or out of their order](#the-headers-that-a-file-includes) |
 | `coverage` | measures which lines and branches of the library the tests run, and fails for one that they leave out |
 
 The first four compile with the same strict warnings, and a warning is an error. In `src/`, that
 includes a function that takes more than 8,192 bytes of the stack. CI runs all
-seven on every pull request. When a release is published, its workflow builds `lib<name>.so` and
-`lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
-them. For a header-only library, one without `src/`, it attaches the headers. `LICENSE` and `NOTICE`
-are attached too.
+seven on every pull request. When a release is published, its workflow builds
+`lib<name>.so.<main version>` and `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit
+PC has, and attaches them. For a header-only library, one without `src/`, it attaches the headers.
+`LICENSE` and `NOTICE` are attached too.
 
 ### The hardening
 
@@ -38,6 +38,40 @@ Ubuntu's gcc adds the first three by itself. The flags stand here so that every 
 same. They cost no more than the noise of a measurement
 ([#29](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/29)). `unit-tests` fails
 when `LINK` undoes the last one.
+
+### The name of the shared library
+
+A shared library has its main version in its name, the first number of its version: `libjson.so.5`
+for 5.3.0. The file holds that name inside, so a program asks for `libjson.so.5` when it starts.
+Beside the file stands a link without the version, `libjson.so`, which the build of a program takes.
+
+- **A program that was built with version 4 doesn't start with version 5 alone.** The system names
+  the file that is missing: `libjson.so.4: cannot open shared object file`. Without the number it
+  started, and called functions that had changed.
+- **Two main versions can stand side by side** in one folder. The link leads to the one that was
+  installed last.
+- **A program that was built before the files had a number has to be built again.** It asks for the
+  plain name, which is the link now, and so it starts with whatever main version was installed
+  last.
+- **The version comes from `CITATION.cff`,** which names the next release. A pin has it in its tag,
+  and a pin on the branch `next` in its own `CITATION.cff`. A library without a version that the
+  scripts can read keeps the name without a number. A library under another license has no
+  `CITATION.cff`, and gets the number by having one.
+- **`.github/build.sh install` copies the file and makes the link.** A release holds the file only,
+  because it can hold no link.
+
+So the installation steps in the README of a library download the file with its number, and make the
+link:
+
+```bash
+sudo curl -fL https://github.com/<owner>/libjson/releases/download/$VERSION/libjson.so.5 -o /usr/local/lib/libjson.so.5
+sudo ln -sf libjson.so.5 /usr/local/lib/libjson.so
+```
+
+In a library under Apache-2.0, the unit tests job reads these lines. It refuses a download of
+`libjson.so` without the number, a number that isn't the first one of the line `VERSION=v5.3.0`
+above them, and steps without the link. The line of the link ends with the plain name of the same
+library.
 
 ### The calls inside a library
 
@@ -99,6 +133,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `NAME` | the library's name, such as `libjson` |
 | `LINK` | what the library and its tests link, such as `-lstr -lm` |
 | `TEST_LINK` | what only the tests link, such as `-lprng` |
+| `TEST_LIBRARY="json_counter*.h json_counter*.c"` | the files of `include/` and `src/` that only tests need. They make [a second library](#a-second-library-for-tests), `libjson_test` |
 | `TEST_WRAPS` | the functions the tests replace, such as `malloc`: a call to `malloc()` then reaches the tests' `__wrap_malloc()` |
 | `TEST_DEFINES` | the macros the tests are built with |
 | `TEST_LANGUAGES` | the languages the tests set: `"es_ES de_DE"` for `setlocale(LC_ALL, "es_ES.utf8")` and the German one. Each job that runs the tests builds them first, so no machine needs to have them. The tests then find these and `C`, and none of the machine's own. It takes `localedef` and the files of the package `locales` |
@@ -106,9 +141,14 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `THREADS` | `"yes"` when the library or its tests start threads, which turns on the job [`thread-sanitizer`](#two-threads-at-the-same-memory) |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `SPECIAL_EXAMPLES` | the README's examples that [read a file](#the-readmes-examples), or that print something else than the README shows, each with the reason: `"1 reads cities.csv: the reader brings the table; 2 differs: each line has the time"` |
-| `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
+| `FUNCTION_PREFIXES` | what every public name starts with: `"vector matrix"` for `vector_create()`, `struct matrix_view` and `MATRIX_LIMIT`. Without it, the name of the library without its `lib`: `json` for libjson |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
-| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. When one function needs more than the others, a comment above the setting names it, with the reason |
+| `RULE_EXCEPTIONS` | the functions that break a rule on purpose: `"word_log_text"`. They stand in a header of their own; see [A rule that is broken on purpose](#a-rule-that-is-broken-on-purpose) |
+| `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
+| `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
+| `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
+| `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
+| `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Six more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
@@ -120,7 +160,7 @@ with the reason, or with the issue that removes it:
 | `C_STANDARD="gnu17"` | compiles with another standard than C11 |
 | `ANALYZER_LEVEL="-O0"` | runs the analyzer at one optimization level, or at others than `"-O0 -O3"`: a level can hide a fault or report one that isn't there |
 | `SKIPPED_CHECKS="valgrind"` | leaves out the jobs it names, and says so in the log |
-| `CHECKS_OFF="misc-no-recursion"` | turns off single checks of the `linters` job, by the names in [the table](#what-clang-tidy-and-cppcheck-look-for), and says so in the log. A parser whose depth has a limit may call itself, for example |
+| `CHECKS_OFF="misc-no-recursion"` | turns off single checks of the `linters` job, by the names in [the table](#what-the-linters-look-for), and says so in the log. A parser whose depth has a limit may call itself, for example |
 | `REPEATED_TEST_LINES="12"` | how many lines of the tests' output [are there more than once](#the-tests). It has to be the exact number, so it only goes down, and the setting goes with the last one |
 
 ### Libraries it needs: `.github/deps.txt`
@@ -157,6 +197,44 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**The pins of a pin are checked.** A pin has a `deps.txt` of its own, and was tested with the
+releases that stand there. So each of them has to stand in this `deps.txt` too, with that release or
+a later one of the same main version. Otherwise the job stops before it builds anything, and names
+both libraries:
+
+```text
+Error: deps.txt: liballocator v3.3.1 needs libnum v1.10.0 or later, and this library pins libnum v1.9.0.
+```
+
+- **A library that is missing** is named in the same way: `this library pins no libnum`.
+- **Another main version** is refused too, also a later one: `needs libnum v1.10.0 or a later
+  release of version 1`.
+- **A line that the pin has for its `tests`** doesn't count. The pin needs that library for its own
+  tests only.
+- **The branch `next`** has no version, so it is compared with nothing: as the tag of the pin, in
+  the pin's file, and in this one. The same holds for any tag that isn't of the form `v1.2.3`.
+
+**The branch `next` of a library** may stand in the place of a tag, while a new major version of
+both is prepared:
+
+```text
+liballocator next public
+```
+
+- **Nothing of it reaches `main` or a release.** Every job fails and names the line when a pull
+  request goes into `main`, when the run is one of `main`, and when it is one of a tag. On your own
+  machine and in a pull request into another branch, it works.
+- **It means the newest commit of that branch.** A branch moves, so the log names the commit:
+  `==> pin liballocator next (1234abcd)`. The next run asks for the newest one again, and builds the
+  library again when it is another one.
+- **The README can't name a version that doesn't exist yet.** Its line needs the link and any
+  version.
+
+No other branch works, because nothing would say that it moves.
+
+**A library whose headers have all that is used,** in functions that are `static inline`, stands in
+`deps.txt`, and `LINK` doesn't name it. Then nothing loads it.
+
 **A library that only the tests use** has the word `tests` at the end of its line, and its flags are
 in `TEST_LINK`:
 
@@ -170,11 +248,26 @@ libraries without the word `tests`, but they can't use it. With `DEV_PREFIX`, it
 folder `tests/` there, in `lib/` and `include/`; beside the others, the job doesn't notice that
 `src/` includes it.
 
+**A library can bring a second one for tests,** such as a counter of blocks. Its name ends in
+`_test`. It isn't built until `TEST_LINK` names it, and then it is treated like a library with the
+word `tests`: only the test programs find its headers.
+
+```text
+TEST_LINK="-lallocator_test"
+```
+
 **The analyzer** knows C's own functions, such as `malloc()` and `fopen()`, by their names. It
 sees no leak behind a function of another library. So a library can bring an analyzer header:
 `word_analyzer.h` has the functions of `word.h` again, as `static inline` ones that call C's own.
 In the `analyzer` job, and only there, `#include <word.h>` then gets that header, and the log
-names it. What to know:
+names it.
+
+A library with several headers has a better way, because `word_pair.h` includes `"word.h"` from its
+own folder, and never gets the other one. It brings `word_analyzer_functions.h`. The job then sets
+the macro `WORD_FOR_ANALYZER`, and `word.h` includes that header in place of its own declarations.
+The log names the macro. When no `#if` or `#ifdef` of the library asks for it, the job fails.
+
+What to know:
 
 - `word_analyzer.h` includes `"word.h"` for everything else. So `word.h` has to leave the
   declarations of those functions out then, with an `#ifndef` for a macro that `word_analyzer.h`
@@ -185,8 +278,35 @@ names it. What to know:
 - `DEV_PREFIX` must not be a folder of the system, such as `/usr/local`. gcc takes the headers there
   for its own, and the analyzer says less about them.
 
+**An installed library finds the ones it needs in its own folder,** because its shared file has the
+path `$ORIGIN`. So a program names only the library that it calls, such as
+`gcc -Wl,-rpath,/opt/family/lib -L/opt/family/lib main.c -lexample`.
+
 For a private library, set `GH_TOKEN` to a token that can read it. In CI, save the token as
 the secret `GH_TOKEN` and add `secrets: inherit` below the `uses:` line of both workflows.
+
+### A second library for tests
+
+Some libraries have parts that help to test a program, and that no finished program needs. The
+setting `TEST_LIBRARY` names their files, and `*` stands for any letters:
+
+```text
+TEST_LIBRARY="json_counter*.h json_counter*.c"
+```
+
+`build.sh` then makes `libjson` without them, and `libjson_test` of them, which uses `libjson`. A
+program that never names `libjson_test` gets nothing of it. `install` copies both, and a release has
+both. The tests run with all files, as before. What fails the unit tests job:
+
+- **a file of `libjson` that includes one of `libjson_test`:** each program would need both then;
+- **a hidden function of `libjson`** that `libjson_test` calls, with `_internal_` in its name: the
+  second library can only use what the headers of the first one declare;
+- **a library that only `libjson_test` loads, and the README doesn't name;**
+- **a function whose header belongs to the other library;**
+- **a name in `TEST_LIBRARY` that fits no file.**
+
+A header of `libjson_test` may include one of a library that has the word `tests` in `deps.txt`. Its
+sources may not, so `libjson_test` itself doesn't need that library.
 
 ### The names
 
@@ -210,13 +330,23 @@ Two endings say what a name stands for:
 - **A function that several files of the library share has `_internal_` behind the prefix:**
   `csv_internal_read_cell()`. A header in `src/` declares it. A public function and a `static` one
   leave the word out. A library without `src/` can't hide a function, so there the headers in
-  `include/` may have the word: it tells a caller to leave the function alone. The check needs
-  `FUNCTION_PREFIXES` for the place of the word.
+  `include/` may have the word: it tells a caller to leave the function alone.
 
 **A `static` function in a `.c` file begins without the prefix of the library:** `read_cell()`, and
 not `csv_read_cell()`. So a reader of a call sees which function a program can call too, which one
-the files of `src/` share, and which one stands in the same file. This check needs
-`FUNCTION_PREFIXES` too.
+the files of `src/` share, and which one stands in the same file.
+
+**Each public name starts with a prefix of the library.** A program that includes a header gets
+every name in it, and C has one place for the names of all headers. Two libraries with a `struct
+pair` or a `MAX_LENGTH` can't be used together. So the prefix stands before a function, a struct, a
+union, an enum, the name that a `typedef` makes, a macro and each value of an enum. It is the
+library's name without `lib`, or what `FUNCTION_PREFIXES` says. Some names are left alone:
+
+- **A type that is the prefix itself:** `struct json` in libjson.
+- **A name that a header only uses,** such as `FILE` or a struct of another library.
+- **What stands in the braces of a function:** nobody outside sees it.
+- **The guard of a header, and the macro that `word_analyzer.h` sets for `word.h`:** both have the
+  name of the file.
 
 A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
 
@@ -249,8 +379,9 @@ The unit tests job also refuses code that is written in more than one way:
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
 | Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Arrays as parameters | `char text_out[static SIZE]` only in a function that returns nothing. gcc and clang then name a caller whose array is too short, and they take the function's own `if (text_out == NULL)` away. So a function with an answer writes `char text_out[SIZE]`, and refuses `NULL` |
 | Lists | `{1, 2}`, without spaces inside |
-| Text of a comment | a space before it, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
+| Text of a comment | a space before it, no bold text between two `**` and no backquotes, because nothing renders them there, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
 | Letters | ASCII only. A text with another letter has its bytes: `"\xC3\xA9"` for an e with an accent. Only the author's name keeps its accents, in [the box of the license](#the-license) |
 | Internal functions | `static`, or [`_internal_`](#the-names) in the name and a header in `src/`; never an underscore at the start |
 
@@ -269,9 +400,11 @@ code that is written another way:
 | A list | on one line, or each row on a line of its own |
 | A call inside another call | its result gets a name on the line before |
 | `++` and `--` | a statement of their own, or the last part of a `for` |
-| A condition | no assignment inside; `== NULL` or `== 0` instead of a `!` before a variable; at most 3 tests, and more in a function with a name |
+| A condition | no assignment inside; at most 3 tests, and more in a function with a name |
 | A choice, `?:` | never inside another one |
-| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another |
+| A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another. A function that is only a list may have 50 lines there too: its body is one `switch`, and each case has nothing but one `return` with a text or a constant, as the sentences of the statuses have. With a call or an `if` in a case, it counts as any other function |
+| A status of the library | an enum of `include/` whose name ends in `_status` stands in the header of the statuses, `STATUS_HEADER`, so a caller finds every answer of the library in one place. Its first value says that it worked, and has its number: `CSV_OK = 0`. So the 0 of a status is a failure in no library. A status without such a value is named in `STATUS_WITHOUT_OK` |
+| A function that ends the life of an object | a function of `include/` whose name ends in `_destroy` takes the address of the caller's pointer first: `void matrix_destroy(struct matrix **matrix)`. [Below](#a-function-that-ends-the-life-of-an-object) is why, and how a library changes its calls |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
@@ -279,7 +412,7 @@ code that is written another way:
 | A variable inside a function of the library | isn't `static`, unless it is `const` |
 | A number inside a function, and a number that is a parameter | has no `const`, and neither has an enum: the word tells the reader nothing. A pointer whose target is only read keeps it, and so do a table and a constant of the file |
 | A `static` function | stands above the ones that call it, so no prototype stands above it. Only two functions that call each other need one |
-| A function that answers yes or no | changes nothing: in `src/` and `include/`, what its pointers point to is `const`. A `FILE *` may stay, because C has no function that takes a `const` one |
+| A function that answers yes or no | changes nothing: in `src/` and `include/`, what its pointers point to is `const`. A pointer whose name ends in `_out` may take something back, such as the place of what it found: `list_has_word(list, word, &place)`. A `FILE *` may stay, because C has no function that takes a `const` one |
 | The type of a pointer to a function | has a name when it stands in two places. A function is one place, with its declaration, and so is a field or a variable: `int (*compare)(const void *, const void *)` can stand once |
 | A header | declares: no variable, and no body of a function that isn't `inline`. Each parameter has a name |
 | `#include` | above the code. What a header declares needs no `extern` in a source |
@@ -297,9 +430,8 @@ the code does:
 | `int a = 1, b = 2;` | one variable in each declaration |
 | `for (;;)` and `while (1)` | the condition in the head of the loop, where a reader looks for its end. When the body needs several steps to know it, they are a function that answers yes or no |
 | `struct size size = {3, 4};` in `include/`, `src/` and the README's examples | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
-| `if (node)`, `count && ready`, `is_open ? 1 : 2` | `node != NULL`, `count > 0`, `is_open != 0`: a variable that stands alone doesn't say whether it is a pointer or a number |
-| `is_open == 1` | `is_open != 0`: each number but 0 is a yes |
-| `bool`, `true`, `false` and `<stdbool.h>` | an `int`: a yes is a 1 and a no is a 0 |
+| `is_open == 1`, `is_open != 0`, `more == true` | `is_open`, `!is_open`, `more`: a yes or no is a `bool` of `<stdbool.h>`, and a `bool` stands alone |
+| `_Bool` | `bool`, the name that `<stdbool.h>` gives it |
 | `(void)close_file(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. One comment is enough for the lines under it, and for the other calls of this function in the same body |
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
@@ -318,7 +450,7 @@ the code does:
 | `typedef char *text;` | leave out the `typedef`, so that everybody sees the pointer. The type of a pointer to a function may have a name |
 | `int values[];` as a field | a pointer to a block of its own |
 | `unsigned flag : 1;` | a whole field |
-| `int print(const char *format, ...)` | a function whose parameters gcc can check |
+| `int print(const char *format, ...)` | a function whose parameters gcc can check, or one of `RULE_EXCEPTIONS` |
 | `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
 
 The log lists every place with its file and line, and what to write there. A question is a function
@@ -326,12 +458,63 @@ of `<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own
 `are`, `has`, `have` or `can` in its name. The check can't see another one, such as
 `reader_goes_on()`.
 
+#### A function that ends the life of an object
+
+When such a function takes the object, the caller's variable still holds the address afterwards. A
+second call, or a use of the object, then works on memory that is gone. So a public function whose
+name ends in `_destroy` takes the address of the caller's pointer. It frees the object, and sets the
+pointer to NULL:
+
+```c
+void matrix_destroy(struct matrix **matrix);
+
+matrix_destroy(&matrix); // matrix is NULL afterwards
+matrix_destroy(&matrix); // does nothing
+```
+
+A NULL, and a pointer that is NULL already, are no mistakes: the function does nothing. The check
+looks at the declaration only, and leaves a function of another name alone, such as
+`allocator_free(block)`.
+
+To change the calls of a library, this line does the plain case, a call with a variable or with a
+field of a struct:
+
+```bash
+sed -i -E 's/\b([a-z0-9_]+_destroy)\(([A-Za-z_][A-Za-z0-9_]*((->|\.)[A-Za-z_][A-Za-z0-9_]*)*)\)/\1(\&\2)/g; s/_destroy\(&NULL\)/_destroy(NULL)/g' src/*.c tests/*.c README.md
+```
+
+The other calls change by hand: a call with an index or with another call inside, and each line
+of the function itself, where the object is `*matrix` now. The compiler names every call that was
+forgotten, because a `struct matrix *` is no `struct matrix **`.
+
+#### A rule that is broken on purpose
+
+A function for messages is safer with a `...` than without one, when the compiler compares each
+value with the format. C11 can't ask it to. So libword may have such a function, in the header
+`include/word_rule_exceptions.h` and nowhere else:
+
+```text
+__attribute__((format(printf, 2, 3))) void word_log_text(const char *source, const char *format, ...);
+```
+
+`RULE_EXCEPTIONS="word_log_text"` in `library.conf` names it. One search finds all exceptions, and a
+program that wants plain C11 doesn't include the header. Nothing else is allowed there: no other
+attribute, and no `...` of a function that the setting doesn't name. The source in `src/` that
+defines the function has the `...` too.
+
+The list can't grow in silence. The unit tests job fails for:
+
+- **a function in this header that isn't named,** and a named one that the header doesn't declare
+- **a named function in another header**
+- **a named function without a `...`:** it breaks no rule any more
+
 ### The functions for three types: `.github/types.txt`
 
 A header can have a function three times: `num_sum()` for `double`, `num_sumf()` for `float` and
 `num_suml()` for `long double`. C has no better way without a macro. But a change in one of them
 belongs into the two others, and nothing else asks for it. So the unit tests job writes the function
-for `double` as it should stand for the other type, and names each line that differs:
+for `double` as it should stand for the other type, and names each line that differs. The three may
+stand in one header, or each in a header of its own, such as `num_float.h`:
 
 ```text
 include/num.h:753: num_sumf | double sum = 0.0; | float sum = 0.0F;
@@ -354,7 +537,8 @@ only one of them has. This is written in another way for each type:
 - **Only a function whose code is in `include/`** is compared.
 
 Some differences are meant, such as a sum of floats that is a `double`. The file
-`.github/types.txt` names them, with the reason at the end:
+`.github/types.txt` names them, each with the header of the function that differs, and with the
+reason at the end:
 
 ```text
 include/num.h | num_sumf | double sum = 0.0; | float sum = 0.0F; | a float would lose too much
@@ -380,7 +564,7 @@ library has a `src/`. The section names each `.c` file there, and none that is g
 
 The way of one call through the parts belongs there too, but nobody can check that.
 
-The job looks at four more things. A line of the README has at most 100 characters, but for a table,
+The job looks at five more things. A line of the README has at most 100 characters, but for a table,
 a block of code and a link that is longer on its own. Each block of code names its language behind
 the ` ``` `, and an output is `text`: so an example and what it prints look different. A library
 under the GPL or Apache-2.0 has a section `## Contributing`, because both licenses say something
@@ -393,6 +577,20 @@ the same in every library, with any line breaks:
 
 Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own
 before the second step.
+
+The fifth thing is the download of the headers. A README that downloads one from
+`raw.githubusercontent.com` downloads each one of `include/`, and no other. A library with one or
+two writes each address out, and one with more has a loop:
+
+```bash
+for header in json json_reader json_status_codes; do
+  sudo curl -fL https://raw.githubusercontent.com/<owner>/libjson/$VERSION/include/$header.h -o /usr/local/include/$header.h
+done
+```
+
+A header that the steps leave out stops each program that includes it, also through another header.
+A name without a file ends the download with an error. Each header keeps its own name. The names of
+a loop can go on in the next line behind a `\`.
 
 ### The license
 
@@ -523,11 +721,11 @@ or paragraph.
 - **No link is opened,** because a check that needs somebody else's page fails on a bad day. Open
   each one yourself when you write it.
 
-### What clang-tidy and cppcheck look for
+### What the linters look for
 
-Both tools have hundreds of checks, and most of them say too much. The `linters` job has the ones
-that find a mistake which no other job sees. The log shows the file, the line and the name of the
-check:
+clang-tidy and cppcheck have hundreds of checks, and most of them say too much. The `linters` job
+has the ones that find a mistake which no other job sees. The log shows the file, the line and the
+name of the check:
 
 | Check | What it finds, and what to do |
 |---|---|
@@ -550,11 +748,30 @@ check:
 | `constVariablePointer` | the same for a variable |
 | `duplicateBreak` | code after a `return`, a `break` or a `goto`, which never runs |
 
-- **The versions count:** another one knows other checks. The job asks for clang-tidy 21.1 and
-  cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tidy-21` and `cppcheck`), and stops when it finds
-  others.
+The others need the type of a name, and neither tool has them. clang-query asks for them:
+
+| Check | What it finds, and what to do |
+|---|---|
+| `public-int` | a function of `include/` that returns an `int`, and a pointer to such a function. Nobody sees whether its 0 is good, a no or a number. Return an enum of the library's answers, a `bool` or a `size_t`. When it has to be an `int`, name it in `INT_RESULTS` |
+| `count-int` | an `int` of `include/` that counts, by the last word of its name: `length`, `row_count`, `max_size_out`. It can be below 0, and a caller has to convert a `size_t`. Make it a `size_t`, or name it in `INT_COUNTS` |
+| `enum-alone` | `if (status)` with an enum: its 0 may be the good answer. Compare it with the name of a value |
+| `pointer-alone` | `if (node)` and `!node` with a pointer. Compare it with `NULL`: only a `bool` stands alone |
+| `number-alone` | `if (count)`, `!count`, `count && ready` and `flags & FLAG` with a number. Compare it with 0. The functions of `<ctype.h>` and `<math.h>` that answer yes or no pass, and so does a comparison |
+| `answer-compared` | `more == true`, `is_open() != 0` and `more == status` with a `bool`. Write `more` and `is_open()`. Two answers may be compared with each other |
+| `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
+| `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
+| `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
+| `enum-from-bool` | `status = is_open;`. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
+| `enum-from-int` | `return count;` and `return strcmp(a, b);` in a function that returns an enum, and `status \|= save();`. The number may be none of the enum's values, or a wrong one. Choose a value by its name |
+| `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
+| `int-from-enum` | `int status = save();`, `return JSON_OK;` in a function that returns an `int`, and an `int` parameter that gets an enum. Nobody sees any more which values there are. Keep the enum's type, or write the cast, as for `printf()`. The name of a value may become a `size_t`, because a state or an event is an index for a library that can't know the program's enum. Only a name of an enum that ends in `_status` may not: `return JSON_BAD;` in a function that counts is a mistake. The name of a value is fine in a loop over all values and in a list, and an enum without a name only names numbers |
+
+- **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
+  clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
+  `cppcheck`), and stops when it finds others.
 - **A file that one of the tools can't read** fails the job, because it could hide a mistake.
-- [`linters.txt`](scripts/linters.txt) is the list that the job reads.
+- [`linters.txt`](scripts/linters.txt) and [`queries.txt`](scripts/queries.txt) are the lists that
+  the job reads.
 
 ### The headers that a file includes
 
@@ -757,6 +974,38 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
+**From v1.33.0 to v2.0.0,** a library gets a new main version itself, because most of these change
+what its programs see. The log names each place:
+
+| What | Where |
+|---|---|
+| a yes or no is a `bool` and stands alone, as in `if (is_open)`. A number and a pointer are compared | `include/`, `src/` and `tests/` |
+| a function gives a `bool`, a count as a `size_t`, or an enum. What stays an `int` has its reason in `INT_RESULTS` or `INT_COUNTS` | `include/` and `library.conf` |
+| no status becomes an `int` or a `bool`, and no number stands in the place of an enum | `include/`, `src/` and `tests/` |
+| [the statuses](#the-statements) stand in a header of their own, and each begins with its `_OK = 0`, or has an entry in `STATUS_WITHOUT_OK` | `include/` |
+| [a function that ends the life of an object](#a-function-that-ends-the-life-of-an-object) takes the address of the pointer | `include/`, and each call |
+| [each public name](#the-names) has the prefix of the library, also a struct, an enum, a macro and a type | `include/` |
+| `[static N]` only for a parameter of a function that gives nothing | `include/` and `src/` |
+| no bold text and no backquotes in a comment | `include/`, `src/` and `tests/` |
+| the installation steps download [`lib<name>.so.<main version>`](#the-name-of-the-shared-library), make the link to it, and name every header | `README.md` |
+| the version of the next release, whose first number stands in the name of the shared library | `CITATION.cff` |
+| versions that fit each other: what a pin needs is pinned with the same main version, and not with an older release | `deps.txt` |
+| a function for `float` or `long double` in another header than the one for `double` is compared too. Its line names the header in which it stands | `types.txt` |
+
+The job `linters` needs `clang-query` on your own machine too, from the package `clang-tools-21`.
+
+These are new, and a library without them changes nothing:
+
+- **A pin on the branch `next`** of another library, to prepare two
+  [new main versions](#libraries-it-needs-githubdepstxt) together
+- **`TEST_LIBRARY`:** [a second library](#a-second-library-for-tests) that only helps to test a
+  program
+- **`RULE_EXCEPTIONS`:** [a function that breaks a rule](#a-rule-that-is-broken-on-purpose) on
+  purpose, in a header of its own
+- **An installed library finds the ones it needs** in its own folder, so a program names only the
+  library that it calls
+- **`<NAME>_FOR_ANALYZER`:** the analyzer sees the functions behind every header of a library
+
 **From v1.32.0 to v1.33.0,** nothing changes for a library that keeps its license. Under Apache-2.0,
 each file starts with [the box of the license](#the-license), and the two lines at the end of its
 first comment go.
@@ -870,7 +1119,7 @@ nothing in the compiled code:
 |---|---|
 | the `*` of a result at its type, and `const` for a pointer whose target is only read | `src/`, `include/` and `tests/` |
 | the new names: `_function` for the type of a function, `_internal_` for what the files of `src/` share | a public type changes for the user too, so the library gets a new major version |
-| a loop with its condition in the head, no `bool`, a comparison for each variable that stands alone, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
+| a loop with its condition in the head, a `bool` for each yes or no, a comparison for each number and each pointer, 36 digits for a `long double` | `src/`, `include/` and `tests/` |
 | the reason beside a `(void)`, and `const` for what a yes-or-no function gets | `src/` and `include/` |
 | six parameters at most, where it was nine, and no prototype of a `static` function | `src/`, `include/` and `tests/` |
 | the section `## How it is built`, lines of 100 characters, and commands that link each example | `README.md` |
@@ -884,8 +1133,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 248 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 221 of 248 planted mistakes. Found means that a message is about
+The self-test holds 274 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 241 of 274 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

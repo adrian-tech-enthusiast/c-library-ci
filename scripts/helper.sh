@@ -65,7 +65,9 @@ HARDENING_LINK_FLAGS=(-Wl,-z,relro -Wl,-z,now);
 # - version-script: what has _internal_ in its name isn't exported.
 # - as-needed: the library loads only the libraries that it uses. Ubuntu's gcc does this by
 #   itself, and another one doesn't.
-SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt" -Wl,--as-needed);
+# - $ORIGIN: the library looks for the ones that it needs in its own folder. So a program names only
+#   the library that it calls. LD_LIBRARY_PATH comes first.
+SHARED_LINK_FLAGS=(-Wl,-Bsymbolic-functions -Wl,--version-script="$SCRIPTS_PATH/exports.txt" -Wl,--as-needed -Wl,-rpath,'$ORIGIN');
 # How many bytes a function of src/ may put on the stack: it takes them from the
 # program that uses the library. A test may use more.
 STACK_FLAG='-Wstack-usage=8192';
@@ -136,6 +138,22 @@ MAIN_PATTERN='^[[:space:]]*int[[:space:]]+main[[:space:]]*\(';
 # The command of the README that links a program with the library.
 LINK_COMMAND_PATTERN='^[[:blank:]]*gcc[[:blank:]].*my_program\.c([[:blank:]]|$)';
 MIN_REASON_LENGTH=10;   # The letters of a reason. "yes" is none.
+# An entry of INT_RESULTS, INT_COUNTS or STATUS_WITHOUT_OK: the name, and the reason.
+INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
+# What STATUS_HEADER holds: a header of include/, without the folder.
+STATUS_HEADER_PATTERN='^[a-z][a-z0-9_]*_status_codes\.h$';
+# What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
+FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
+# The line of CITATION.cff with the version of the next release. It gives its first number.
+CITED_VERSION='s/^version: ([0-9]+)\.[0-9]+\.[0-9]+$/\1/p';
+# What a shared library is called. Pins that an earlier version of these scripts built have
+# another name inside, so they are built again.
+SHARED_NAME_FORM='lib<name>.so.<main version>';
+# A line of deps.txt that asks for the branch next of a library.
+NEXT_PIN_PATTERN='^[[:blank:]]*[^#[:blank:]][^[:blank:]]*[[:blank:]]+next([[:blank:]]|$)';
+# The tag of a release: its main version, and the two numbers behind it. None begins with a 0
+# that has a digit behind it, which would be an octal number for the shell.
+RELEASE_PATTERN='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$';
 CLONE_PAUSES=(5 20 60);   # The seconds before each further try of a clone: GitHub can refuse many jobs that start together.
 EXAMPLE_SECONDS=${EXAMPLE_SECONDS:-60};         # The time one example of the README may take.
 
@@ -145,6 +163,7 @@ LINK='';                   # What the library and its tests link, such as -lstr 
 TEST_LINK='';              # What only the tests link, such as -lprng.
 TEST_WRAPS='';             # The functions the tests replace, such as malloc.
 TEST_DEFINES='';           # The macros the tests are built with.
+TEST_LIBRARY='';           # The files of the second library, which only tests need.
 TEST_LANGUAGES='';         # The languages the tests set, such as es_ES.
 OUTPUT_TESTS='';           # The programs whose output is compared with a file.
 THREADS='no';              # "yes" when the library or its tests start threads.
@@ -152,12 +171,19 @@ STRICT_WARNINGS='yes';     # "no" leaves the warnings on top out.
 C_STANDARD='c11';          # The C standard to compile with.
 ANALYZER_LEVEL='-O0 -O3';  # The optimizations the static analyzer runs at.
 SKIPPED_CHECKS='';         # The checks a library does not pass yet.
-CHECKS_OFF='';             # What clang-tidy and cppcheck leave out, such as misc-no-recursion.
+CHECKS_OFF='';             # What the job linters leaves out, such as misc-no-recursion.
+INT_RESULTS='';            # The public functions that may return an int, each with the reason.
+INT_COUNTS='';             # The parameters and fields that may count in an int, each with the reason.
+QUERY_EXCEPTIONS='';       # Both, as queries.sh wants them.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else than the README shows.
-FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
+FUNCTION_PREFIXES='';      # What each public name starts with, such as vector matrix; empty for that of NAME.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
+RULE_EXCEPTIONS='';        # The functions that break a rule on purpose; see exceptions.sh.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
+STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
+STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each with the reason.
+ENUMS_WITHOUT_OK='';       # Their names, as statements.sh wants them.
 REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
@@ -187,6 +213,68 @@ fail() {
   exit 1;
 }
 
+# Function to find the end of a shared library's name, and to set SHARED_SUFFIX to it. It holds
+# the main version of the library, the first number of its version: .so.5 for libjson.so.5. A
+# release has its version in its tag. Everything else has it in CITATION.cff, which names the
+# version of the next release. A library without one has no version that a script can read, and
+# its name ends in .so.
+#
+# Arguments:
+#   $1 - The folder of the library.
+#   $2 - Its tag in deps.txt; empty for the library that is built here.
+#
+# Usage:
+#   find_shared_suffix "$PINS_PATH/src/libstr" v2.1.0;
+find_shared_suffix() {
+  local library_path=$1;
+  local tag=$2;
+  local main_version='';
+  if [[ "$tag" =~ $RELEASE_PATTERN ]]; then
+    main_version=${BASH_REMATCH[1]};
+  else
+    main_version=$(sed -nE "$CITED_VERSION" "$library_path/CITATION.cff" 2> /dev/null);
+  fi;
+  SHARED_SUFFIX=".so${main_version:+.$main_version}";
+}
+
+# Function to link a shared library. Its file has the main version in its name and inside, as
+# libjson.so.5. So a program that was built with another main version doesn't start with this
+# one, and two main versions can stand in one folder. Beside it stands a link without the
+# version, libjson.so, which the build of a program takes.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The folder it goes into.
+#   $3... - What the compiler gets: the flags, the objects and what they link.
+#
+# Usage:
+#   link_shared_library libjson "$PROJECT_PATH/bin" "${SHARED_LINK_FLAGS[@]}" "${objects[@]}" -lm;
+link_shared_library() {
+  local library_name=$1;
+  local library_path=$2;
+  local shared_name="$1$SHARED_SUFFIX";
+  shift 2;
+  "$COMPILER" -shared "$@" -Wl,-soname,"$shared_name" -o "$library_path/$shared_name" || return 1;
+  add_plain_name "$library_name" "$library_path";
+}
+
+# Function to make the link without the version beside a shared library, as libjson.so for
+# libjson.so.5. A library without a version has that name itself.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The folder with its file.
+#
+# Usage:
+#   add_plain_name libjson "$install_path/lib";
+add_plain_name() {
+  local library_name=$1;
+  local library_path=$2;
+  if [ "$SHARED_SUFFIX" != '.so' ]; then
+    ln -sf "$library_name$SHARED_SUFFIX" "$library_path/$library_name.so";
+  fi;
+}
+
 # Function to read a library's settings into the variables above.
 #
 # The file holds SETTING="value" lines, comments and blank lines. It is read,
@@ -214,7 +302,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -242,6 +330,9 @@ read_settings() {
   if [[ ! "$ANALYZER_LEVEL" =~ ^-O[0-3]( -O[0-3])*$ ]]; then
     fail "library.conf: ANALYZER_LEVEL must hold one or more of -O0, -O1, -O2 and -O3, such as \"-O0 -O1\".";
   fi;
+  if [[ -n "$TEST_LIBRARY" && ! "$TEST_LIBRARY" =~ $FILE_LIST_PATTERN ]]; then
+    fail "library.conf: TEST_LIBRARY must hold files of include/ and src/ without their folder, such as \"json_counter.h json_counter*.c\".";
+  fi;
   if [[ ! "$TEST_LANGUAGES" =~ ^([a-z]{2,3}_[A-Z]{2}( [a-z]{2,3}_[A-Z]{2})*)?$ ]]; then
     fail "library.conf: TEST_LANGUAGES must hold languages with their countries, such as \"es_ES de_DE\".";
   fi;
@@ -249,15 +340,79 @@ read_settings() {
     fail "library.conf: FAILING_EXAMPLES must hold the examples' numbers, such as \"2\" or \"1 3\".";
   fi;
   read_special_examples;
+  read_int_reasons INT_RESULTS public-int;
+  read_int_reasons INT_COUNTS count-int;
   if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
     fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
+  fi;
+  if [[ ! "$RULE_EXCEPTIONS" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
+    fail "library.conf: RULE_EXCEPTIONS must hold names of functions, such as \"logger_log_text\".";
   fi;
   if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
     fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
   fi;
+  FUNCTION_PREFIXES=${FUNCTION_PREFIXES:-${NAME#lib}};
+  STATUS_HEADER=${STATUS_HEADER:-${NAME#lib}_status_codes.h};
+  if [[ ! "$STATUS_HEADER" =~ $STATUS_HEADER_PATTERN ]]; then
+    fail "library.conf: STATUS_HEADER must hold the header of include/ with the library's statuses, such as \"state_machine_status_codes.h\".";
+  fi;
+  read_reasons STATUS_WITHOUT_OK 'csv_record_status: a record and the end are both good answers' 'has no _OK';
+  ENUMS_WITHOUT_OK=${REASON_NAMES[*]};
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
+}
+
+# Function to read a setting that holds names, each with its reason. It sets REASON_NAMES to
+# the names.
+#
+# Arguments:
+#   $1 - The setting.
+#   $2 - An entry that shows the form.
+#   $3 - What each reason is for, as it follows the name.
+#
+# Usage:
+#   read_reasons INT_RESULTS 'console_run: gives the exit code for main()' 'is an int';
+read_reasons() {
+  local setting=$1;
+  local example=$2;
+  local question=$3;
+  local rest=${!setting};
+  local entry='';
+  REASON_NAMES=();
+  while [ -n "$rest" ]; do
+    entry=${rest%%; *};
+    if [ "$entry" = "$rest" ]; then
+      rest='';
+    else
+      rest=${rest#*; };
+    fi;
+    if [[ ! "$entry" =~ $INT_REASON_PATTERN ]]; then
+      fail "library.conf: $setting can't have the entry \"$entry\". Write a name and its reason, such as \"$example\", and \"; \" between two of them.";
+    fi;
+    if [ "${#BASH_REMATCH[2]}" -lt "$MIN_REASON_LENGTH" ]; then
+      fail "library.conf: $setting must hold the reason why ${BASH_REMATCH[1]} $question.";
+    fi;
+    REASON_NAMES+=("${BASH_REMATCH[1]}");
+  done;
+}
+
+# Function to read INT_RESULTS or INT_COUNTS, and to add its names to QUERY_EXCEPTIONS.
+#
+# Arguments:
+#   $1 - The setting.
+#   $2 - The check of queries.txt that lets its names through.
+#
+# Usage:
+#   read_int_reasons INT_RESULTS public-int;
+read_int_reasons() {
+  local setting=$1;
+  local check=$2;
+  local name='';
+  read_reasons "$setting" 'console_run: gives the exit code for main()' 'is an int';
+  for name in "${REASON_NAMES[@]}"; do
+    QUERY_EXCEPTIONS+="$check $name"$'\n';
+  done;
 }
 
 # Function to check that a library's workflows name the commit its build.sh
@@ -286,6 +441,38 @@ check_versions() {
       fail ".github/build.sh names commit $build_commit, but a workflow calls $reference.";
     fi;
   done;
+}
+
+# Function to check that nothing of a branch next reaches main or a release. Such a branch moves
+# and has no release yet, so whoever installs the library could not get what the tests ran with.
+#
+# GitHub says what a run is for: GITHUB_BASE_REF has the branch that a pull request goes into, and
+# GITHUB_REF the branch or the tag of every other run. On a machine of one's own, both are empty.
+#
+# Arguments:
+#   $1 - Path to deps.txt.
+#
+# Usage:
+#   check_next_pins "$PROJECT_PATH/.github/deps.txt";
+check_next_pins() {
+  local pins_file=$1;
+  local goal='';
+  local lines='';
+  if [ "${GITHUB_BASE_REF:-}" = 'main' ]; then
+    goal='this pull request goes into main';
+  elif [ "${GITHUB_REF:-}" = 'refs/heads/main' ]; then
+    goal='this is main';
+  elif [[ "${GITHUB_REF:-}" == refs/tags/* || "$JOB" = 'attach' ]]; then
+    goal='this is a release';
+  fi;
+  if [[ -z "$goal" || ! -f "$pins_file" ]]; then
+    return 0;
+  fi;
+  lines=$(grep -nE "$NEXT_PIN_PATTERN" "$pins_file");
+  if [ -n "$lines" ]; then
+    echo "$lines" | sed 's/^/.github\/deps.txt:/' >&2;
+    fail "the lines above ask for the branch next, and $goal. Name a release of each library.";
+  fi;
 }
 
 # Function to clean up a folder.
@@ -328,57 +515,199 @@ list_files() {
   done;
 }
 
-# Function to clone one pinned library at its tag. A clone that fails is tried again
-# after each pause of CLONE_PAUSES.
+# Function to tell whether a file belongs to the library that only tests need.
+#
+# Arguments:
+#   $1 - The file.
+#   $2 - What TEST_LIBRARY holds: names of files, where a * stands for any letters.
+#
+# Usage:
+#   if is_for_tests "$PROJECT_PATH/src/json_counter.c" "$TEST_LIBRARY"; then
+is_for_tests() {
+  local file_name=${1##*/};
+  local patterns=();
+  local pattern='';
+  read -r -a patterns <<< "$2";
+  for pattern in "${patterns[@]}"; do
+    if [[ "$file_name" == $pattern ]]; then
+      return 0;
+    fi;
+  done;
+  return 1;
+}
+
+# Function to find the public headers and the sources of a repository, those of the library
+# and those of the one that only tests need. It sets OWN_HEADERS, OWN_SOURCES, TEST_HEADERS and
+# TEST_SOURCES.
+#
+# Arguments:
+#   $1 - The folder with include/ and src/.
+#   $2 - What TEST_LIBRARY holds there.
+#
+# Usage:
+#   find_library_files "$PROJECT_PATH" "$TEST_LIBRARY";
+find_library_files() {
+  local project_path=$1;
+  local test_library=$2;
+  local files=();
+  local file='';
+  OWN_HEADERS=();
+  OWN_SOURCES=();
+  TEST_HEADERS=();
+  TEST_SOURCES=();
+  list_files files '*.h' "$project_path/include";
+  for file in "${files[@]}"; do
+    if is_for_tests "$file" "$test_library"; then
+      TEST_HEADERS+=("$file");
+    else
+      OWN_HEADERS+=("$file");
+    fi;
+  done;
+  list_files files '*.c' "$project_path/src";
+  for file in "${files[@]}"; do
+    if is_for_tests "$file" "$test_library"; then
+      TEST_SOURCES+=("$file");
+    else
+      OWN_SOURCES+=("$file");
+    fi;
+  done;
+}
+
+# Function to check TEST_LIBRARY: each of its names fits a file, both libraries have a source, and
+# no file of the library includes one of the other library. A program would need that one then.
+#
+# Usage:
+#   check_test_library;
+check_test_library() {
+  local files=();
+  local file='';
+  local names=();
+  local name='';
+  local included_file='';
+  local problem_count=0;
+  if [ -z "$TEST_LIBRARY" ]; then
+    return 0;
+  fi;
+  list_files files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src";
+  read -r -a names <<< "$TEST_LIBRARY";
+  for name in "${names[@]}"; do
+    for file in "${files[@]}"; do
+      if is_for_tests "$file" "$name"; then
+        continue 2;
+      fi;
+    done;
+    fail "library.conf: TEST_LIBRARY names $name, and neither include/ nor src/ has such a file.";
+  done;
+  if [[ "${#OWN_SOURCES[@]}" -eq 0 || "${#TEST_SOURCES[@]}" -eq 0 || "${#TEST_HEADERS[@]}" -eq 0 ]]; then
+    fail "library.conf: TEST_LIBRARY makes a second library, so it needs a header of include/ and a source of src/, and the library keeps a source too.";
+  fi;
+  for file in "${files[@]}"; do
+    if is_for_tests "$file" "$TEST_LIBRARY"; then
+      continue;
+    fi;
+    while read -r included_file; do
+      if is_for_tests "$included_file" "$TEST_LIBRARY"; then
+        echo "${file#"$PROJECT_PATH/"}: it includes ${included_file##*/}, which TEST_LIBRARY names." >&2;
+        problem_count=$((problem_count + 1));
+      fi;
+    done < <(sed -nE 's/^[[:blank:]]*#[[:blank:]]*include[[:blank:]]*[<"]([^>"]+)[>"].*/\1/p' "$file");
+  done;
+  if [ "$problem_count" -gt 0 ]; then
+    fail "the files above belong to $NAME, and what they include belongs to ${NAME}_test. A program would need the library for the tests too.";
+  fi;
+}
+
+# Function to run a command that asks GitHub, and to run it again after each pause of
+# CLONE_PAUSES while it fails.
+#
+# Arguments:
+#   $1    - What fails, for the log.
+#   $2... - The command.
+#
+# Usage:
+#   try_again "cannot clone libstr at v2.1.0" fetch_pin libstr refs/tags/v2.1.0 "$clone_path";
+try_again() {
+  local problem=$1;
+  local pause='';
+  local started=$SECONDS;
+  shift;
+  # No pause stands behind the last try.
+  for pause in "${CLONE_PAUSES[@]}" ''; do
+    "$@";
+    if [ $? -eq 0 ]; then
+      return 0;
+    fi;
+    if [ -n "$pause" ]; then
+      echo "Warning: $problem. The next try is in $pause seconds." >&2;
+      sleep "$pause";
+    fi;
+  done;
+  fail "$problem: $((${#CLONE_PAUSES[@]} + 1)) tries in $((SECONDS - started)) seconds.";
+}
+
+# Function to set CREDENTIAL_OPTIONS, with which git may read a pinned library.
 #
 # The token of a private library reaches git through a credential helper, so
 # it is never in a URL, a file or the log.
 #
 # Arguments:
 #   $1 - The library's name.
-#   $2 - The tag.
-#   $3 - "public" or "private".
-#   $4 - The folder to clone into.
+#   $2 - "public" or "private".
 #
 # Usage:
-#   clone_pin libstr v2.1.0 public "$pins_path/src/libstr";
-clone_pin() {
+#   set_credential_options libstr public;
+set_credential_options() {
   local pin_name=$1;
-  local pin_tag=$2;
-  local visibility=$3;
-  local clone_path=$4;
-  local pause='';
-  local started=$SECONDS;
+  local visibility=$2;
   local token_helper='!f() { test "$1" = get || exit 0; echo username=x-access-token; echo "password=$GH_TOKEN"; }; f';
-  local credential_options=(-c credential.helper=);
+  CREDENTIAL_OPTIONS=(-c credential.helper=);
   if [ "$visibility" = 'private' ]; then
     if [ -z "${GH_TOKEN:-}" ]; then
       fail "$pin_name is private: set GH_TOKEN to a token that reads it, or DEV_PREFIX to a folder that holds the library.";
     fi;
-    credential_options+=(-c credential.helper="$token_helper");
+    CREDENTIAL_OPTIONS+=(-c credential.helper="$token_helper");
   fi;
-
-  # No pause stands behind the last try.
-  for pause in "${CLONE_PAUSES[@]}" ''; do
-    rm -rf "$clone_path";
-    GIT_TERMINAL_PROMPT=0 git "${credential_options[@]}" clone --quiet --depth 1 --branch "$pin_tag" -c advice.detachedHead=false "$PINS_URL/$pin_name.git" "$clone_path";
-    if [ $? -eq 0 ]; then
-      return 0;
-    fi;
-    if [ -n "$pause" ]; then
-      echo "Warning: cannot clone $pin_name at $pin_tag. The next try is in $pause seconds." >&2;
-      sleep "$pause";
-    fi;
-  done;
-  fail "cannot clone $pin_name at $pin_tag: $((${#CLONE_PAUSES[@]} + 1)) tries in $((SECONDS - started)) seconds.";
 }
 
-# Function to build one cloned pin into the pins' folder. A pin for the tests can
-# use the library's pins too, and the library's pins none of the tests.
+# Function to ask a pinned library for the newest commit of its branch next. It sets
+# NEXT_COMMIT, which is empty when there is no such branch.
 #
-# A pin was checked when it was released, so its warnings are left out here.
-# It is compiled with the standard of the library that needs it. In a plain C11
-# library, a pin with a keyword or a function that only gcc has stops the build.
+# Arguments:
+#   $1 - The library's name.
+#
+# Usage:
+#   ask_for_next libstr;
+ask_for_next() {
+  local pin_name=$1;
+  local answer='';
+  answer=$(GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" ls-remote "$PINS_URL/$pin_name.git" refs/heads/next);
+  if [ $? -ne 0 ]; then
+    return 1;
+  fi;
+  NEXT_COMMIT=${answer%%[[:blank:]]*};
+}
+
+# Function to fetch one version of a pinned library into a new folder.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The version: a commit, or a tag such as refs/tags/v2.1.0.
+#   $3 - The folder.
+#
+# Usage:
+#   fetch_pin libstr refs/tags/v2.1.0 "$pins_path/src/libstr";
+fetch_pin() {
+  local pin_name=$1;
+  local version=$2;
+  local clone_path=$3;
+  rm -rf "$clone_path";
+  git init --quiet "$clone_path" \
+    && GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" -C "$clone_path" fetch --quiet --depth 1 "$PINS_URL/$pin_name.git" "$version" \
+    && git -C "$clone_path" checkout --quiet FETCH_HEAD;
+}
+
+# Function to build one cloned pin into the pins' folder. The library for tests that it may bring
+# is built when TEST_LINK names it, and goes to the other pins that only the tests use.
 #
 # Arguments:
 #   $1 - The library's name.
@@ -395,40 +724,79 @@ build_pin() {
   local pin_tag=$2;
   local clone_path=$3;
   local pins_path=$4;
-  local pin_sources=();
+  local test_library='';
+  shift 4;
+  if [ -f "$clone_path/.github/library.conf" ]; then
+    test_library=$(sed -nE 's/^TEST_LIBRARY="([^"]*)"$/\1/p' "$clone_path/.github/library.conf");
+  fi;
+  find_library_files "$clone_path" "$test_library";
+  build_pinned_library "$pin_name" "$pin_tag" "$clone_path" "$pins_path" OWN_HEADERS OWN_SOURCES "$@";
+  if [[ -n "$test_library" && " $TEST_LINK " == *" -l${pin_name#lib}_test "* ]]; then
+    echo "==> pin ${pin_name}_test $pin_tag, only for the tests";
+    build_pinned_library "${pin_name}_test" "$pin_tag" "$clone_path" "$TEST_PINS_PATH" TEST_HEADERS TEST_SOURCES "$@";
+  fi;
+}
+
+# Function to build one library of a cloned pin. A library for the tests can use the library's
+# pins too, and the library's pins none of the tests.
+#
+# A pin was checked when it was released, so its warnings are left out here.
+# It is compiled with the standard of the library that needs it. In a plain C11
+# library, a pin with a keyword or a function that only gcc has stops the build.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The tag.
+#   $3 - The folder with the clone.
+#   $4 - The folder whose lib/ and include/ it goes into: PINS_PATH or
+#        TEST_PINS_PATH.
+#   $5 - The name of the array with its headers.
+#   $6 - The name of the array with its sources.
+#   $7... - The flags the job adds, such as the sanitizers.
+#
+# Usage:
+#   build_pinned_library libstr v2.1.0 "$clone_path" "$PINS_PATH" OWN_HEADERS OWN_SOURCES;
+build_pinned_library() {
+  local pin_name=$1;
+  local pin_tag=$2;
+  local clone_path=$3;
+  local objects_path="$3/objects/$1";
+  local pins_path=$4;
+  local -n pin_headers=$5;
+  local -n pin_sources=$6;
   local pin_objects=();
   local earlier_pin='';
   local earlier_pins=();
   local usable_paths=("$PINS_PATH");
   local usable_path='';
   local include_flags=();
-  shift 4;
+  shift 6;
   if [ "$pins_path" != "$PINS_PATH" ]; then
     usable_paths+=("$pins_path");
   fi;
 
   # Copy its headers. A header-only pin has nothing else.
-  cp "$clone_path"/include/*.h "$pins_path/include/";
+  cp "${pin_headers[@]}" "$pins_path/include/";
   if [ $? -ne 0 ]; then
     fail "cannot copy the headers of $pin_name.";
   fi;
-  list_files pin_sources '*.c' "$clone_path/src";
   if [ "${#pin_sources[@]}" -eq 0 ]; then
     return 0;
   fi;
+  find_shared_suffix "$clone_path" "$pin_tag";
 
   # Compile its sources.
   for usable_path in "${usable_paths[@]}"; do
     include_flags+=(-I"$usable_path/include");
   done;
-  mkdir -p "$clone_path/objects" && cd "$clone_path/objects" || exit 1;
+  mkdir -p "$objects_path" && cd "$objects_path" || exit 1;
   "$COMPILER" "${BASE_FLAGS[@]}" -std="$C_STANDARD" -w "$@" "${include_flags[@]}" -c "${pin_sources[@]}";
   if [ $? -ne 0 ]; then
     fail "$pin_name $pin_tag does not compile with -std=$C_STANDARD. When it needs something that this standard does not have, .github/deps.txt needs a newer release of it.";
   fi;
 
   # Link them with the pins before it. It loads only the ones that it uses.
-  list_files pin_objects '*.o' "$clone_path/objects";
+  list_files pin_objects '*.o' "$objects_path";
   for usable_path in "${usable_paths[@]}"; do
     for earlier_pin in "$usable_path"/lib/lib*.so; do
       if [ -f "$earlier_pin" ]; then
@@ -436,7 +804,7 @@ build_pin() {
       fi;
     done;
   done;
-  "$COMPILER" -shared "$@" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" "${earlier_pins[@]}" -lm;
+  link_shared_library "$pin_name" "$pins_path/lib" "$@" "${SHARED_LINK_FLAGS[@]}" "${pin_objects[@]}" "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "$pin_name did not link.";
   fi;
@@ -446,6 +814,108 @@ build_pin() {
     fail "cannot create the static library of $pin_name.";
   fi;
   cd "$PROJECT_PATH" || exit 1;
+}
+
+# Function to read deps.txt into PIN_NAMES, PIN_TAGS, PIN_VISIBILITIES and PIN_USERS, and the
+# newest commit of each branch next into PIN_COMMITS. That one is empty for a tag, which never
+# moves.
+#
+# Arguments:
+#   $1 - Path to deps.txt.
+#
+# Usage:
+#   read_pins "$PROJECT_PATH/.github/deps.txt";
+read_pins() {
+  local pins_file=$1;
+  local pin_name='';
+  local pin_tag='';
+  local visibility='';
+  local user='';
+  local rest='';
+  PIN_NAMES=();
+  PIN_TAGS=();
+  PIN_VISIBILITIES=();
+  PIN_USERS=();
+  PIN_COMMITS=();
+  while read -r pin_name pin_tag visibility user rest || [ -n "$pin_name" ]; do
+    if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
+      continue;
+    fi;
+    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') || ("$user" != '' && "$user" != 'tests') ]]; then
+      fail "deps.txt: each line holds a library, its tag, public or private, and \"tests\" when only the tests use it: $pin_name $pin_tag $visibility $user $rest";
+    fi;
+    NEXT_COMMIT='';
+    if [ "$pin_tag" = 'next' ]; then
+      set_credential_options "$pin_name" "$visibility";
+      try_again "cannot ask $pin_name for its branch next" ask_for_next "$pin_name" < /dev/null;
+      if [ -z "$NEXT_COMMIT" ]; then
+        fail "$pin_name has no branch next, and .github/deps.txt asks for it: name a release.";
+      fi;
+    fi;
+    PIN_NAMES+=("$pin_name");
+    PIN_TAGS+=("$pin_tag");
+    PIN_VISIBILITIES+=("$visibility");
+    PIN_USERS+=("$user");
+    PIN_COMMITS+=("$NEXT_COMMIT");
+  done < "$pins_file";
+}
+
+# Function to compare the pins of one fetched pin with the pins of the library, and to stop at the
+# first one that doesn't fit.
+#
+# A pin was built and tested with the releases that its own deps.txt names. So the library has to
+# pin each of them too, with that release or a later one of the same main version. An older one
+# can lack a function that the pin calls, and the compiler would name neither of them.
+#
+# A line that the pin has for its tests doesn't count. Only releases are compared: the branch next
+# has no version, in the pin's file and in the library's.
+#
+# Arguments:
+#   $1 - The pin's name.
+#   $2 - The pin's tag.
+#   $3 - Path to the deps.txt of the pin.
+#
+# Usage:
+#   check_pins_of_pin liballocator v3.3.1 "$PINS_PATH/src/liballocator/.github/deps.txt";
+check_pins_of_pin() {
+  local pin_name=$1;
+  local pin_tag=$2;
+  local needs_file=$3;
+  local needed_name='';
+  local needed_tag='';
+  local user='';
+  local needed=();
+  local own=();
+  local own_tag='';
+  local number=0;
+  local need='';
+  while read -r needed_name needed_tag _ user _ || [ -n "$needed_name" ]; do
+    # An empty line has no release either.
+    if [[ "$needed_name" == '#'* || "$user" = 'tests' || ! "$needed_tag" =~ $RELEASE_PATTERN ]]; then
+      continue;
+    fi;
+    needed=("${BASH_REMATCH[@]:1}");
+    need="deps.txt: $pin_name $pin_tag needs $needed_name $needed_tag";
+    own_tag='';
+    for number in "${!PIN_NAMES[@]}"; do
+      if [ "${PIN_NAMES[number]}" = "$needed_name" ]; then
+        own_tag=${PIN_TAGS[number]};
+      fi;
+    done;
+    if [ -z "$own_tag" ]; then
+      fail "$need or later, and this library pins no $needed_name.";
+    fi;
+    if [[ ! "$own_tag" =~ $RELEASE_PATTERN ]]; then
+      continue;
+    fi;
+    own=("${BASH_REMATCH[@]:1}");
+    if [ "${own[0]}" -ne "${needed[0]}" ]; then
+      fail "$need or a later release of version ${needed[0]}, and this library pins $needed_name $own_tag.";
+    fi;
+    if [[ "${own[1]}" -lt "${needed[1]}" || ("${own[1]}" -eq "${needed[1]}" && "${own[2]}" -lt "${needed[2]}") ]]; then
+      fail "$need or later, and this library pins $needed_name $own_tag.";
+    fi;
+  done < "$needs_file";
 }
 
 # Function to make the pinned libraries ready. It sets PINS_PATH to the folder
@@ -467,11 +937,10 @@ prepare_pins() {
   local pins_text='';
   local wanted_state='';
   local built_state='';
+  local number=0;
   local pin_name='';
   local pin_tag='';
-  local visibility='';
-  local user='';
-  local rest='';
+  local commit='';
   local pin_path='';
   PINS_PATH='';
   TEST_PINS_PATH='';
@@ -484,12 +953,14 @@ prepare_pins() {
     return 0;
   fi;
 
-  # Keep the ones an earlier run built, when nothing they depend on changed.
+  # Keep the ones an earlier run built, when nothing they depend on changed. A branch moves while
+  # the text of deps.txt stays the same, so its commit counts too.
   PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
-  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $* $pins_text";
+  read_pins "$pins_file";
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $TEST_LINK $* $pins_text ${PIN_COMMITS[*]} $SHARED_NAME_FORM";
   if [ -f "$PINS_PATH/state.txt" ]; then
     built_state=$(cat "$PINS_PATH/state.txt");
     if [ "$built_state" = "$wanted_state" ]; then
@@ -497,24 +968,36 @@ prepare_pins() {
     fi;
   fi;
 
-  # Build each pin, in the file's order.
+  # Fetch every pin before one is built: a pin that is too old for another pin is named first.
   clean_folder "$PINS_PATH";
   mkdir -p "$PINS_PATH/lib" "$PINS_PATH/include" "$PINS_PATH/src" "$TEST_PINS_PATH/lib" "$TEST_PINS_PATH/include";
-  while read -r pin_name pin_tag visibility user rest || [ -n "$pin_name" ]; do
-    if [[ -z "$pin_name" || "$pin_name" == '#'* ]]; then
-      continue;
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    commit=${PIN_COMMITS[number]};
+    set_credential_options "$pin_name" "${PIN_VISIBILITIES[number]}";
+    try_again "cannot clone $pin_name at $pin_tag" fetch_pin "$pin_name" "${commit:-refs/tags/$pin_tag}" "$PINS_PATH/src/$pin_name";
+  done;
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    if [[ "$pin_tag" != 'next' && -f "$PINS_PATH/src/$pin_name/.github/deps.txt" ]]; then
+      check_pins_of_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name/.github/deps.txt";
     fi;
-    if [[ -n "$rest" || ("$visibility" != 'public' && "$visibility" != 'private') || ("$user" != '' && "$user" != 'tests') ]]; then
-      fail "deps.txt: each line holds a library, its tag, public or private, and \"tests\" when only the tests use it: $pin_name $pin_tag $visibility $user $rest";
-    fi;
+  done;
+
+  # Build each pin, in the file's order.
+  for number in "${!PIN_NAMES[@]}"; do
+    pin_name=${PIN_NAMES[number]};
+    pin_tag=${PIN_TAGS[number]};
+    commit=${PIN_COMMITS[number]};
     pin_path=$PINS_PATH;
-    if [ "$user" = 'tests' ]; then
+    if [ "${PIN_USERS[number]}" = 'tests' ]; then
       pin_path=$TEST_PINS_PATH;
     fi;
-    echo "==> pin $pin_name $pin_tag";
-    clone_pin "$pin_name" "$pin_tag" "$visibility" "$PINS_PATH/src/$pin_name" < /dev/null;
+    echo "==> pin $pin_name $pin_tag${commit:+ (${commit:0:8})}";
     build_pin "$pin_name" "$pin_tag" "$PINS_PATH/src/$pin_name" "$pin_path" "$@";
-  done < "$pins_file";
+  done;
   printf '%s\n' "$wanted_state" > "$PINS_PATH/state.txt";
 }
 
@@ -616,7 +1099,8 @@ check_thread_functions() {
   local kind='';
   local name='';
   if [ -n "$PINS_PATH" ]; then
-    list_files pins '*.so' "$PINS_PATH/lib" "$TEST_PINS_PATH/lib";
+    # The files, and not the links beside them.
+    list_files pins '*.so*' "$PINS_PATH/lib" "$TEST_PINS_PATH/lib";
   fi;
   while read -r address kind name; do
     known_functions+="$name ";
@@ -1020,7 +1504,7 @@ run_tests_together() {
 
 # Function to check that each header compiles on its own: a program may
 # include it first. The ones of the tests are compiled in tests/, with the headers
-# of the libraries that only the tests use.
+# of the libraries that only the tests use. A header of the library for tests gets these too.
 #
 # Arguments:
 #   $1 - The folder for the compiler's own files.
@@ -1034,6 +1518,7 @@ check_headers() {
   local header_number=0;
   local header_source='';
   local library_sources=();
+  local test_library_sources=();
   local test_sources=();
   clean_folder "$build_path";
   mkdir "$build_path/tests" || exit 1;
@@ -1046,13 +1531,17 @@ check_headers() {
     if [[ "$header" == "$PROJECT_PATH/tests/"* ]]; then
       header_source="$build_path/tests/header_$header_number.c";
       test_sources+=("$header_source");
+    elif is_for_tests "$header" "$TEST_LIBRARY"; then
+      header_source="$build_path/header_$header_number.c";
+      test_library_sources+=("$header_source");
     else
       header_source="$build_path/header_$header_number.c";
       library_sources+=("$header_source");
     fi;
     printf '#include "%s"\n' "$header" > "$header_source";
   done;
-  compile_sources "$build_path" library_sources && compile_sources "$build_path/tests" test_sources "${TEST_COMPILE_FLAGS[@]}";
+  compile_sources "$build_path" library_sources && compile_sources "$build_path" test_library_sources "${TEST_COMPILE_FLAGS[@]}" \
+    && compile_sources "$build_path/tests" test_sources "${TEST_COMPILE_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "a header does not compile on its own.";
   fi;
@@ -1104,7 +1593,7 @@ check_calls() {
     extra_flags=();
     if [[ "$source_file" == "$PROJECT_PATH/tests/"* ]]; then
       extra_flags=("${test_flags[@]}" "${TEST_COMPILE_FLAGS[@]}");
-    elif [[ "$source_file" == "$headers_path/tests/"* ]]; then
+    elif [[ "$source_file" == "$headers_path/tests/"* || (-n "$TEST_LIBRARY" && "$source_file" == "$headers_path/"*) ]]; then
       extra_flags=("${TEST_COMPILE_FLAGS[@]}");
     fi;
     object="$build_path/${source_file#"$PROJECT_PATH/"}";
@@ -1134,23 +1623,24 @@ check_relro() {
   local headers='';
   headers=$(readelf --segments --dynamic --wide "$library_file");
   if [ $? -ne 0 ] || [[ "$headers" != *GNU_RELRO* || "$headers" != *BIND_NOW* ]]; then
-    fail "$NAME.so has no full RELRO: LINK in library.conf undoes ${HARDENING_LINK_FLAGS[*]}.";
+    fail "${library_file##*/} has no full RELRO: LINK in library.conf undoes ${HARDENING_LINK_FLAGS[*]}.";
   fi;
 }
 
 # Function to check that a program sees only the public functions of a shared library, which
-# are the ones that a header of include/ declares. A program can have any other name for
+# are the ones that one of its headers declares. A program can have any other name for
 # something of its own. When the library has a variable with that name, both use the one of the
 # program from then on, and the linker says nothing.
 #
 # Arguments:
 #   $1 - The shared library.
+#   $2... - Its headers of include/.
 #
 # Usage:
-#   check_visible_names "$PROJECT_PATH/bin/$NAME.so";
+#   check_visible_names "$PROJECT_PATH/bin/$NAME.so" "${OWN_HEADERS[@]}";
 check_visible_names() {
   local library_file=$1;
-  local headers=();
+  local library_name=${1##*/};
   local declarations='';
   local declared_name='';
   local visible_names='';
@@ -1158,9 +1648,9 @@ check_visible_names() {
   local rest='';
   local undeclared_count=0;
   local -A is_public=();
-  list_files headers '*.h' "$PROJECT_PATH/include";
+  shift 1;
   # The comments are left out: they can name a function that the header doesn't declare.
-  declarations=$("$COMPILER" -fpreprocessed -E -P -w -x c /dev/null "${headers[@]}");
+  declarations=$("$COMPILER" -fpreprocessed -E -P -w -x c /dev/null "$@");
   if [ $? -ne 0 ]; then
     fail "cannot read the headers of include/.";
   fi;
@@ -1173,12 +1663,12 @@ check_visible_names() {
   );
   visible_names=$(nm --dynamic --defined-only --format=posix "$library_file");
   if [ $? -ne 0 ]; then
-    fail "cannot read the names of $NAME.so.";
+    fail "cannot read the names of $library_name.";
   fi;
   while read -r name rest; do
     # The names that begin with an underscore are the linker's own.
     if [[ -n "$name" && "$name" != _* && -z "${is_public[$name]:-}" ]]; then
-      echo "$NAME.so: a program sees $name, which no header of include/ declares.";
+      echo "$library_name: a program sees $name, which no header of include/ declares${TEST_LIBRARY:+ for this library}.";
       undeclared_count=$((undeclared_count + 1));
     fi;
   done <<< "$visible_names" >&2;
@@ -1187,38 +1677,45 @@ check_visible_names() {
   fi;
 }
 
-# Function to create the shared and the static library.
+# Function to create a shared and a static library.
 #
 # Arguments:
-#   $1 - The folder the two files go into.
-#   $2 - The folder for the compiler's own files.
+#   $1 - Its name.
+#   $2 - The folder the two files go into.
+#   $3 - The folder for the compiler's own files.
+#   $4 - The name of the array with its sources.
+#   $5 - The name of the array with its headers of include/.
+#   $6... - What only this one links, before the flags of LINK.
 #
 # Usage:
-#   build_library "$PROJECT_PATH/bin" "$PROJECT_PATH/build/unit-tests/library";
+#   build_library "$NAME" "$PROJECT_PATH/bin" "$build_path/library" OWN_SOURCES OWN_HEADERS;
 build_library() {
-  local library_path=$1;
-  local build_path=$2;
-  local library_sources=();
+  local library_name=$1;
+  local library_path=$2;
+  local build_path=$3;
+  local -n library_sources=$4;
+  local -n library_headers=$5;
   local library_objects=();
   local stack_flags=();
   if [ "$STRICT_WARNINGS" = 'yes' ]; then
     stack_flags=("$STACK_FLAG");
   fi;
+  shift 5;
+  find_shared_suffix "$PROJECT_PATH" '';
   clean_folder "$build_path";
-  list_files library_sources '*.c' "$PROJECT_PATH/src";
   cd "$build_path" || exit 1;
   "$COMPILER" "${COMPILE_FLAGS[@]}" "${stack_flags[@]}" "${HARDENING_FLAGS[@]}" -c "${library_sources[@]}";
   if [ $? -ne 0 ]; then
     fail "the library did not compile.";
   fi;
   list_files library_objects '*.o' "$build_path";
-  "$COMPILER" -shared "${HARDENING_LINK_FLAGS[@]}" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$NAME.so" -o "$library_path/$NAME.so" "${library_objects[@]}" "${LINK_FLAGS[@]}";
+  link_shared_library "$library_name" "$library_path" "${HARDENING_LINK_FLAGS[@]}" "${SHARED_LINK_FLAGS[@]}" "${library_objects[@]}" "$@" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "the shared library did not link.";
   fi;
-  check_relro "$library_path/$NAME.so";
-  check_visible_names "$library_path/$NAME.so";
-  ar rcs "$library_path/$NAME.a" "${library_objects[@]}";
+  check_relro "$library_path/$library_name.so";
+  check_visible_names "$library_path/$library_name.so" "${library_headers[@]}";
+  ar rcs "$library_path/$library_name.a" "${library_objects[@]}";
   if [ $? -ne 0 ]; then
     fail "cannot create the static library.";
   fi;
@@ -1232,7 +1729,8 @@ build_library() {
 # the README's C code. Each word of both has the American spelling (see
 # spelling.sh). It compares the functions of the headers that are there for double,
 # float and long double (see types.sh). Then it checks that the README names each
-# standard and paper of the library's own code (see sources.sh).
+# standard and paper of the library's own code (see sources.sh), each source, and each
+# header in the steps that download them (see readme.sh).
 #
 # Usage:
 #   check_code_style;
@@ -1243,6 +1741,8 @@ check_code_style() {
   local library_files=();
   local header_files=();
   local source_files=();
+  local status_name='';
+  local exceptions_header="include/${NAME#lib}_rule_exceptions.h";
   while IFS= read -r -d '' code_file; do
     code_file=${code_file#./};
     code_files+=("$code_file");
@@ -1268,11 +1768,21 @@ check_code_style() {
   if [ $? -ne 0 ]; then
     fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
-  LONGEST_FUNCTION="$LONGEST_FUNCTION" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
+  LONGEST_FUNCTION="$LONGEST_FUNCTION" STATUS_HEADER="$STATUS_HEADER" ENUMS_WITHOUT_OK="$ENUMS_WITHOUT_OK" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
-  "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
+  # An entry for a status that is gone would stay for ever.
+  for status_name in $ENUMS_WITHOUT_OK; do
+    if [[ "$status_name" != *_status ]] || ! grep -qsE "enum $status_name \{" "include/$STATUS_HEADER"; then
+      fail "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
+    fi;
+  done;
+  "$SCRIPTS_PATH/exceptions.sh" "$RULE_EXCEPTIONS" "$exceptions_header" "${header_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
+  fi;
+  RULE_EXCEPTIONS="$RULE_EXCEPTIONS" EXCEPTIONS_HEADER="$exceptions_header" "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
@@ -1293,7 +1803,7 @@ check_code_style() {
     fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
   fi;
   if [ -f README.md ]; then
-    "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" >&2;
+    LIBRARY_NAME="$NAME" "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" "${header_files[@]}" >&2;
     if [ $? -ne 0 ]; then
       fail "the README needs the changes above. README.md of c-library-ci lists the rules.";
     fi;
@@ -1515,7 +2025,7 @@ run_readme_example() {
   line=$((10#${line%.c}));
   name="README.md: example $example_number, on line $line,";
   if [ -d "$PROJECT_PATH/src" ]; then
-    library_flags=(-L"$PROJECT_PATH/bin" -l"${NAME#lib}");
+    library_flags=(-L"$PROJECT_PATH/bin" ${TEST_LIBRARY:+-l"${NAME#lib}_test"} -l"${NAME#lib}");
   fi;
   "$COMPILER" -std="$C_STANDARD" "${EXAMPLE_FLAGS[@]}" -I"$PROJECT_PATH/include" -I"$PINS_PATH/include" -o "$run_path.app" "$source_file" "${library_flags[@]}" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
@@ -1591,7 +2101,7 @@ check_requirements() {
   fi;
   list_files parts '*.h' "$PROJECT_PATH/include";
   if [ -d "$PROJECT_PATH/src" ]; then
-    parts+=("$PROJECT_PATH/bin/$NAME.so");
+    parts+=("$PROJECT_PATH/bin/$NAME.so" ${TEST_LIBRARY:+"$PROJECT_PATH/bin/${NAME}_test.so"});
   fi;
   "$SCRIPTS_PATH/requirements.sh" README.md "$pins_file" "$PINS_PATH" "${parts[@]}" >&2;
   status=$?;
@@ -1637,6 +2147,8 @@ check_threads_setting() {
 run_unit_tests() {
   local build_path="$PROJECT_PATH/build/unit-tests";
   prepare_flags;
+  find_library_files "$PROJECT_PATH" "$TEST_LIBRARY";
+  check_test_library;
   clean_folder "$build_path";
   clean_folder "$PROJECT_PATH/bin";
   check_threads_setting;
@@ -1646,7 +2158,11 @@ run_unit_tests() {
   build_tests "$PROJECT_PATH/bin" "$build_path";
   # A library without src/ is header-only.
   if [ -d "$PROJECT_PATH/src" ]; then
-    build_library "$PROJECT_PATH/bin" "$build_path/library";
+    build_library "$NAME" "$PROJECT_PATH/bin" "$build_path/library" OWN_SOURCES OWN_HEADERS;
+  fi;
+  # The second one may use what the first one's headers declare, and nothing else of it.
+  if [ -n "$TEST_LIBRARY" ]; then
+    build_library "${NAME}_test" "$PROJECT_PATH/bin" "$build_path/test-library" TEST_SOURCES TEST_HEADERS -Wl,-z,defs -L"$PROJECT_PATH/bin" -l"${NAME#lib}";
   fi;
   build_languages "$build_path";
   with_memory_limit run_tests "$PROJECT_PATH/bin" "$build_path";
@@ -1754,6 +2270,32 @@ run_valgrind() {
   with_memory_limit run_tests "$build_path" "$build_path" valgrind "${VALGRIND_FLAGS[@]}";
 }
 
+# Function to find out if a header of a library changes with a macro. The two headers for the
+# analyzer don't count: a program doesn't include them.
+#
+# Arguments:
+#   $1 - The macro.
+#   $2 - The library's headers without their ending, such as "$PINS_PATH/include/word".
+#
+# Returns:
+#   0 when one does.
+#
+# Usage:
+#   if is_macro_asked WORD_FOR_ANALYZER "$PINS_PATH/include/word"; then
+is_macro_asked() {
+  local header='';
+  for header in "$2.h" "$2"_*.h; do
+    if [[ ! -f "$header" || "$header" == "$2"_analyzer*.h ]]; then
+      continue;
+    fi;
+    # A comment behind the condition asks for nothing.
+    if grep -qE "^ *# *(if|ifdef|ifndef|elif) (.*[^A-Za-z0-9_])?$1([^A-Za-z0-9_]|\$)" <(sed 's!/[/*].*!!' "$header"); then
+      return 0;
+    fi;
+  done;
+  return 1;
+}
+
 # Function to put the analyzer headers of the pinned libraries in the place of
 # their own headers.
 #
@@ -1762,6 +2304,10 @@ run_valgrind() {
 # functions of word.h do. This job then has a word.h of its own, which includes
 # that header, in a folder that is searched first. So a source gets it where it
 # includes <word.h>, after its own #define lines, which -include would precede.
+#
+# Another header of the library includes word.h from its own folder, and never gets that one. So a
+# library can bring word_analyzer_functions.h, which word.h includes when WORD_FOR_ANALYZER is there.
+# Then this macro is set, and no header is replaced, whether there is a word_analyzer.h or not.
 #
 # Arguments:
 #   $1 - The folder of the pins: PINS_PATH or TEST_PINS_PATH.
@@ -1775,29 +2321,46 @@ add_analyzer_headers() {
   local headers_path=$2;
   local -n flags_of_the_sources=$3;
   local analyzer_headers=();
+  local function_headers=();
   local analyzer_header='';
   local analyzer_name='';
   local header_name='';
+  local macro_name='';
   if [ -z "$pins_path" ]; then
     return 0;
   fi;
-  list_files analyzer_headers '*_analyzer.h' "$pins_path/include";
-  if [ "${#analyzer_headers[@]}" -eq 0 ]; then
-    return 0;
-  fi;
+  # The library's other headers include word.h from their own folder, so a macro reaches them too, and
+  # another file in the place of word.h doesn't.
+  list_files function_headers '*_analyzer_functions.h' "$pins_path/include";
+  for analyzer_header in "${function_headers[@]}"; do
+    analyzer_name=${analyzer_header##*/};
+    macro_name="${analyzer_name%_analyzer_functions.h}_FOR_ANALYZER";
+    # With another name in the headers, the macro would change nothing.
+    if ! is_macro_asked "${macro_name^^}" "${analyzer_header%_analyzer_functions.h}"; then
+      fail "a pinned library brings $analyzer_name, but no other header of it asks for ${macro_name^^}.";
+    fi;
+    flags_of_the_sources+=(-D"${macro_name^^}");
+    echo "==> ${macro_name^^} shows the functions of $analyzer_name";
+  done;
 
-  mkdir -p "$headers_path" || exit 1;
+  list_files analyzer_headers '*_analyzer.h' "$pins_path/include";
   for analyzer_header in "${analyzer_headers[@]}"; do
     analyzer_name=${analyzer_header##*/};
+    if [ -f "${analyzer_header%.h}_functions.h" ]; then
+      continue;
+    fi;
     header_name="${analyzer_name%_analyzer.h}.h";
     # With a wrong name, no source would ever get it.
     if [ ! -f "$pins_path/include/$header_name" ]; then
       fail "a pinned library brings $analyzer_name, but no $header_name that it could stand for.";
     fi;
+    if [ ! -d "$headers_path" ]; then
+      mkdir "$headers_path" || exit 1;
+      flags_of_the_sources=(-I"$headers_path" "${flags_of_the_sources[@]}");
+    fi;
     printf '#include "%s"\n' "$analyzer_header" > "$headers_path/$header_name" || exit 1;
     echo "==> $analyzer_name takes the place of $header_name";
   done;
-  flags_of_the_sources=(-I"$headers_path" "${flags_of_the_sources[@]}");
 }
 
 # Function to compile the library and its tests with gcc's static analyzer.
@@ -1861,8 +2424,26 @@ check_example_includes() {
   )
 }
 
-# Function to let clang-tidy and cppcheck look at the library and its tests (see
-# linters.sh), and to look for headers without a use.
+# Function to let clang-query look at the files of run_linters() (see queries.sh). A public header
+# is read on its own too: a header-only library has no source that includes it.
+#
+# Usage:
+#   findings=$(ask_about_files);
+ask_about_files() {
+  local library_files=("${public_headers[@]}" "${library_sources[@]}");
+  local status=0;
+  if [ "${#library_files[@]}" -gt 0 ]; then
+    # A header of the library for tests may include one of a library that only the tests use.
+    "$SCRIPTS_PATH/queries.sh" "$CHECKS_OFF" "$QUERY_EXCEPTIONS" "${library_files[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" ${TEST_LIBRARY:+"${TEST_COMPILE_FLAGS[@]}"} || status=1;
+  fi;
+  if [ "${#test_sources[@]}" -gt 0 ]; then
+    "$SCRIPTS_PATH/queries.sh" "$CHECKS_OFF" '' "${test_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || status=1;
+  fi;
+  return "$status";
+}
+
+# Function to let clang-query, clang-tidy and cppcheck look at the library and its tests
+# (see queries.sh and linters.sh), and to look for headers without a use.
 #
 # They get the flags that say how to read a file, and none of the others: those
 # are gcc's.
@@ -1870,6 +2451,7 @@ check_example_includes() {
 # Usage:
 #   run_linters;
 run_linters() {
+  local public_headers=();
   local library_sources=();
   local test_sources=();
   local library_flags=();
@@ -1895,10 +2477,12 @@ run_linters() {
   done;
 
   # The tests have flags of their own. A header-only library has no source.
+  list_files public_headers '*.h' "$PROJECT_PATH/include";
   list_files library_sources '*.c' "$PROJECT_PATH/src";
   list_files test_sources '*.c' "$PROJECT_PATH/tests";
+  findings=$(ask_about_files) || status=1;
   if [ "${#library_sources[@]}" -gt 0 ]; then
-    findings=$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}") || status=1;
+    findings+=$'\n'$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}") || status=1;
   fi;
   if [ "${#test_sources[@]}" -gt 0 ]; then
     findings+=$'\n'$("$SCRIPTS_PATH/linters.sh" "$CHECKS_OFF" "${test_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}") || status=1;
@@ -1914,7 +2498,7 @@ run_linters() {
   check_includes "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}" "${test_flags[@]}" || include_status=1;
   check_example_includes "$PROJECT_PATH/build/linters/readme" "${library_flags[@]}" || include_status=1;
   if [ "$status" -ne 0 ]; then
-    fail "clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
+    fail "clang-query, clang-tidy or cppcheck found the places above. README.md of c-library-ci says what each check asks for.";
   fi;
   if [ "$include_status" -ne 0 ]; then
     fail "a line #include has no use, stands too far down, or can't be read. The lines above say which one.";
@@ -2012,7 +2596,8 @@ run_coverage() {
 }
 
 # Function to copy the built library and its headers where the compiler finds
-# them, and its license to share/doc/: who passes the library on has to pass it on too.
+# them, and its license to share/doc/: who passes the library on has to pass it on too. The
+# library for tests goes there as well.
 #
 # Arguments:
 #   $1 - The folder with lib/, include/ and share/.
@@ -2023,19 +2608,30 @@ install_library() {
   local install_path=$1;
   local public_headers=();
   local license_file='';
+  local library_name='';
   list_files public_headers '*.h' "$PROJECT_PATH/include";
-  if [ -d "$PROJECT_PATH/src" ] && [ ! -f "$PROJECT_PATH/bin/$NAME.so" ]; then
-    fail "there is no bin/$NAME.so: run .github/build.sh first.";
+  if [ -d "$PROJECT_PATH/src" ]; then
+    find_shared_suffix "$PROJECT_PATH" '';
+    for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+      if [ ! -f "$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" ]; then
+        fail "there is no bin/$library_name$SHARED_SUFFIX: run .github/build.sh first.";
+      fi;
+    done;
   fi;
   mkdir -p "$install_path/lib" "$install_path/include" && cp "${public_headers[@]}" "$install_path/include/";
   if [ $? -ne 0 ]; then
     fail "cannot copy the headers into $install_path.";
   fi;
+  # The file with the main version, the static library, and the link for the build of a program.
+  # A main version that was there before stays beside the new one.
   if [ -d "$PROJECT_PATH/src" ]; then
-    cp "$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a" "$install_path/lib/";
-    if [ $? -ne 0 ]; then
-      fail "cannot copy the library into $install_path.";
-    fi;
+    for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+      cp "$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" "$PROJECT_PATH/bin/$library_name.a" "$install_path/lib/" \
+        && add_plain_name "$library_name" "$install_path/lib";
+      if [ $? -ne 0 ]; then
+        fail "cannot copy the library into $install_path.";
+      fi;
+    done;
   fi;
   for license_file in LICENSE NOTICE; do
     if [ -f "$PROJECT_PATH/$license_file" ]; then
@@ -2048,7 +2644,8 @@ install_library() {
 }
 
 # Function to attach the built files to a GitHub release: the two libraries,
-# or the headers of a header-only library, and the license.
+# or the headers of a header-only library, and the license. The shared one has its main version
+# in its name. A release can hold no link, so the README of the library makes it.
 #
 # Arguments:
 #   $1 - The release's tag.
@@ -2057,12 +2654,18 @@ install_library() {
 #   attach_release_files v1.0.0;
 attach_release_files() {
   local release_tag=$1;
-  local release_files=("$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a");
+  local release_files=();
   local release_file='';
+  local library_name='';
   if [ -z "$release_tag" ]; then
     fail "attach needs the release's tag.";
   fi;
-  if [ ! -d "$PROJECT_PATH/src" ]; then
+  if [ -d "$PROJECT_PATH/src" ]; then
+    find_shared_suffix "$PROJECT_PATH" '';
+    for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+      release_files+=("$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" "$PROJECT_PATH/bin/$library_name.a");
+    done;
+  else
     list_files release_files '*.h' "$PROJECT_PATH/include";
   fi;
   for release_file in "${release_files[@]}"; do

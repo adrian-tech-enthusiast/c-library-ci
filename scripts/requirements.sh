@@ -23,7 +23,8 @@
 # - a public header includes its header, or another header that this one includes does.
 #
 # A library that is only compiled into this one is no requirement. For each requirement, one line
-# of the README has a link to it and its version, and no other version. The script prints what is
+# of the README has a link to it and its version, and no other version. A pin of the branch next has
+# no version yet: then any version on that line will do. The script prints what is
 # missing, and ends with 1 when there is something. When it can't read one of its files, it says
 # which one and ends with 2: then nobody knows what is missing.
 #
@@ -102,7 +103,8 @@ keep_needed_files() {
   fi;
   while IFS= read -r line; do
     if [[ "$line" =~ $LOADED_PATTERN ]]; then
-      keep_file "$PINS_PATH/lib/${BASH_REMATCH[1]}";
+      # The file has its main version behind its name, as libstr.so.5. The link of the pin has none.
+      keep_file "$PINS_PATH/lib/${BASH_REMATCH[1]%%.so*}.so";
     fi;
   done <<< "$dynamic_section";
 }
@@ -132,7 +134,7 @@ is_needed() {
 #
 # Arguments:
 #   $1 - The pin's name.
-#   $2 - Its version.
+#   $2 - Its version; "next" for the branch, which has none yet.
 #
 # Usage:
 #   check_requirement libword 1.0.0;
@@ -149,14 +151,16 @@ check_requirement() {
       continue;
     fi;
     versions=$(grep -oE "$VERSION_PATTERN" <<< "$line" | sort -u);
-    if [ "$versions" = "$version" ]; then
+    if [[ "$versions" = "$version" || ("$version" = 'next' && -n "$versions") ]]; then
       return;
     fi;
     if [ -n "$versions" ]; then
       wrong_line="$README:$number";
     fi;
   done < "$README";
-  if [ -n "$wrong_line" ]; then
+  if [ "$version" = 'next' ]; then
+    echo "$README: name $pin_name on a line with a link to it and a version: a program that uses this library needs it too.";
+  elif [ -n "$wrong_line" ]; then
     echo "$wrong_line: write $version for $pin_name, and no other version on this line: $PINS_FILE names this one.";
   else
     echo "$README: name $pin_name on a line with a link to it and its version, $version: a program that uses this library needs it too.";

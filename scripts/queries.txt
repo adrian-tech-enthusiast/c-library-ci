@@ -1,0 +1,136 @@
+# What clang-query asks about every library. queries.sh reads this file, and hands it to clang-query
+# as it is, so these are the commands of that tool. "let" gives a part of a question a name, of
+# letters only. "match" asks, and bind() says which check an answer belongs to.
+#
+# The line above the questions of a check is for queries.sh:
+#   #: check | where | what is wrong, and what to write
+# "include" stands for the public headers, and "all" for these, src/ and tests/.
+# {name} becomes what was found. A parameter gets the name of its function too, from the one that is
+# bound as "function".
+#
+# clang reads the types, so a question needs no list of names and no pattern for the code. Ask here
+# for what a type says, and in linters.txt for what clang-tidy knows already.
+
+set output diag
+set bind-root false
+
+#: public-int | include | {name}() returns an int, and nobody sees whether its 0 is good: return an enum of the library's answers, a bool or a size_t.
+match functionDecl(unless(isExpansionInSystemHeader()), unless(isImplicit()), returns(hasCanonicalType(asString("int")))).bind("public-int")
+let isCallback hasType(pointerType(pointee(ignoringParens(functionType()))))
+match typedefDecl(unless(isExpansionInSystemHeader()), isCallback).bind("public-int")
+match fieldDecl(unless(isExpansionInSystemHeader()), isCallback).bind("public-int")
+match parmVarDecl(unless(isExpansionInSystemHeader()), isCallback, optionally(hasAncestor(functionDecl().bind("function")))).bind("public-int")
+
+#: count-int | include | {name} counts, so make it a size_t: an int can be below 0.
+let countingName matchesName("(^|[:_])(count|size|length|rows?|columns?|features|units|capacity|limit|index|position|steps|epochs?)(_out)?$")
+let countingType anyOf(hasType(asString("int")), hasType(asString("int *")))
+match parmVarDecl(unless(isExpansionInSystemHeader()), countingName, countingType, optionally(hasAncestor(functionDecl().bind("function")))).bind("count-int")
+match fieldDecl(unless(isExpansionInSystemHeader()), countingName, countingType).bind("count-int")
+
+# What stands alone in a condition, or beside a !, an && or an ||. A comparison and a bool are right
+# there, and a number written as such is a matter of forms.sh. In C11, a comparison is an int, and so
+# is what isdigit() and isnan() answer. A library that still has an int for a yes or no, such as
+# other_is_ready(), answers yes or no too, and flag-int tells it in the library itself.
+#: enum-alone | all | {name} is an enum, and its 0 may be the good answer: compare it with the name of a value.
+let isEnum hasType(hasUnqualifiedDesugaredType(enumType()))
+let enumAlone expr(isEnum).bind("enum-alone")
+#: pointer-alone | all | {name} is a pointer, and only a bool stands alone: compare it with NULL.
+let pointerAlone expr(hasType(hasUnqualifiedDesugaredType(anyOf(pointerType(), arrayType())))).bind("pointer-alone")
+#: number-alone | all | {name} is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no.
+let isNumber hasType(hasUnqualifiedDesugaredType(builtinType(unless(booleanType()))))
+let isAnswer anyOf(binaryOperator(anyOf(isComparisonOperator(), hasAnyOperatorName("&&", "||"))), unaryOperator(hasOperatorName("!")))
+let systemQuestion functionDecl(isExpansionInSystemHeader(), matchesName("^::is[a-z]+$"))
+let olderQuestion functionDecl(returns(asString("int")), matchesName("^::[a-z0-9_]+_(is|are|has|have|can)_[a-z0-9_]+$"))
+let isQuestion callExpr(callee(functionDecl(anyOf(systemQuestion, olderQuestion))))
+let isComparisonMacro anyOf(isExpandedFromMacro("isgreater"), isExpandedFromMacro("isgreaterequal"), isExpandedFromMacro("isless"), isExpandedFromMacro("islessequal"), isExpandedFromMacro("islessgreater"), isExpandedFromMacro("isunordered"))
+let isMacro anyOf(isExpandedFromMacro("isfinite"), isExpandedFromMacro("isinf"), isExpandedFromMacro("isnan"), isExpandedFromMacro("isnormal"), isExpandedFromMacro("signbit"), isComparisonMacro)
+let numberAlone expr(isNumber, unless(isAnswer), unless(isQuestion), unless(isMacro), unless(integerLiteral())).bind("number-alone")
+let standsAlone ignoringParenImpCasts(anyOf(enumAlone, pointerAlone, numberAlone))
+match ifStmt(unless(isExpansionInSystemHeader()), hasCondition(standsAlone))
+match whileStmt(unless(isExpansionInSystemHeader()), hasCondition(standsAlone))
+match doStmt(unless(isExpansionInSystemHeader()), hasCondition(standsAlone))
+match forStmt(unless(isExpansionInSystemHeader()), hasCondition(standsAlone))
+match conditionalOperator(unless(isExpansionInSystemHeader()), hasCondition(standsAlone))
+match unaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("!"), hasUnaryOperand(standsAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasLHS(standsAlone))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasAnyOperatorName("&&", "||"), hasRHS(standsAlone))
+
+# What is no yes or no. A choice with a ?: is an int in C11, so its two values are looked at.
+let isYesNo hasType(hasUnqualifiedDesugaredType(booleanType()))
+let isBoolBits binaryOperator(hasAnyOperatorName("&", "|", "^"), hasLHS(ignoringParenImpCasts(anyOf(isYesNo, isAnswer))), hasRHS(ignoringParenImpCasts(anyOf(isYesNo, isAnswer))))
+let isNoAnswer allOf(unless(isYesNo), unless(isAnswer), unless(isQuestion), unless(isMacro), unless(isBoolBits), unless(conditionalOperator()))
+
+#: answer-compared | all | {name} is a bool, so write it alone, or with a ! before it, and compare it only with another bool.
+let answerCompared ignoringParenImpCasts(expr(isYesNo).bind("answer-compared"))
+match binaryOperator(isComparisonOperator(), hasLHS(answerCompared), hasRHS(ignoringParenImpCasts(expr(isNoAnswer))))
+match binaryOperator(isComparisonOperator(), hasRHS(answerCompared), hasLHS(ignoringParenImpCasts(expr(isNoAnswer))))
+
+# What becomes a bool or a value of an enum without a word: neither gcc nor clang warns.
+#: bool-from-value | all | {name} is no yes or no, and as a bool every value but 0 is true, also a bad status: compare it, such as status == JSON_OK or count > 0.
+let boolFromValue ignoringParenImpCasts(expr(isNoAnswer, unless(integerLiteral())).bind("bool-from-value"))
+let boolFromChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(boolFromValue), hasFalseExpression(boolFromValue))))
+match castExpr(unless(isExpansionInSystemHeader()), isYesNo, hasSourceExpression(anyOf(boolFromValue, boolFromChoice)))
+match binaryOperator(unless(isExpansionInSystemHeader()), isAssignmentOperator(), hasLHS(isYesNo), hasRHS(anyOf(boolFromValue, boolFromChoice)))
+
+#: bool-from-number | all | {name} stands for a yes or no: write true or false.
+let boolNumber ignoringParenImpCasts(integerLiteral().bind("bool-from-number"))
+let boolNumberChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(boolNumber), hasFalseExpression(boolNumber))))
+match castExpr(unless(isExpansionInSystemHeader()), isYesNo, hasSourceExpression(anyOf(boolNumber, boolNumberChoice)))
+
+#: enum-from-bool | all | {name} says yes or no, and as an enum it is the value 0 or 1: choose the value by its name, with an if or a ?:.
+let enumFromBool ignoringParenImpCasts(expr(anyOf(isYesNo, isAnswer, isQuestion)).bind("enum-from-bool"))
+let enumFromBoolChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumFromBool), hasFalseExpression(enumFromBool))))
+match castExpr(unless(isExpansionInSystemHeader()), isEnum, hasSourceExpression(anyOf(enumFromBool, enumFromBoolChoice)))
+
+# A cast that is written out is there on purpose: a test gives a function a value that doesn't exist.
+#: enum-from-int | all | {name} is a number, and it may be none of the enum's values: choose a value by its name.
+let isEnumValue anyOf(expr(isEnum), declRefExpr(to(enumConstantDecl())))
+let enumFromInt ignoringParenImpCasts(expr(isNumber, isNoAnswer, unless(isEnumValue), unless(integerLiteral())).bind("enum-from-int"))
+let enumFromIntChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumFromInt), hasFalseExpression(enumFromInt))))
+match implicitCastExpr(unless(isExpansionInSystemHeader()), isEnum, hasSourceExpression(anyOf(enumFromInt, enumFromIntChoice)))
+match binaryOperator(unless(isExpansionInSystemHeader()), isAssignmentOperator(), unless(hasOperatorName("=")), hasLHS(expr(isEnum).bind("enum-from-int")))
+
+#: enum-from-number | all | {name} stands for a value of an enum: write its name.
+let enumNumber ignoringParenImpCasts(integerLiteral().bind("enum-from-number"))
+let enumNumberChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumNumber), hasFalseExpression(enumNumber))))
+match implicitCastExpr(unless(isExpansionInSystemHeader()), isEnum, hasSourceExpression(anyOf(enumNumber, enumNumberChoice)))
+match binaryOperator(unless(isExpansionInSystemHeader()), isComparisonOperator(), hasLHS(ignoringParenImpCasts(expr(isEnum))), hasRHS(enumNumber))
+match binaryOperator(unless(isExpansionInSystemHeader()), isComparisonOperator(), hasRHS(ignoringParenImpCasts(expr(isEnum))), hasLHS(enumNumber))
+match caseStmt(unless(isExpansionInSystemHeader()), hasCaseConstant(hasDescendant(integerLiteral().bind("enum-from-number"))), hasAncestor(switchStmt(hasCondition(ignoringParenImpCasts(expr(isEnum))))))
+
+#: int-from-enum | all | {name} belongs to an enum, and as a number nobody sees which values there are: keep the enum's type, or write the cast, as for printf().
+let enumValue ignoringParenImpCasts(expr(isEnum).bind("int-from-enum"))
+let enumValueChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumValue), hasFalseExpression(enumValue))))
+let intFromEnum ignoringParens(implicitCastExpr(isNumber, hasSourceExpression(anyOf(enumValue, enumValueChoice))))
+match varDecl(unless(isExpansionInSystemHeader()), hasInitializer(intFromEnum))
+match initListExpr(unless(isExpansionInSystemHeader()), forEach(expr(intFromEnum)))
+match binaryOperator(unless(isExpansionInSystemHeader()), isAssignmentOperator(), hasLHS(isNumber), hasRHS(anyOf(enumValue, enumValueChoice)))
+match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(intFromEnum))
+match callExpr(unless(isExpansionInSystemHeader()), forEach(expr(intFromEnum)))
+# The name of a value is an int itself in C, so nothing shows where it becomes one. Three places are right: a loop over all
+# values, a list, because a library that takes a table can't know the enum of a program, and printf(). An enum without a
+# name only names numbers. As a size_t, a name is mostly an index, such as a state or an event for a library that can't know
+# the program's enum: there, only the name of a status is wrong.
+let ownName declRefExpr(to(enumConstantDecl(unless(isExpansionInSystemHeader()), hasDeclContext(enumDecl(matchesName("::[A-Za-z_0-9]+$"))))))
+let statusName declRefExpr(ownName, to(enumConstantDecl(hasDeclContext(enumDecl(matchesName("_status$"))))))
+let enumName ignoringParenImpCasts(expr(ownName).bind("int-from-enum"))
+let enumNameChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumName), hasFalseExpression(enumName))))
+let enumStatus ignoringParenImpCasts(expr(statusName).bind("int-from-enum"))
+let enumStatusChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumStatus), hasFalseExpression(enumStatus))))
+let isSize hasType(hasCanonicalType(asString("unsigned long")))
+let numberFromName expr(isNumber, unless(isSize), anyOf(enumName, enumNameChoice))
+let sizeFromStatus expr(isSize, anyOf(enumStatus, enumStatusChoice))
+let isLoopStart hasParent(declStmt(hasParent(forStmt())))
+match varDecl(unless(isExpansionInSystemHeader()), unless(isLoopStart), hasInitializer(anyOf(numberFromName, sizeFromStatus)))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("="), hasRHS(anyOf(numberFromName, sizeFromStatus)))
+match returnStmt(unless(isExpansionInSystemHeader()), hasReturnValue(anyOf(numberFromName, sizeFromStatus)))
+match callExpr(unless(isExpansionInSystemHeader()), unless(callee(functionDecl(isVariadic()))), forEach(expr(anyOf(numberFromName, sizeFromStatus))))
+
+#: flag-int | all | {name} says yes or no: make it a bool.
+let flagName matchesName("(^|[:_])(is|has|have|are|can)_[a-z0-9_]+$")
+let settingName allOf(matchesName("(^|:)(uses?|with|takes?|allows?|keeps?|should|needs?)_[a-z0-9_]+$"), unless(countingName))
+let isInt hasType(qualType(anyOf(asString("int"), asString("const int"))))
+match functionDecl(unless(isExpansionInSystemHeader()), returns(asString("int")), flagName).bind("flag-int")
+match varDecl(unless(parmVarDecl()), unless(isExpansionInSystemHeader()), isInt, flagName).bind("flag-int")
+match fieldDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName)).bind("flag-int")
+match parmVarDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName), optionally(hasAncestor(functionDecl().bind("function")))).bind("flag-int")

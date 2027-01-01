@@ -28,6 +28,8 @@
 # @usage
 #   statements.sh include/*.h src/*.c
 #   LONGEST_FUNCTION=20 statements.sh include/*.h src/*.c   # a smaller limit for the library
+#   STATUS_HEADER=csv_status_codes.h statements.sh include/*.h   # where the statuses stand
+#   ENUMS_WITHOUT_OK='csv_record_status' statements.sh include/*.h   # a status without an _OK
 
 # Each byte is a character. So a letter such as é, outside a text and a comment,
 # is two marks and no part of a name, and a space from outside ASCII is no space.
@@ -35,6 +37,8 @@ export LC_ALL=C;
 
 MAX_BODY_LINES=50;   # The code lines of a function that still fit one screen.
 LONGEST_FUNCTION=${LONGEST_FUNCTION:-$MAX_BODY_LINES};   # The same in src/ and include/.
+STATUS_HEADER=${STATUS_HEADER:-};         # The header of include/ for the enums of the statuses.
+ENUMS_WITHOUT_OK=${ENUMS_WITHOUT_OK:-};   # The statuses whose answers are all good ones.
 MAX_LEVELS=3;        # The blocks inside one another that a reader can follow.
 MAX_TESTS=3;         # The tests one condition can join without a name.
 
@@ -43,10 +47,17 @@ declare -A NOT_CALLS=(
   [if]=1 [for]=1 [while]=1 [switch]=1 [return]=1 [else]=1 [do]=1 [case]=1
   [sizeof]=1 [defined]=1 [_Alignof]=1 [_Alignas]=1 [_Atomic]=1 [_Generic]=1 [_Static_assert]=1
   [__attribute__]=1 [typeof]=1 [void]=1 [char]=1 [short]=1 [int]=1 [long]=1
-  [float]=1 [double]=1 [signed]=1 [unsigned]=1 [_Bool]=1 [const]=1
+  [float]=1 [double]=1 [signed]=1 [unsigned]=1 [_Bool]=1 [bool]=1 [const]=1
   [volatile]=1 [restrict]=1 [static]=1 [extern]=1 [inline]=1 [struct]=1
   [union]=1 [enum]=1
 );
+# A name that stands for one value: a macro, a value of an enum, or a word of <stdbool.h>.
+CONSTANT_PATTERN='^([A-Z][A-Z0-9_]*|true|false)$';
+# A status of the library is an enum of include/ with such a name.
+STATUS_NAME_PATTERN='_status$';
+PUBLIC_PATH_PATTERN='(^|/)include/';
+# A function of include/ with such a name ends the life of an object.
+DESTROY_NAME_PATTERN='_destroy$';
 # UINT64_C(1) writes a number; it does nothing.
 NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
@@ -375,45 +386,16 @@ check_assignment() {
   done;
 }
 
-# Function to report a ! before a variable that is not a call.
-#
-# Arguments:
-#   $1 - The index of the !.
+# Function to find each assignment in a condition.
 #
 # Usage:
-#   check_negation 17;
-check_negation() {
-  local negation=$1;
-  local index=$((negation + 2));
-  if [ "${CODE_KINDS[negation + 1]:-}" != 'word' ]; then
-    return;
-  fi;
-
-  # Go to the end of list->items[2].name.
-  while [[ "${CODE_TEXTS[index]}" == '.' || "${CODE_TEXTS[index]}" == '->' || "${CODE_TEXTS[index]}" == '[' ]]; do
-    if [ "${CODE_TEXTS[index]}" = '[' ]; then
-      index=$((PARTNERS[index] + 1));
-    else
-      index=$((index + 2));
-    fi;
-  done;
-  if [ "${CODE_TEXTS[index]}" != '(' ]; then
-    report "${CODE_LINES[negation]}" 'compare with == NULL or == 0, not with a !.';
-  fi;
-}
-
-# Function to find each assignment in a condition, and each ! before a plain
-# variable.
-#
-# Usage:
-#   find_unclear_conditions;
-find_unclear_conditions() {
+#   find_assignments_in_conditions;
+find_assignments_in_conditions() {
   local index=0;
   for ((index = CODE_START; index < CODE_END; index++)); do
-    case "${CODE_TEXTS[index]}" in
-      'if' | 'while') check_assignment "$index" ;;
-      '!') check_negation "$index" ;;
-    esac;
+    if [[ "${CODE_TEXTS[index]}" == 'if' || "${CODE_TEXTS[index]}" == 'while' ]]; then
+      check_assignment "$index";
+    fi;
   done;
 }
 
@@ -535,8 +517,71 @@ check_function() {
   fi;
 }
 
+# Function to find the end of what a return gives, when that is a text or a constant, and nothing
+# that is worked out: texts side by side, a number, a character, or a name in capital letters. It
+# sets ANSWER_END to the index behind it, where the semicolon of the return has to stand. For
+# anything else, that is the index behind the word return.
+#
+# Arguments:
+#   $1 - The index of the return.
+#
+# Usage:
+#   skip_answer 17;
+skip_answer() {
+  local index=$(($1 + 1));
+  if [ "${CODE_KINDS[index]}" = 'string' ]; then
+    while [ "${CODE_KINDS[index]}" = 'string' ]; do
+      index=$((index + 1));
+    done;
+  elif [[ "${CODE_TEXTS[index]}" == '-' && "${CODE_KINDS[index + 1]}" == 'number' ]]; then
+    index=$((index + 2));
+  elif [[ "${CODE_KINDS[index]}" == 'number' || "${CODE_KINDS[index]}" == 'character' || "${CODE_TEXTS[index]}" =~ $CONSTANT_PATTERN ]]; then
+    index=$((index + 1));
+  fi;
+  ANSWER_END=$index;
+}
+
+# Function to tell whether a function is only a list: its body is one switch, and each case has
+# nothing but one return with a text or a constant. The sentences of the statuses are such a
+# list. It grows with what it names, and it reads as easily with 40 lines as with 10.
+#
+# Arguments:
+#   $1 - The index of its {.
+#   $2 - The index of its }.
+#
+# Usage:
+#   if is_list_of_answers 17 90; then
+is_list_of_answers() {
+  local start=$1;
+  local end=$2;
+  local index=0;
+  if [ "${CODE_TEXTS[start + 1]}" != 'switch' ]; then
+    return 1;
+  fi;
+  # Behind the brackets of the switch stands its {. Its } is the last thing of the function, or
+  # the first thing that is no part of a list.
+  index=$((PARTNERS[start + 2] + 2));
+  while [ "$index" -lt "$((end - 1))" ]; do
+    case "${CODE_TEXTS[index]}" in
+      'case' | 'default')
+        while [ "${CODE_TEXTS[index]}" != ':' ]; do
+          index=$((index + 1));
+        done;
+        index=$((index + 1));
+        ;;
+      'return')
+        skip_answer "$index";
+        index=$ANSWER_END;
+        ;;
+      ';') index=$((index + 1)) ;;
+      *) return 1 ;;
+    esac;
+  done;
+}
+
 # Function to find what makes a function too much to read in one pass. The limit of
 # the library isn't the one of its tests: a table of cases is long, and easy to read.
+# So is a function that is only a list, which keeps the limit of the tests in the library too.
 #
 # Arguments:
 #   $1 - The file.
@@ -546,11 +591,16 @@ check_function() {
 find_long_functions() {
   local file=$1;
   local number=0;
-  local most_lines=$MAX_BODY_LINES;
+  local library_lines=$MAX_BODY_LINES;
+  local most_lines=0;
   if [[ "$file" =~ $LIBRARY_PATH_PATTERN ]]; then
-    most_lines=$LONGEST_FUNCTION;
+    library_lines=$LONGEST_FUNCTION;
   fi;
   for number in "${!FUNCTION_NAMES[@]}"; do
+    most_lines=$library_lines;
+    if is_list_of_answers "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}"; then
+      most_lines=$MAX_BODY_LINES;
+    fi;
     check_function "${FUNCTION_NAMES[number]}" "${FUNCTION_STARTS[number]}" "${FUNCTION_ENDS[number]}" "$most_lines";
   done;
 }
@@ -915,6 +965,10 @@ check_declaration() {
   local start=$1;
   local end=$2;
   local index=0;
+  # The brackets of an attribute in front have no parameters.
+  if [ "${CODE_TEXTS[start]}" = '__attribute__' ]; then
+    start=$((PARTNERS[start + 1] + 1));
+  fi;
   case "${CODE_TEXTS[start]}" in
     'typedef' | '_Static_assert') return ;;
     'struct' | 'union' | 'enum')
@@ -1121,7 +1175,8 @@ lets_change() {
 }
 
 # Function to find each question of the library, a function that answers yes or no, that
-# could change something: what it gets a pointer to is not const.
+# could change something: what it gets a pointer to is not const. A parameter such as place_out
+# is there for the answer's place, and may take it.
 #
 # Arguments:
 #   $1 - The file.
@@ -1145,9 +1200,105 @@ find_changing_questions() {
     for part in "${!PART_STARTS[@]}"; do
       if lets_change "${PART_STARTS[part]}" "${PART_ENDS[part]}"; then
         read_parameter "${PART_STARTS[part]}" "${PART_ENDS[part]}";
-        report "${CODE_LINES[index]}" "$name() answers yes or no, and changes nothing: make what $PARAMETER_NAME points to const.";
+        if [[ "$PARAMETER_NAME" != *_out ]]; then
+          report "${CODE_LINES[index]}" "$name() answers yes or no, and changes nothing: make what $PARAMETER_NAME points to const. Only a parameter such as place_out takes something back.";
+        fi;
       fi;
     done;
+  done;
+}
+
+# Function to check the first value of a status. It says that it worked, and its number is
+# written out, as in CSV_OK = 0. So the 0 of a status is never a failure, in no library. A status
+# whose answers are all good ones has no such value, and library.conf names it.
+#
+# Arguments:
+#   $1 - The index of the word enum.
+#
+# Usage:
+#   check_first_value 17;
+check_first_value() {
+  local index=$1;
+  local name=${CODE_TEXTS[index + 1]};
+  local first=${CODE_TEXTS[index + 3]};
+  local starts_with_ok=1;
+  # The number stands behind the name and its =.
+  if [[ "$first" != *_OK || "${CODE_TEXTS[index + 5]}" != '0' ]]; then
+    starts_with_ok=0;
+  fi;
+  if [[ " $ENUMS_WITHOUT_OK " != *" $name "* ]]; then
+    if [ "$starts_with_ok" -eq 0 ]; then
+      report "${CODE_LINES[index]}" "enum $name starts with $first: the first value of a status says that it worked, and has its number, as in CSV_OK = 0. When every answer is a good one, name the enum in STATUS_WITHOUT_OK, in library.conf.";
+    fi;
+    return;
+  fi;
+  if [ "$starts_with_ok" -eq 1 ]; then
+    report "${CODE_LINES[index]}" "enum $name starts with $first = 0: take it out of STATUS_WITHOUT_OK, in library.conf.";
+  fi;
+}
+
+# Function to hold the rules for the statuses of a library: the enums of include/ whose name
+# ends in _status. Each one stands in the header of the statuses, so that a caller finds every
+# answer in one place, and starts with its _OK.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_statuses include/csv_status_codes.h;
+find_statuses() {
+  local file=$1;
+  local index=0;
+  if [[ ! "$file" =~ $PUBLIC_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [[ "${CODE_TEXTS[index]}" != 'enum' || "${CODE_TEXTS[index + 2]}" != '{' || ! "${CODE_TEXTS[index + 1]}" =~ $STATUS_NAME_PATTERN ]]; then
+      continue;
+    fi;
+    if [[ -n "$STATUS_HEADER" && "${file##*/}" != "$STATUS_HEADER" ]]; then
+      report "${CODE_LINES[index]}" "enum ${CODE_TEXTS[index + 1]} is a status: define it in include/$STATUS_HEADER, where a caller finds every answer of the library.";
+    fi;
+    check_first_value "$index";
+  done;
+}
+
+# Function to find each function of include/ that ends the life of an object, and takes the
+# object itself: void matrix_destroy(struct matrix *matrix). The caller's variable still holds the
+# address afterwards, and a second call works on memory that is gone. With the address of that
+# variable, the function sets it to NULL. The name of the parameter stands right behind the two
+# stars, so "struct matrix **const matrix" is reported too.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_destroy_functions include/matrix.h;
+find_destroy_functions() {
+  local file=$1;
+  local index=0;
+  local end=0;
+  if [[ ! "$file" =~ $PUBLIC_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [[ ! "${CODE_TEXTS[index]}" =~ $DESTROY_NAME_PATTERN || "${CODE_TEXTS[index + 1]}" != '(' ]]; then
+      continue;
+    fi;
+    # A declaration has its type before the name, which ends with a word or a star. A call has
+    # none, but for the one whose answer a function gives back.
+    if [[ "${CODE_KINDS[index - 1]}" != 'word' && "${CODE_TEXTS[index - 1]}" != '*' ]]; then
+      continue;
+    fi;
+    if [ "${CODE_TEXTS[index - 1]}" = 'return' ]; then
+      continue;
+    fi;
+    # The first parameter ends with two stars and its name.
+    split_at "$((index + 2))" "${PARTNERS[index + 1]}" ',';
+    end=${PART_ENDS[0]};
+    if [[ "${CODE_TEXTS[end - 2]}" != '*' || "${CODE_TEXTS[end - 3]}" != '*' ]]; then
+      report "${CODE_LINES[index]}" "${CODE_TEXTS[index]}() ends the life of an object: take the address of the caller's pointer first, as in \"void matrix_destroy(struct matrix **matrix)\", and set that pointer to NULL. Then a second call does nothing, and no variable keeps the address of memory that is gone.";
+    fi;
   done;
 }
 
@@ -1252,7 +1403,7 @@ check_code() {
   find_split_lines;
   find_shared_lines;
   find_steps;
-  find_unclear_conditions;
+  find_assignments_in_conditions;
   find_calls;
   find_long_functions "$FILE";
   find_crowded_statements;
@@ -1265,6 +1416,8 @@ check_code() {
   find_late_includes;
   find_prototypes;
   find_changing_questions "$FILE";
+  find_statuses "$FILE";
+  find_destroy_functions "$FILE";
   if [[ "$FILE" == *.h ]]; then
     find_header_code;
   else

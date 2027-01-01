@@ -53,7 +53,7 @@ CASE_SECONDS=${CASE_SECONDS:-300};
 CHECKS='unit-tests sanitizers thread-sanitizer valgrind analyzer linters coverage';
 export C_LIBRARY_CI_PATH="$REPOSITORY_PATH";
 export MARCH=x86-64-v2;
-unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH;
+unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF GITHUB_REF;
 # Less than a case has, so the job says which program it was.
 export TEST_SECONDS=120;
 
@@ -122,6 +122,24 @@ add_code() {
   code_above=${code_above%%'int example_add('*};
   old_code="/**${code_above##*'/**'}int example_add(";
   replace "$file" "$old_code" "$added_code"$'\n\n'"$old_code";
+}
+
+# Function to name each public function that returns an int in this case. The linters refuse the
+# others, and a name that no header has any more.
+#
+# Arguments:
+#   $@ - The names.
+#
+# Usage:
+#   allow_ints example_add example_double;
+allow_ints() {
+  local entries='';
+  local name='';
+  for name in "$@"; do
+    entries+="${entries:+; }$name: is a number of this test";
+  done;
+  sed -i '/^INT_RESULTS=/d' .github/library.conf;
+  echo "INT_RESULTS=\"$entries\"" >> .github/library.conf;
 }
 
 # Function to name a source in the README, which says what each one does.
@@ -471,9 +489,14 @@ case_a_sound_library() {
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.app-main.o;
 
-  # Programs find the shared library by the name it holds.
-  if ! readelf -d bin/libexample.so | grep -qF 'soname: [libexample.so]'; then
-    report "bin/libexample.so does not hold its name.";
+  # Programs find the shared library by the name it holds, which has the main version. The build
+  # of a program takes the link beside it.
+  expect_file present bin/libexample.so.1;
+  if ! readelf -d bin/libexample.so.1 | grep -qF 'soname: [libexample.so.1]'; then
+    report "bin/libexample.so.1 does not hold its name.";
+  fi;
+  if [ "$(readlink bin/libexample.so)" != 'libexample.so.1' ]; then
+    report "bin/libexample.so is no link to libexample.so.1.";
   fi;
 }
 
@@ -1028,6 +1051,213 @@ write_long_function() {
   } >> "$file";
 }
 
+# Function to add a function that is only a list to a file: a switch with a sentence for each
+# status, and one for every other number.
+#
+# Arguments:
+#   $1 - The file, from the library's folder.
+#   $2 - The function's name.
+#   $3 - The number of statuses. The function has four lines of code more than twice this number.
+#   $4 - A command of sed that changes it; may be left out.
+#
+# Usage:
+#   write_list_function src/list.c example_list 20 's/return "the status 3";/return find_text(3);/';
+write_list_function() {
+  local file=$1;
+  local name=$2;
+  local status_count=$3;
+  local change=${4:-};
+  local number=0;
+  {
+    printf '/** {@inheritdoc} */\nconst char *%s(int status) {\n  switch (status) {\n' "$name";
+    for ((number = 1; number <= status_count; number++)); do
+      printf '    case %s:\n      return "the status %s";\n' "$number" "$number";
+    done;
+    printf '    default:\n      return "an unknown status";\n  }\n}\n';
+  } | sed "$change" >> "$file";
+}
+
+# A function that is only a list doesn't count for the limit of the library: a switch whose cases
+# have one return each, with a text or a constant. It keeps the limit of 50, and counts as any
+# other function as soon as it has something else.
+case_a_function_that_is_only_a_list() {
+  local lines='lines of code; split it, at most';
+  start_file src/list.c;
+  write_list_function src/list.c example_list 20;
+  # 23 statuses are 50 lines.
+  write_list_function src/list.c example_longest_list 23;
+  write_list_function src/list.c example_other_answers 6 's/"the status 1"/-1/; s/"the status 2"/EXAMPLE_NAME/; s/"the status 3"/\x27c\x27/; s/"the status 4"/"a" "b"/; s/"the status 5"/7/; s/"the status 6"/true/; s/case 6:/case 6: case EXAMPLE_NAME:/';
+  write_list_function src/list.c example_too_long_list 24;
+  write_list_function src/list.c example_call 20 's/return "the status 3";/return example_list(3);/';
+  write_list_function src/list.c example_macro 20 's/return "the status 3";/return EXAMPLE_TEXT(3);/';
+  write_list_function src/list.c example_sum 20 's/return "the status 3";/return -1 + 2;/';
+  write_list_function src/list.c example_variable 20 's/return "the status 3";/return text;/';
+  write_list_function src/list.c example_negative_name 20 's/return "the status 3";/return -EXAMPLE_NAME;/';
+  write_list_function src/list.c example_other_sign 20 's/return "the status 3";/return ~1;/';
+  write_list_function src/list.c example_step 20 's/^      return "the status 3";/      count++;\n      return "the status 3";/';
+  write_list_function src/list.c example_line_before 20 's/^  switch (status) {$/  int number = status;\n  switch (number) {/';
+  write_list_function src/list.c example_line_behind 20 's/^  }$/  }\n  return "nothing";/';
+  write_list_function src/list.c example_if 20 's/^      return "the status 3";/      if (status > 3) {\n        return "more";\n      }\n      return "the status 3";/';
+  # The same lines in an if are no list.
+  write_list_function src/list.c example_no_switch 20 's/^  switch (status) {$/  if (status > 0) {/';
+  printf '%s\n' \
+    "src/list.c:126: example_too_long_list() has 52 $lines 50." \
+    "src/list.c:181: example_call() has 44 $lines 10." \
+    "src/list.c:228: example_macro() has 44 $lines 10." \
+    "src/list.c:275: example_sum() has 44 $lines 10." \
+    "src/list.c:322: example_variable() has 44 $lines 10." \
+    "src/list.c:369: example_negative_name() has 44 $lines 10." \
+    "src/list.c:416: example_other_sign() has 44 $lines 10." \
+    "src/list.c:463: example_step() has 45 $lines 10." \
+    "src/list.c:511: example_line_before() has 45 $lines 10." \
+    "src/list.c:559: example_line_behind() has 45 $lines 10." \
+    "src/list.c:607: example_if() has 47 $lines 10." \
+    "src/list.c:657: example_no_switch() has 44 $lines 10." \
+    > "$CASE_PATH/expected.txt";
+  LONGEST_FUNCTION=10 expect_report statements.sh "$CASE_PATH/expected.txt" src/list.c;
+  # In the tests, each function has the limit of 50 anyway.
+  cp src/list.c tests/list.c;
+  echo "tests/list.c:126: example_too_long_list() has 52 $lines 50." > "$CASE_PATH/expected.txt";
+  LONGEST_FUNCTION=10 expect_report statements.sh "$CASE_PATH/expected.txt" tests/list.c;
+}
+
+# Function to check what statements.sh says about the statuses of a header.
+#
+# Arguments:
+#   $1 - The header, from the library's folder.
+#   $2 - The enums that library.conf names as statuses without an _OK.
+#   $3... - The lines it reports, without the file. None when it has to pass.
+#
+# Usage:
+#   expect_statuses include/example_status_codes.h '' '8: enum example_status starts with EXAMPLE_FAILED';
+expect_statuses() {
+  local header=$1;
+  local enums_without_ok=$2;
+  shift 2;
+  if [ "$#" -eq 0 ]; then
+    STATUS_HEADER=example_status_codes.h ENUMS_WITHOUT_OK="$enums_without_ok" expect_no_report statements.sh "$header";
+    return;
+  fi;
+  printf "$header:%s\\n" "$@" > "$CASE_PATH/expected.txt";
+  STATUS_HEADER=example_status_codes.h ENUMS_WITHOUT_OK="$enums_without_ok" expect_report statements.sh "$CASE_PATH/expected.txt" "$header";
+}
+
+# A status of the library stands in the header of the statuses, and starts with its _OK = 0.
+# library.conf names the header when it has another name, and each status without an _OK.
+case_the_header_of_the_statuses() {
+  local header=include/example_status_codes.h;
+  local rule='the first value of a status says that it worked, and has its number, as in CSV_OK = 0. When every answer is a good one, name the enum in STATUS_WITHOUT_OK, in library.conf.';
+  local place='is a status: define it in include/example_status_codes.h, where a caller finds every answer of the library.';
+  local setting='STATUS_WITHOUT_OK="example_find_status: none and one are both good answers"';
+  local value='';
+  drop_license;
+  add_file statuses.h "$header";
+  echo "$setting" >> .github/library.conf;
+  expect passes unit-tests;
+  expect_statuses "$header" example_find_status;
+
+  # Where a status stands. In src/ and in the tests, an enum is no status of the library.
+  for value in include/answers.h src/answers.h tests/answers.h; do
+    cp "$header" "$value";
+  done;
+  expect_statuses include/answers.h example_find_status "12: enum example_status $place" "28: enum example_find_status $place";
+  expect_statuses src/answers.h '';
+  expect_statuses tests/answers.h '';
+  rm src/answers.h tests/answers.h;
+  # By itself the script knows no header, and still the first value.
+  ENUMS_WITHOUT_OK=example_find_status expect_no_report statements.sh include/answers.h;
+  echo "include/answers.h:28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule" > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" include/answers.h;
+  rm include/answers.h;
+  # A header that uses a status defines none, and a struct is no status.
+  start_file include/uses.h;
+  printf '%s\n' '/** {@inheritdoc} */' 'enum example_status example_check(enum example_find_status found);' '' '/** A struct. */' 'struct example_file_status {' '  enum example_status last;' '};' >> include/uses.h;
+  expect_statuses include/uses.h '';
+  rm include/uses.h;
+
+  # The first value.
+  expect_statuses "$header" '' "28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  expect_statuses "$header" 'an_example_find_status' "28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  expect_statuses "$header" 'example_status example_find_status' '12: enum example_status starts with EXAMPLE_OK = 0: take it out of STATUS_WITHOUT_OK, in library.conf.';
+  for value in 'EXAMPLE_OK,' 'EXAMPLE_OK = 1,' 'EXAMPLE_OKAY = 0,' 'EXAMPLE_OK_NOW = 0,' 'EXAMPLE_LOOK = 0,' 'EXAMPLE_FAILED = 0,'; do
+    sed "s/^  EXAMPLE_OK = 0,$/  $value/" "$header" > include/answers_status_codes.h;
+    printf -v value 'include/answers_status_codes.h:12: enum example_status starts with %s: %s' "${value%%[ ,]*}" "$rule";
+    echo "$value" > "$CASE_PATH/expected.txt";
+    STATUS_HEADER=answers_status_codes.h ENUMS_WITHOUT_OK=example_find_status expect_report statements.sh "$CASE_PATH/expected.txt" include/answers_status_codes.h;
+  done;
+  rm include/answers_status_codes.h;
+
+  # The settings.
+  sed -i '/^STATUS_WITHOUT_OK=/d' .github/library.conf;
+  expect fails unit-tests "$header:28: enum example_find_status starts with EXAMPLE_NOT_FOUND: $rule";
+  echo 'STATUS_WITHOUT_OK="example_find_status: none and one are both good answers; example_status: it has an _OK"' >> .github/library.conf;
+  expect fails unit-tests "$header:12: enum example_status starts with EXAMPLE_OK = 0: take it out of STATUS_WITHOUT_OK, in library.conf.";
+  # An entry for an enum that isn't there, for the start of a name, and for an enum that is no status.
+  for value in example_gone_status example_find example_status_kind; do
+    sed -i "s/^STATUS_WITHOUT_OK=.*/${setting%\"}; $value: nobody gives it any more\"/" .github/library.conf;
+    expect fails unit-tests "library.conf: STATUS_WITHOUT_OK holds $value, which is no status of $header.";
+  done;
+  sed -i 's/^STATUS_WITHOUT_OK=.*/STATUS_WITHOUT_OK="example_find_status: yes"/' .github/library.conf;
+  expect fails unit-tests 'library.conf: STATUS_WITHOUT_OK must hold the reason why example_find_status has no _OK.';
+  sed -i 's/^STATUS_WITHOUT_OK=.*/STATUS_WITHOUT_OK="example_find_status"/' .github/library.conf;
+  expect fails unit-tests "library.conf: STATUS_WITHOUT_OK can't have the entry \"example_find_status\". Write a name and its reason, such as \"csv_record_status: a record and the end are both good answers\", and \"; \" between two of them.";
+  sed -i "s/^STATUS_WITHOUT_OK=.*/$setting/" .github/library.conf;
+
+  # A header with another name.
+  mv "$header" include/sample_status_codes.h;
+  sed -i 's/@file example_status_codes.h/@file sample_status_codes.h/; s/EXAMPLE_STATUS_CODES_H/SAMPLE_STATUS_CODES_H/' include/sample_status_codes.h;
+  expect fails unit-tests "include/sample_status_codes.h:12: enum example_status $place";
+  echo 'STATUS_HEADER="sample_status_codes.h"' >> .github/library.conf;
+  expect passes unit-tests;
+  for value in statuses.h Sample_status_codes.h include/sample_status_codes.h sample_status_codes.c 'sample_status_codes.h ' _status_codes.h; do
+    sed -i "s|^STATUS_HEADER=.*|STATUS_HEADER=\"$value\"|" .github/library.conf;
+    expect fails unit-tests 'library.conf: STATUS_HEADER must hold the header of include/ with the library'"'"'s statuses, such as "state_machine_status_codes.h".';
+  done;
+}
+
+# A public function whose name ends in _destroy takes the address of the caller's pointer first. A
+# function of another name, a call, and a function of src/ or of the tests are left alone. The line
+# of the README changes the plain calls.
+case_a_function_that_ends_the_life_of_an_object() {
+  local rule='ends the life of an object: take the address of the caller'"'"'s pointer first, as in "void matrix_destroy(struct matrix **matrix)", and set that pointer to NULL. Then a second call does nothing, and no variable keeps the address of memory that is gone.';
+  local change='';
+  start_file include/things.h;
+  printf '%s\n' '/** {@inheritdoc} */' 'void example_thing_destroy(struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'void example_pair_destroy(struct example_pair **pair, bool is_deep);' '' \
+    '/** {@inheritdoc} */' 'void example_thing_release(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_destroy_all(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_nodestroy(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'static inline void example_thing_reset(struct example_thing *thing) {' '  example_old_destroy(thing);' '}' '' \
+    '/** {@inheritdoc} */' 'bool example_probe_destroy(struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'static inline bool example_pair_reset(struct example_pair *pair) {' '  return example_probe_destroy(&pair->thing);' '}' '' \
+    '/** A field is no function. */' 'struct example_hooks {' '  example_hook_function *on_destroy;' '};' >> include/things.h;
+  expect_no_report statements.sh include/things.h;
+  printf '%s\n' '' '/** {@inheritdoc} */' 'void example_old_destroy(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_value_destroy(struct example_thing thing);' '' \
+    '/** {@inheritdoc} */' 'void example_late_destroy(bool is_deep, struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'void example_whole_destroy(void);' '' \
+    '/** {@inheritdoc} */' 'void example_fixed_destroy(struct example_thing *const thing);' '' \
+    '/** {@inheritdoc} */' 'void example_twice_fixed_destroy(struct example_thing **const thing);' '' \
+    '/** {@inheritdoc} */' 'struct example_thing *example_next_destroy(struct example_thing *thing, struct example_thing **next);' >> include/things.h;
+  printf "include/things.h:%s() $rule\\n" '40: example_old_destroy' '43: example_value_destroy' '46: example_late_destroy' '49: example_whole_destroy' '52: example_fixed_destroy' '55: example_twice_fixed_destroy' '58: example_next_destroy' > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" include/things.h;
+  cp include/things.h src/things.h;
+  cp include/things.h tests/things.h;
+  expect_no_report statements.sh src/things.h tests/things.h;
+  rm include/things.h src/things.h tests/things.h;
+
+  # The line of the README, on calls of each kind.
+  change=$(sed -n "s/^sed -i -E '\\(.*_destroy.*\\)' src.*/\\1/p" "$REPOSITORY_PATH/README.md");
+  printf '%s\n' 'matrix_destroy(matrix);' '  vector_destroy(model->cell.weights); lstm_cell_destroy(cell);' 'matrix_destroy(NULL);' 'matrix_destroy(&matrix);' \
+    'matrix_destroy(rows[2]);' 'matrix_destroy(find_matrix(model));' 'void matrix_destroy(struct matrix *matrix);' 'matrix_destroyed(matrix);' > "$CASE_PATH/calls.c";
+  printf '%s\n' 'matrix_destroy(&matrix);' '  vector_destroy(&model->cell.weights); lstm_cell_destroy(&cell);' 'matrix_destroy(NULL);' 'matrix_destroy(&matrix);' \
+    'matrix_destroy(rows[2]);' 'matrix_destroy(find_matrix(model));' 'void matrix_destroy(struct matrix *matrix);' 'matrix_destroyed(matrix);' > "$CASE_PATH/wanted.c";
+  sed -i -E "$change" "$CASE_PATH/calls.c";
+  if [[ -z "$change" ]] || ! diff "$CASE_PATH/wanted.c" "$CASE_PATH/calls.c" > "$CASE_PATH/calls.txt"; then
+    report "the line of the README changes the calls another way: $(< "$CASE_PATH/calls.txt")";
+  fi;
+}
+
 # A library can set a smaller limit for the length of its functions, and no larger
 # one. The tests keep the limit of 50.
 case_the_longest_function() {
@@ -1240,7 +1470,7 @@ case_a_function_that_misses_a_type() {
   expect_no_report types.sh .github/types.txt include/three_types.h;
 
   # A function for long double alone is none of the three.
-  printf '%s\n' 'long double example_two(long double x) {' "$line" '}' 'float example_twof(float x) {' "$line" '}' > include/one_type.h;
+  printf '%s\n' 'long double example_three(long double x) {' "$line" '}' 'float example_threef(float x) {' "$line" '}' > include/one_type.h;
   expect_no_report types.sh .github/types.txt include/three_types.h include/one_type.h;
 
   # A third one with a wrong type is compared.
@@ -1248,6 +1478,71 @@ case_a_function_that_misses_a_type() {
   sed -i 's/^long double example_twol(long double/double example_twol(double/' include/three_types.h;
   rm .github/types.txt;
   expect_differences '4: example_twol | double example_twol(double x) { | long double example_twol(long double x) {';
+}
+
+# Function to add three headers, each with the functions for one type.
+#
+# Usage:
+#   add_three_headers;
+add_three_headers() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/three-types-bounds.h" include/bounds.h;
+  cp "$data_path/three-headers.h" include/parts.h;
+  cp "$data_path/three-headers-float.h" include/parts_float.h;
+  cp "$data_path/three-headers-long-double.h" include/parts_long_double.h;
+}
+
+# Function to change one of the three headers, and to compare what types.sh reports.
+#
+# Arguments:
+#   $1 - The header.
+#   $2 - What it holds once.
+#   $3 - What stands there instead.
+#   $4... - The differences, each with its header and line.
+#
+# Usage:
+#   expect_planted_in include/parts_float.h '0.25F * x' '0.5F * x' 'include/parts_float.h:25: example_quarterf | return 0.5F * x; | return 0.25F * x;';
+expect_planted_in() {
+  local header=$1;
+  local old_text=$2;
+  local new_text=$3;
+  shift 3;
+  add_three_headers;
+  replace "$header" "$old_text" "$new_text";
+  {
+    echo "What differs from the function for double, and .github/types.txt doesn't name. Each line says what the function has, and what it should have:";
+    printf '  %s\n' "$@";
+  } > "$CASE_PATH/expected.txt";
+  expect_report types.sh "$CASE_PATH/expected.txt" .github/types.txt include/*.h;
+}
+
+# The three functions in three headers. A mistake is named with its own header and line.
+case_the_three_types_in_three_headers() {
+  local double_header='include/parts.h';
+  local float_header='include/parts_float.h';
+  local long_header='include/parts_long_double.h';
+  drop_license;
+  add_three_headers;
+  expect_no_report types.sh .github/types.txt include/*.h;
+  expect passes unit-tests;
+
+  # The code and the comments.
+  expect_planted_in "$float_header" 'return 0.25F * x;' 'return 0.5F * x;' "$float_header:25: example_quarterf | return 0.5F * x; | return 0.25F * x;";
+  expect_planted_in "$long_header" 'A long double near 0 gives 0.' 'A long double near 0 stays.' "$long_header:12: example_quarterl | A long double near 0 stays. | A long double near 0 gives 0.";
+  expect_planted_in "$float_header" 'A tenth of it.' 'A part of it.' "$float_header:47: example_tenthf | @return float A part of it. | @return float A tenth of it.";
+  expect_planted_in "$long_header" 'return 0.5L * example_quarterl(x);' 'return 0.5L * example_quarter(x);' "$long_header:38: example_eighthl | return 0.5L * example_quarter(x); | return 0.5L * example_quarterl(x);";
+
+  # A function of another header, for the wrong type.
+  expect_planted_in "$float_header" 'example_is_nearf(x' 'example_is_near(x' "$float_header:22: example_quarterf | if (example_is_near(x, 1e-9F)) { | if (example_is_nearf(x, 1e-9F)) {";
+
+  # A mistake in the one for double shows in both others, and one that is missing beside the first.
+  expect_planted_in "$double_header" 'return 0.1 * x;' 'return 0.2 * x;' "$float_header:51: example_tenthf | return 0.1F * x; | return 0.2F * x;" "$long_header:51: example_tenthl | return 0.1L * x; | return 0.2L * x;";
+  expect_planted_in "$long_header" 'example_tenthl(' 'example_part(' "$double_header:50: example_tenthl | nothing | example_tenth() for long double";
+
+  # The list names the header of the function that differs.
+  mkdir -p .github;
+  echo "$double_header | example_tenthl | nothing | example_tenth() for long double | nobody needs it" > .github/types.txt;
+  expect_no_report types.sh .github/types.txt include/*.h;
 }
 
 # A line of the list names one difference, both sides of it, and says why.
@@ -1282,6 +1577,13 @@ case_the_list_of_the_three_types() {
   expect_no_report types.sh .github/types.txt include/three_types.h;
 }
 
+# Bold text and backquotes in a comment, and the stars that aren't bold text. A text and a character
+# of the code may have both.
+case_marks_in_a_comment() {
+  cp "$REPOSITORY_PATH/tests/data/marks-in-a-comment.c" src/marks_in_a_comment.c;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/marks-in-a-comment.txt" src/marks_in_a_comment.c;
+}
+
 # Conditions, answers, results that are dropped, and constants that were cut off.
 case_plain_conditions() {
   cp "$REPOSITORY_PATH/tests/data/plain-conditions.c" src/plain_conditions.c;
@@ -1307,7 +1609,8 @@ case_the_order_of_the_functions() {
 case_the_readme_of_this_repository() {
   local script='';
   cp "$REPOSITORY_PATH/README.md" "$REPOSITORY_PATH/LICENSE" .;
-  expect_no_report readme.sh README.md LICENSE;
+  # Its steps download the headers of other libraries.
+  LIBRARY_NAME=c-library-ci expect_no_report readme.sh README.md LICENSE;
   for script in style forms statements spelling; do
     expect_no_report "$script.sh" README.md;
   done;
@@ -1363,7 +1666,7 @@ case_tests_that_need_their_folder() {
 
 # Two checks that print the same line, and the number that only goes down.
 case_a_line_that_two_checks_print() {
-  replace tests/main.c '"%s: %s\n", (is_right != 0) ? "PASS" : "FAIL", description' '"[%s] %s\n", (is_right != 0) ? "Passed" : "Failed", description';
+  replace tests/main.c '"%s: %s\n", is_right ? "PASS" : "FAIL", description' '"[%s] %s\n", is_right ? "Passed" : "Failed", description';
   expect passes unit-tests;
   replace tests/main.c '"a text is repeated"' '"no text gives NULL"';
   replace tests/main.c '"the largest sum fits"' '"the smallest sum fits"';
@@ -1548,11 +1851,19 @@ case_forms_that_gcc_refuses() {
   done < "$REPOSITORY_PATH/tests/data/forms-that-gcc-refuses.txt";
 }
 
-# Each check of linters.txt finds at least one planted mistake (see
+# Each check of linters.txt and of queries.txt finds at least one planted mistake (see
 # case_the_planted_mistakes), and has its place in the README.
 case_the_checks_of_the_linters() {
   local line='';
   local check='';
+  while IFS= read -r check; do
+    if ! grep -qF -- "| queries.sh | [$check]" "$REPOSITORY_PATH/tests/data/mistakes/mistakes.txt"; then
+      report "no planted mistake is for $check.";
+    fi;
+    if ! grep -qF -- "| \`$check\` |" "$REPOSITORY_PATH/README.md"; then
+      report "README.md doesn't explain $check.";
+    fi;
+  done < <(sed -nE 's/^#: ([a-z-]+) \|.*/\1/p' "$REPOSITORY_PATH/scripts/queries.txt");
   while IFS= read -r line; do
     if [[ -z "$line" || "$line" == '#'* ]]; then
       continue;
@@ -1566,6 +1877,97 @@ case_the_checks_of_the_linters() {
       report "README.md doesn't explain $check.";
     fi;
   done < "$REPOSITORY_PATH/scripts/linters.txt";
+}
+
+# What clang-query says about right and wrong lines, each finding with its name. An exception that
+# nothing needs is a finding, and so is a file that clang can't read.
+case_what_clang_query_finds() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local files=(include/questions.h src/questions.c);
+  cp "$data_path/questions.h" include/questions.h;
+  cp "$data_path/questions.c" src/questions.c;
+  expect_report queries.sh "$data_path/questions.txt" '' $'public-int question_run\ncount-int question_run.length\npublic-int question_compare_function' "${files[@]}" -- -std=c11;
+  # A check that is off has no exceptions, and the others stay.
+  grep -v -e '\[public-int\]' -e '\[number-alone\]' "$data_path/questions.txt" > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" 'public-int misc-no-recursion number-alone' $'public-int question_gone\ncount-int question_run.length' "${files[@]}" -- -std=c11;
+  # A test asks for the header too, and its own lines are the ones that count.
+  mkdir -p tests/more;
+  printf '%s\n' '#include "../../include/questions.h"' 'int get_length(int length) {' '  return length ? 1 : 0;' '}' > tests/more/questions.c;
+  echo 'tests/more/questions.c:3: length is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no. [number-alone]' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/questions.c -- -std=c11;
+  replace tests/more/questions.c 'length ?' '(length > 0) ?';
+  expect_no_report queries.sh '' '' tests/more/questions.c -- -std=c11;
+  echo 'library.conf: the check public-int finds no question_gone to let through. Take it out.' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' 'public-int question_gone' tests/more/questions.c -- -std=c11;
+}
+
+# clang-query ends well when a file has a mistake, or when it doesn't know a flag.
+case_a_file_that_clang_query_cannot_read() {
+  local line='';
+  mkdir -p src/broken;
+  while IFS= read -r line; do
+    printf '%s\n' '/** Get a number. */' "${line#* | }" > src/broken/file.c;
+    echo "src/broken/file.c:2: ${line%% | *} [clang-query can't read this]" > "$CASE_PATH/expected.txt";
+    expect_report queries.sh "$CASE_PATH/expected.txt" '' '' src/broken/file.c -- -std=c11;
+  done <<'END'
+'missing.h' file not found | #include <missing.h>
+expected expression | int get(int number) { return number +; }
+use of undeclared identifier 'other' | int get(void) { return other; }
+END
+  echo 'int get(int number);' > src/broken/file.c;
+  expect_no_report queries.sh '' '' src/broken/file.c -- -std=c11;
+  expect_reason "unknown argument: '-fno-such'" queries.sh '' '' src/broken/file.c -- -std=c11 -fno-such;
+  expect_reason 'no such file or directory' queries.sh '' '' src/broken/none.c -- -std=c11;
+  expect_reason 'file(s) could not be checked' queries.sh '' '' src/broken/none.c src/broken/file.c -- -std=c11;
+  # Of a file outside of the three folders, no finding would be shown.
+  echo "int number;" > example.c;
+  expect_reason 'looks at the files of include/, src/ and tests/, and not at "example.c"' queries.sh '' '' example.c -- -std=c11;
+}
+
+# clang-query leaves out a question that it can't read, and nobody would miss the answers. The same
+# goes for a question that belongs to no check, and for a check without a question.
+case_a_question_that_nobody_can_ask() {
+  local queries="$CASE_PATH/scripts/queries.txt";
+  local line='';
+  local message='';
+  cp -r "$REPOSITORY_PATH/scripts" "$CASE_PATH/scripts";
+  ask() {
+    "$CASE_PATH/scripts/queries.sh" '' 'public-int example_add' include/example.h -- -std=c11 2>&1;
+  }
+  if ! ask > "$CASE_PATH/ask.log"; then
+    report "the questions find something in the example: $(cat "$CASE_PATH/ask.log")";
+  fi;
+  while IFS='|' read -r line message; do
+    { cat "$REPOSITORY_PATH/scripts/queries.txt"; echo "${line//@/|}"; } > "$queries";
+    if ask > "$CASE_PATH/ask.log" || ! grep -qF -- "$message" "$CASE_PATH/ask.log"; then
+      report "queries.sh doesn't say \"$message\" about the line $line, but: $(cat "$CASE_PATH/ask.log")";
+    fi;
+  done <<'END'
+match functionDecl(isNoMatcher()).bind("public-int")|Matcher not found: isNoMatcher
+match functionDecl().bind("other")|queries.txt binds the name other, and no line
+#: other @ all @ {name} is wrong.|queries.txt names the check other, and no question of it binds this name.
+END
+}
+
+# The settings for a function that returns an int, and for one that counts in an int.
+case_an_int_with_a_reason() {
+  local setting='INT_RESULTS="example_add: says 0 for a sum that fits"';
+  sed -i '/^INT_RESULTS=/d' .github/library.conf;
+  expect fails linters 'include/example.h:54: example_add() returns an int';
+  expect_lines linters '[public-int]' 1;
+  echo "$setting" >> .github/library.conf;
+  expect passes linters;
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add: says 0 for a sum that fits; example_gone: nobody calls it"/' .github/library.conf;
+  expect fails linters 'library.conf: the check public-int finds no example_gone to let through. Take it out.';
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add: yes"/' .github/library.conf;
+  expect fails linters 'library.conf: INT_RESULTS must hold the reason why example_add is an int.';
+  sed -i 's/^INT_RESULTS=.*/INT_RESULTS="example_add"/' .github/library.conf;
+  expect fails linters "library.conf: INT_RESULTS can't have the entry \"example_add\".";
+  sed -i "s/^INT_RESULTS=.*/$setting/" .github/library.conf;
+  replace include/example.h 'int example_add(int first, int second, int *sum);' $'int example_add(int first, int second, int *sum);\n\n/** Print. */\nvoid example_print(int length);';
+  expect fails linters 'example_print.length counts, so make it a size_t';
+  echo 'INT_COUNTS="example_print.length: is what printf() takes"' >> .github/library.conf;
+  expect passes linters;
 }
 
 # One mistake for each tool, in the source and in a test, and a library that turns
@@ -1632,6 +2034,11 @@ case_a_tool_of_another_version() {
   chmod +x "$CASE_PATH/programs/clang-tidy";
   cp "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
   PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-tidy 21.1 is not installed.';
+  rm "$CASE_PATH/programs/clang-tidy" "$CASE_PATH/programs/clang-tidy-21";
+  printf '%s\n' '#!/bin/bash' 'echo "LLVM version 9.0.1";' > "$CASE_PATH/programs/clang-query";
+  chmod +x "$CASE_PATH/programs/clang-query";
+  cp "$CASE_PATH/programs/clang-query" "$CASE_PATH/programs/clang-query-21";
+  PATH="$CASE_PATH/programs:$PATH" expect fails linters 'clang-query 21.1 is not installed.';
 }
 
 # The machine has every other program.
@@ -1664,6 +2071,12 @@ case_a_header_with_a_mistake() {
   expect_lines linters '[bugprone-unused-return-value]' 1;
   expect_lines linters '[misc-no-recursion]' 1;
   expect_lines linters '/../' 0;
+  # A test two folders down names the header in another way, and it is the same place.
+  mkdir -p tests/more;
+  printf '%s\n' '#include "../../include/example.h"' '/** Ask for a number. */' 'int more_get(void);' '/** {@inheritdoc} */' 'int more_get(void) {' '  return 1;' '}' > tests/more/more.c;
+  expect fails linters '[misc-no-recursion]';
+  expect_lines linters '[misc-no-recursion]' 1;
+  expect_lines linters 'tests/more/include' 0;
 }
 
 # What the checks say about each planted mistake, and the number in the README.
@@ -1679,6 +2092,30 @@ case_the_planted_mistakes() {
   result=$(tail -n 1 "$CASE_PATH/mistakes.log");
   if [ -z "$result" ] || ! grep -qF -- "$result" "$REPOSITORY_PATH/README.md"; then
     report "README.md doesn't say this: $result";
+  fi;
+}
+
+# One planted mistake has a name that is the end of another's. When its message is gone, the message of
+# the other one doesn't count for it.
+case_a_mistake_whose_name_ends_another() {
+  (
+    PROJECT_PATH=$CASE_PATH;
+    FILES=(as_int.c status_as_int.c);
+    JOBS=(queries.sh queries.sh);
+    TEXTS=('[int-from-enum]' '[int-from-enum]');
+    declare -A FOUND_FILES=([as_int.c]=1 [status_as_int.c]=1);
+    OTHER_MESSAGE_PATTERN='^other';
+    source <(sed -n '/^compare_messages() {$/,/^}$/p' "$REPOSITORY_PATH/tests/mistakes.sh");
+    mkdir "$PROJECT_PATH/src" && touch "$PROJECT_PATH/src/as_int.c" "$PROJECT_PATH/src/status_as_int.c";
+    echo 'status_as_int.c | queries.sh | src/status_as_int.c:1: [int-from-enum]' > "$PROJECT_PATH/messages.txt";
+    compare_messages > "$CASE_PATH/one.log" && echo 'passes' >> "$CASE_PATH/one.log";
+    echo 'as_int.c | queries.sh | src/as_int.c:1: [int-from-enum]' >> "$PROJECT_PATH/messages.txt";
+    compare_messages > "$CASE_PATH/both.log" && echo 'passes' >> "$CASE_PATH/both.log";
+  );
+  printf '%s\n' 'as_int.c: queries.sh no longer says: [int-from-enum]' 'The checks find 2 of 2 planted mistakes.' > "$CASE_PATH/one.txt";
+  printf '%s\n' 'The checks find 2 of 2 planted mistakes.' 'passes' > "$CASE_PATH/both.txt";
+  if ! cmp -s "$CASE_PATH/one.txt" "$CASE_PATH/one.log" || ! cmp -s "$CASE_PATH/both.txt" "$CASE_PATH/both.log"; then
+    report "compare_messages() takes one name for another: $(cat "$CASE_PATH/one.log" "$CASE_PATH/both.log")";
   fi;
 }
 
@@ -1795,7 +2232,7 @@ case_another_librarys_header_in_quotes() {
   add_pin public;
   replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "word.h"';
   replace src/example.c 'size_t text_length = strlen(text);' 'size_t text_length = strlen(text) + sizeof(WORD_FORMAT) - sizeof("s");';
-  expect_failures 'unit-tests' "src/example.c:26: write #include <word.h>: quotes are for the library's own headers.";
+  expect_failures 'unit-tests' "src/example.c:27: write #include <word.h>: quotes are for the library's own headers.";
 }
 
 # In a comment, a text or the README's own words, a name is only a word.
@@ -1839,17 +2276,39 @@ case_a_name_that_must_be_different() {
 case_a_function_without_the_prefix() {
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <stdlib.h>';
   add_code include/example.h one-public-function.h;
+  allow_ints example_add example_apply run;
   expect passes 'coverage write';
-  expect fails unit-tests 'write a static function, not a macro with parameters.';
-  expect_lines unit-tests 'start it with' 0;
+  # Without the setting, the prefix is the name of the library.
+  expect fails unit-tests 'twice is a public function: start it with a prefix of the library, example.';
+  expect_lines unit-tests 'REPEAT is a public macro: start it with a prefix of the library, EXAMPLE.' 1;
+  expect_lines unit-tests 'start it with' 2;
   echo 'FUNCTION_PREFIXES="other example"' >> .github/library.conf;
   expect_failures 'unit-tests' 'twice is a public function: start it with a prefix of the library, other example.';
-  expect_lines unit-tests 'start it with' 1;
+  expect_lines unit-tests 'start it with' 2;
   # A prefix is a whole word.
   replace .github/library.conf 'other example' 'example twic';
   expect fails unit-tests 'twice is a public function';
+  sed -i -e 's/ twice(/ example_twice(/' -e 's/define REPEAT(/define EXAMPLE_REPEAT(/' include/example.h;
+  expect fails unit-tests 'write a static function, not a macro with parameters.';
+  expect_lines unit-tests 'start it with' 0;
   replace .github/library.conf 'example twic' 'Example';
   expect_failures "$CHECKS" 'FUNCTION_PREFIXES must hold words in snake_case';
+}
+
+# A program that includes a header gets each name in it. What a header only uses can belong to
+# another library, and what stands in a function belongs to the function.
+case_a_public_name_without_the_prefix() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/public-names.h" include/public_names.h;
+  expect_report names.sh "$data_path/public-names.txt" '' 'page word' include/public_names.h;
+  cp "$data_path/public-names.h" src/public_names.h;
+  expect_report names.sh "$data_path/public-names-of-src.txt" '' 'page word' src/public_names.h;
+  # The macro for the analyzer has the name of its header.
+  printf '%s\n' '#ifndef READER_ANALYZER_H' '#define READER_ANALYZER_H' '#define READER_FOR_ANALYZER' '#include "reader.h"' '#endif // READER_ANALYZER_H' > include/reader_analyzer.h;
+  expect_no_report names.sh '' 'word' include/reader_analyzer.h;
+  mv include/reader_analyzer.h include/writer_analyzer.h;
+  echo 'include/writer_analyzer.h:3: READER_FOR_ANALYZER is a public macro: start it with a prefix of the library, WORD.' > "$CASE_PATH/expected.txt";
+  expect_report names.sh "$CASE_PATH/expected.txt" '' 'word' include/writer_analyzer.h;
 }
 
 # A type of a function is no function. Its name stands in "(*name)" or before the
@@ -1911,6 +2370,7 @@ expect_hidden_calls() {
 # For each job, one function behind a macro and one behind a pointer.
 case_the_calls_that_the_source_hides() {
   sed -i '/_CALLS=/d' .github/library.conf;
+  echo 'FUNCTION_PREFIXES="example planted give"' >> .github/library.conf;
   replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = NULL;';
   add_file hidden-calls.h include/planted.h;
   add_file hidden-calls.c src/planted.c;
@@ -1945,7 +2405,7 @@ case_a_job_without_a_reason() {
   replace .github/library.conf 'MEMORY_CALLS="The example works without another library."' 'MEMORY_CALLS="yes"';
   expect_failures "$CHECKS" 'MEMORY_CALLS must hold the reason';
   sed -i '/MEMORY_CALLS/d' .github/library.conf;
-  expect_failures 'unit-tests' 'src/example.c:40: malloc() has one place: take liballocator.';
+  expect_failures 'unit-tests' 'src/example.c:41: malloc() has one place: take liballocator.';
 }
 
 # One spelling for each word: in code and comments, in any case, and inside of a longer name.
@@ -1978,6 +2438,84 @@ case_a_readme_with_the_way_to_build() {
   expect_no_report readme.sh README.md LICENSE;
   printf '%s\n' '# libexample' '## Installation' "${fence}bash" '.github/build.sh   # and its tests' "$fence" 'Then:' "${fence}bash" 'sudo .github/build.sh install' "$fence" > README.md;
   expect_no_report readme.sh README.md LICENSE;
+}
+
+# Function to write a README whose steps have some lines of code. The first one is line 4.
+#
+# Arguments:
+#   $1... - The lines.
+#
+# Usage:
+#   write_steps 'sudo ldconfig';
+write_steps() {
+  local fence='```';
+  printf '%s\n' '# libexample' '## Installation' "${fence}bash" "$@" "$fence" > README.md;
+}
+
+# The steps that download every header: each address written out, or a loop with the names, also
+# over two lines. What a text links to is no download, and an address of another library says
+# nothing about this one.
+case_a_readme_that_downloads_every_header() {
+  local address='https://raw.githubusercontent.com/somebody/libexample/$VERSION/include';
+  local other='https://raw.githubusercontent.com/somebody/libother/$VERSION/include';
+  local target='/usr/local/include';
+  local headers=(include/word.h include/word_copy.h include/word_status_codes.h);
+  drop_license;
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h";
+  expect_no_report readme.sh README.md LICENSE include/word.h;
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL \"$address/word_copy.h\" --output \"$target/word_copy.h\"" \
+    'sudo curl -fL \' "  $address/word_status_codes.h \\" "  -o $target/word_status_codes.h";
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps "curl -fLO $address/word.h -LO $address/word_copy.h -L $address/word_status_codes.h -o $target/word_status_codes.h";
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'for header in word word_copy word_status_codes; do' "  sudo curl -fL $address/\$header.h -o $target/\$header.h" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'for name in word \' '    word_copy word_status_codes; do' "  sudo curl -fL \"$address/\${name}.h\" -o \"$target/\${name}.h\"" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'VERSION=v1.0.0; for file in word.h word_copy.h word_status_codes.h' 'do' "  sudo curl -fL $address/\$file -o $target/\$file" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+
+  # No download at all, a link in the text, and the header of another library.
+  write_steps 'sudo ldconfig';
+  printf '%s\n' 'Here is an older one:' "$address/old.h" >> README.md;
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL $other/other.h -o $target/other.h";
+  LIBRARY_NAME=libexample expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+}
+
+# The steps of two libraries whose new headers nobody added; a name without a file, in an address
+# and in a loop over two lines; and a header that gets the name of another one.
+case_a_readme_that_leaves_a_header_out() {
+  local address='https://raw.githubusercontent.com/somebody/libexample/$VERSION/include';
+  local target='/usr/local/include';
+  local why='without it, no program compiles that includes it, also through another header.';
+  local gone='out of these steps: include/ has no such file, and the download ends with an error.';
+  local headers=(include/word.h include/word_copy.h include/word_status_codes.h);
+  drop_license;
+  write_steps 'VERSION=v5.8.0' 'sudo curl -fL https://example.invalid/libexample.so -o /usr/local/lib/libexample.so' "sudo curl -fL $address/word.h -o $target/word.h";
+  printf 'README.md:6: download %s in these steps too: %s\n' include/word_copy.h "$why" include/word_status_codes.h "$why" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL \\" "  $address/word_old.h \\" "  -o $target/word_old.h" "sudo curl -fL $address/word_copy.h -o $target/word_copy.h";
+  printf '%s\n' "README.md:4: download include/word_status_codes.h in these steps too: $why" "README.md:5: leave word_old.h $gone" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps 'for header in word word_old word_gone \' '    word_copy; do' "  sudo curl -fL $address/\$header.h -o $target/\$header.h" 'done';
+  printf '%s\n' "README.md:6: download include/word_status_codes.h in these steps too: $why" "README.md:6: leave word_gone.h $gone" "README.md:6: leave word_old.h $gone" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL \"$address/word.h\" --output \"$target/word_copy.h\"" "sudo curl -fL $address/word_copy.h -o $target/word.h";
+  printf '%s\n' 'README.md:4: save word.h under its own name, and not as word_copy.h.' 'README.md:5: save word_copy.h under its own name, and not as word.h.' > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE include/word.h include/word_copy.h;
+
+  # A library that has no source, and the job itself, where the steps also download a header of
+  # another library.
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL ${address/libexample/libother}/other.h -o $target/other.h";
+  printf '%s\n' "README.md:4: download include/word_copy.h in these steps too: $why" > "$CASE_PATH/expected.txt";
+  LIBRARY_NAME=libexample expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE include/word.h include/word_copy.h;
+  printf '%s\n' '## How it is built' '`example.c` has both functions.' >> README.md;
+  sed -i 's|/word\.h|/example.h|g' README.md;
+  expect passes unit-tests;
+  sed -i 's|/example\.h|/examples.h|g' README.md;
+  expect fails unit-tests "README.md:4: download include/example.h in these steps too: $why";
+  expect_lines unit-tests "README.md:4: leave examples.h $gone" 1;
 }
 
 # The install step alone; both steps in other words; and in blocks of code the build behind the
@@ -2042,6 +2580,7 @@ case_a_header_only_library() {
   remove_readme_code;
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
+  allow_ints example_double;
   start_file include/example.h;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
@@ -2056,7 +2595,7 @@ case_a_header_only_library() {
 
 # The question of the README is answered with no under Valgrind, and with yes everywhere else.
 case_the_digits_of_a_long_double() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  int has_all_digits = (one + LDBL_EPSILON > one);\n  failures += check("the digits of a long double", has_all_digits);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  long double one = strtold("1", NULL);\n  bool has_all_digits = (one + LDBL_EPSILON > one);\n  failures += check("the digits of a long double", has_all_digits);';
   sed -i '0,/^#include </s//#include <float.h>\n&/' tests/main.c;
   expect_failures 'valgrind' 'FAIL: the digits of a long double';
 }
@@ -2273,7 +2812,7 @@ case_the_languages_of_the_tests() {
 
 # Without the setting, the tests have the languages of the machine.
 case_the_languages_of_the_machine() {
-  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  int is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  const char *folder = getenv("LOCPATH");\n  bool is_same = folder != NULL && strcmp(folder, "/some/folder") == 0;\n  failures += check("the folder of the machine", is_same);';
   export LOCPATH=/some/folder;
   expect passes unit-tests 'PASS: the folder of the machine';
 }
@@ -2548,7 +3087,8 @@ case_a_skipped_check() {
 case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
-  expect_failures 'coverage' '  src/example.c:72: never run: return number;';
+  allow_ints example_add example_twice example_one;
+  expect_failures 'coverage' '  src/example.c:73: never run: return number;';
   expect fails coverage '  include/example.h:51: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
@@ -2565,13 +3105,13 @@ case_a_function_no_test_calls() {
 case_a_condition_with_one_way() {
   local place='if (text_length > 0 && count > (SIZE_MAX - 1) / text_length) {';
   replace tests/main.c 'example_repeat("", 3)' 'example_repeat("abcde", 0)';
-  expect_failures 'coverage' "  src/example.c:35: one way never taken: $place";
+  expect_failures 'coverage' "  src/example.c:36: one way never taken: $place";
   expect fails coverage 'src/example.c: lines 100.0% of 24, branches 93.7% of 16';
   # A line of the list with a reason makes it known.
   echo "src/example.c | example_repeat | $place | the text is never empty" > .github/coverage.txt;
   expect passes 'coverage write';
   expect_failures '';
-  expect passes coverage "  src/example.c:35: one way never taken: $place   (the text is never empty)";
+  expect passes coverage "  src/example.c:36: one way never taken: $place   (the text is never empty)";
   # The list must have a reason, with or without the last |.
   echo "src/example.c | example_repeat | $place |" > .github/coverage.txt;
   expect_failures 'coverage' ".github/coverage.txt:1: write the reason at the end, after a |: src/example.c | example_repeat | $place";
@@ -2590,7 +3130,7 @@ case_a_known_place_with_a_bar() {
   expect passes coverage 'never run: return 1;   (it needs | a rare sum)';
   echo "src/example.c | example_add | $place" > .github/coverage.txt;
   expect fails coverage 'write the reason at the end';
-  expect fails coverage '  src/example.c:80: never run: return 1;';
+  expect fails coverage '  src/example.c:81: never run: return 1;';
 }
 
 case_a_list_that_is_out_of_date() {
@@ -2613,6 +3153,7 @@ case_the_list_written_by_the_check() {
   add_code include/example.h uncalled-function.h;
   replace include/example.h 'static inline int example_twice(int number)' 'static inline int example_double(int number)';
   add_code src/example.c uncalled-function.c;
+  allow_ints example_add example_double example_one;
   expect passes 'coverage write' '.github/coverage.txt has 6 place(s) now.';
   expect_content .github/coverage.txt 'include/example.h | example_double | static inline int example_double(int number) { | no test yet' 'include/example.h | example_double | return 2 * number; | no test yet' \
     'src/example.c | example_one | int example_one(int number) { | no test yet' 'src/example.c | example_one | if (number > 1) { | no test yet' \
@@ -2624,7 +3165,7 @@ case_the_list_written_by_the_check() {
 
   # Each of two equal lines of code needs a line of its own.
   sed -i '$d' .github/coverage.txt;
-  expect fails coverage '  src/example.c:72: never run: return number;';
+  expect fails coverage '  src/example.c:73: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 
   # Written again, the list keeps its comments and its reasons, and drops what runs.
@@ -2649,6 +3190,7 @@ case_the_list_written_by_the_check() {
 case_a_header_in_two_sources() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
+  allow_ints example_add example_twice example_one;
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int numbers = example_twice(1);\n  numbers += example_one(1);\n  failures += check("two numbers", numbers == 3);';
   replace tests/greeting_main.c '  free(greeting);' $'  free(greeting);\n  int number = example_one(2);\n  if (number != 2) {\n    return EXIT_FAILURE;\n  }';
   expect_failures '';
@@ -2670,6 +3212,7 @@ case_a_library_without_code() {
 # gcov only knows what was compiled, and no test compiles this header.
 case_a_header_that_nothing_includes() {
   drop_license;
+  allow_ints example_add example_double;
   start_file include/extra.h;
   printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' >> include/extra.h;
   expect_failures 'coverage' '  include/extra.h:18: never run: return 2 * number;';
@@ -2684,7 +3227,7 @@ case_a_form_feed_in_a_comment() {
   add_code include/example.h uncalled-function.h;
   replace src/example.c '  // Refuse a sum' $'  // A form feed: \f. Refuse a sum';
   replace src/example.c '#include <stdlib.h>' $'#include <stdlib.h> // \f';
-  expect fails coverage '  src/example.c:72: never run: return number;';
+  expect fails coverage '  src/example.c:73: never run: return number;';
   expect_lines coverage 'never run: return number;' 2;
 }
 
@@ -2927,6 +3470,107 @@ case_a_pin_that_is_no_plain_c11() {
   expect fails unit-tests 'libword v1.0.0 does not compile with -std=c11.';
 }
 
+# Function to put one more commit on the branch next of libword, after add_pin(). The first one
+# begins the branch. There, word_copy() writes a sign before each word.
+#
+# Arguments:
+#   $1 - The sign.
+#
+# Usage:
+#   move_next '+';
+move_next() {
+  local sign=$1;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  git -C "$pin_path" checkout --quiet -B next;
+  sed -i -E "s/^    (copy\\[0\\] = '.'; )?strcpy\\(copy.*/    copy[0] = '$sign'; strcpy(copy + 1, word);/; s/strlen\\(word\\) \\+ [12]/strlen(word) + 2/" "$pin_path/src/word.c";
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --all -m "Write $sign before each word";
+  # Whoever clones the library gets main.
+  git -C "$pin_path" checkout --quiet --detach v1.0.0;
+}
+
+# The newest commit of a branch, and not a tag. The log names it, because the branch moves while the
+# text of deps.txt stays the same.
+case_a_pin_of_the_branch_next() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  local commit='';
+  add_pin public;
+  replace tests/greeting_main.c '  free(word);' $'  printf("%s\\n", word);\n  free(word);';
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  # A tag with this name is no branch.
+  git -C "$pin_path" tag next;
+  expect fails unit-tests 'libword has no branch next, and .github/deps.txt asks for it: name a release.';
+  git -C "$pin_path" tag --delete next > /dev/null;
+  move_next '+';
+  commit=$(git -C "$pin_path" rev-parse next);
+  sed -i 's/^hello hello $/+hello \n+hello +hello /' tests/expected/greeting.txt;
+  expect passes unit-tests "==> pin libword next (${commit:0:8})";
+  # The same commit is built once.
+  expect passes unit-tests;
+  expect_lines unit-tests '==> pin' 0;
+  move_next '-';
+  commit=$(git -C "$pin_path" rev-parse next);
+  expect fails unit-tests "==> pin libword next (${commit:0:8})";
+  sed -i 's/+hello/-hello/g' tests/expected/greeting.txt;
+  expect passes unit-tests;
+  # A private library needs its token for the question already.
+  replace .github/deps.txt 'libword next public' 'libword next private';
+  expect fails unit-tests 'libword is private: set GH_TOKEN';
+  expect_lines unit-tests '==> pin' 0;
+  replace .github/deps.txt 'libword next private' 'libword next public';
+  # Nobody knows which commit is the newest one.
+  mv "$CASE_PATH/pins" "$CASE_PATH/later";
+  write_down_pauses 'if [ "$1" -eq 60 ]; then mv "$CASE_PATH/later" "$CASE_PATH/pins"; fi;';
+  expect passes unit-tests 'Warning: cannot ask libword for its branch next. The next try is in 5 seconds.';
+  expect_pauses '5 20 60';
+  mv "$CASE_PATH/pins" "$CASE_PATH/gone";
+  expect fails unit-tests 'cannot ask libword for its branch next: 4 tries in ';
+}
+
+# What moves may not reach main or a release. A pull request into next may use it, and so may a
+# machine of one's own.
+case_the_branch_next_and_a_release() {
+  local refused='the lines above ask for the branch next, and';
+  local job='';
+  # A library without pins has no such file.
+  GITHUB_REF=refs/heads/main expect passes unit-tests;
+  expect_lines unit-tests 'No such file' 0;
+  add_pin public;
+  move_next '+';
+  printf '%s\n' '# libword next public' 'libword next public' > .github/deps.txt;
+  replace tests/greeting_main.c '  free(word);' $'  word[0] = 0;\n  free(word);';
+  sed -i 's/^hello hello $/+hello +hello /' tests/expected/greeting.txt;
+  expect passes unit-tests;
+  GITHUB_BASE_REF=next GITHUB_REF=refs/pull/1/merge expect passes unit-tests;
+  GITHUB_REF=refs/heads/next expect passes unit-tests;
+  for job in $CHECKS 'attach v1.0.0'; do
+    GITHUB_BASE_REF=main GITHUB_REF=refs/pull/1/merge expect fails "$job" "$refused this pull request goes into main.";
+    expect_lines "${job%% *}" '.github/deps.txt:2:libword next public' 1;
+  done;
+  GITHUB_REF=refs/heads/main expect fails unit-tests "$refused this is main.";
+  GITHUB_REF=refs/tags/v1.0.0 expect fails unit-tests "$refused this is a release.";
+  expect fails 'attach v1.0.0' "$refused this is a release.";
+  # A job that is left out, and a prefix, change nothing.
+  echo 'SKIPPED_CHECKS="valgrind"' >> .github/library.conf;
+  GITHUB_REF=refs/heads/main expect fails valgrind "$refused this is main.";
+  DEV_PREFIX="$CASE_PATH/prefix" GITHUB_REF=refs/heads/main expect fails unit-tests "$refused this is main.";
+  # A tag may go everywhere.
+  printf '%s\n' '# next' '#libword next public' 'libword v1.0.0 public' > .github/deps.txt;
+  sed -i 's/+hello +hello /hello hello /' tests/expected/greeting.txt;
+  GITHUB_REF=refs/heads/main expect passes unit-tests;
+  echo 'libnext v1.0.0 public' >> .github/deps.txt;
+  write_down_pauses;
+  GITHUB_REF=refs/heads/main expect fails unit-tests 'cannot clone libnext at v1.0.0: 4 tries in ';
+}
+
+# A branch is no tag: a pin of it would move without a word.
+case_a_pin_of_another_branch() {
+  add_pin public;
+  git -C "$CASE_PATH/pins/libword.git" branch newest;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword newest public';
+  write_down_pauses;
+  expect fails unit-tests 'cannot clone libword at newest: 4 tries in ';
+}
+
 # Function to let only the tests use libword, after add_pin().
 #
 # Usage:
@@ -2963,6 +3607,127 @@ case_a_pin_that_needs_another() {
   expect_failures '';
 }
 
+# Function to release libline again with pins of its own, after add_pin_that_needs_libword(), and
+# to pin that release.
+#
+# Arguments:
+#   $1    - The new tag of libline.
+#   $2... - The lines of its deps.txt.
+#
+# Usage:
+#   release_libline v2.0.1 'libword v1.10.0 public';
+release_libline() {
+  local tag=$1;
+  local pin_path="$CASE_PATH/pins/libline.git";
+  shift;
+  mkdir -p "$pin_path/.github";
+  printf '%s\n' "$@" > "$pin_path/.github/deps.txt";
+  git -C "$pin_path" add --all;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Change the pins';
+  git -C "$pin_path" tag "$tag";
+  sed -i -E "s/^libline (v[0-9.]*|next)/libline $tag/" .github/deps.txt;
+}
+
+# Function to pin another release of libword, which is the same commit under a new tag.
+#
+# Arguments:
+#   $1 - The tag.
+#
+# Usage:
+#   pin_libword v1.9.0;
+pin_libword() {
+  local tag=$1;
+  git -C "$CASE_PATH/pins/libword.git" tag --force "$tag" v1.0.0 > /dev/null;
+  sed -i -E "s/^libword (v[0-9.]*|next)/libword $tag/" .github/deps.txt;
+}
+
+# A pin has pins of its own. The library names each of them too, with that release or a later one
+# of the same main version. Nothing is built before that is known.
+case_the_pins_of_a_pin() {
+  local job='';
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  # Without it, one job builds nothing, and so fetches no pin.
+  echo 'THREADS="yes"' >> .github/library.conf;
+  # The same release, and lines that don't count: a comment, an empty one, a library for the pin's
+  # tests, and a branch.
+  release_libline v2.0.1 '#libgone v1.0.0 public' '' 'libword v1.0.0 public' 'libcheck v9.0.0 public tests' 'libother next public';
+  expect passes unit-tests '==> pin libline v2.0.1';
+  # libword has no pins, and no file for them.
+  expect_lines unit-tests 'No such file' 0;
+  # 9 is less than 10, and "9" stands behind "10".
+  pin_libword v1.9.0;
+  release_libline v2.0.2 'libword v1.10.0 public';
+  for job in $CHECKS; do
+    expect fails "$job" 'Error: deps.txt: libline v2.0.2 needs libword v1.10.0 or later, and this library pins libword v1.9.0.';
+    expect_lines "$job" '==> pin' 0;
+  done;
+  pin_libword v1.10.0;
+  expect passes unit-tests;
+  # The third number counts when the second one is the same, and only then.
+  release_libline v2.0.3 'libword v1.10.2 public';
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or later, and this library pins libword v1.10.0.';
+  pin_libword v1.9.5;
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or later, and this library pins libword v1.9.5.';
+  pin_libword v1.10.2;
+  expect passes unit-tests;
+  pin_libword v1.11.0;
+  expect passes unit-tests;
+  # Another main version may lack what the pin calls, also a later one.
+  pin_libword v2.11.3;
+  expect fails unit-tests 'Error: deps.txt: libline v2.0.3 needs libword v1.10.2 or a later release of version 1, and this library pins libword v2.11.3.';
+  pin_libword v0.11.3;
+  expect fails unit-tests 'libline v2.0.3 needs libword v1.10.2 or a later release of version 1, and this library pins libword v0.11.3.';
+  expect_lines unit-tests '==> pin' 0;
+  # In the third number too, 9 is less than 10, and "9" stands behind "10".
+  release_libline v2.0.5 'libword v1.10.9 public';
+  pin_libword v1.10.10;
+  expect passes unit-tests;
+  release_libline v2.0.6 'libword v1.10.10 public';
+  pin_libword v1.10.9;
+  expect fails unit-tests 'libline v2.0.6 needs libword v1.10.10 or later, and this library pins libword v1.10.9.';
+  # A library that this one doesn't name at all. The pin that needs it stands above it.
+  pin_libword v1.0.0;
+  release_libline v2.0.4 'libword v1.0.0 public' 'libgone v1.2.3 private';
+  expect fails unit-tests 'Error: deps.txt: libline v2.0.4 needs libgone v1.2.3 or later, and this library pins no libgone.';
+  expect_lines unit-tests '==> pin' 0;
+  printf '%s\n' 'libline v2.0.4 public' 'libword v1.0.0 public' > .github/deps.txt;
+  expect fails unit-tests 'libline v2.0.4 needs libgone v1.2.3 or later, and this library pins no libgone.';
+  printf '%s\n' 'libword v1.0.0 public' 'libline v2.0.4 public' > .github/deps.txt;
+}
+
+# The branch next has no version, so nothing is compared with it: as the tag of the pin, in the
+# pin's file, and in the library's.
+case_the_pins_of_a_pin_and_the_branch_next() {
+  local line_path="$CASE_PATH/pins/libline.git";
+  add_pin public;
+  add_pin_that_needs_libword;
+  echo 'libline v2.0.0 public' >> .github/deps.txt;
+  replace .github/library.conf 'LINK="-lword"' 'LINK="-lline"';
+  # The library's pin is a branch, and the release that libline needs is far away.
+  release_libline v2.0.1 'libword v9.0.0 public';
+  expect fails unit-tests 'libline v2.0.1 needs libword v9.0.0 or a later release of version 9, and this library pins libword v1.0.0.';
+  git -C "$CASE_PATH/pins/libword.git" branch next v1.0.0;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  expect passes unit-tests '==> pin libline v2.0.1';
+  # The pin is a branch itself, and it needs a library that nobody names.
+  release_libline v2.0.2 'libword v1.0.0 public' 'libgone v1.0.0 public';
+  expect fails unit-tests 'libline v2.0.2 needs libgone v1.0.0 or later, and this library pins no libgone.';
+  git -C "$line_path" branch next v2.0.2;
+  replace .github/deps.txt 'libline v2.0.2 public' 'libline next public';
+  expect passes unit-tests '==> pin libline next';
+  # A tag that is no release is compared with nothing either, in both files. With a 0 before
+  # another digit, it would be an octal number for the shell.
+  release_libline v2.0.3 'libword 9.0 public' 'libgone newest public';
+  expect passes unit-tests '==> pin libline v2.0.3';
+  release_libline v2.0.4 'libword v1.10.2 public';
+  pin_libword v1.08.9;
+  expect passes unit-tests '==> pin libword v1.08.9';
+  expect_lines unit-tests 'value too great' 0;
+}
+
 # Function to let the library use a function of a pin, after add_pin().
 #
 # Arguments:
@@ -2977,6 +3742,25 @@ use_pin() {
   start_file src/label.c;
   printf '%s\n' "#include <$pin.h>" '#include "label.h"' '' '/** {@inheritdoc} */' 'char* example_internal_label(void) {' "  return ${pin}_copy(\"label\");" '}' >> src/label.c;
   name_source src/label.c;
+}
+
+# A pin whose header has all that the library uses, in functions that are static inline. LINK doesn't
+# name it, and nothing loads it. A program needs it only when a public header includes its header.
+case_a_header_of_a_pin_that_nothing_links() {
+  add_pin public;
+  replace .github/library.conf 'LINK="-lword"' '';
+  replace tests/greeting_main.c '#include <word.h>' '';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' 'char word[] = "hello ";';
+  replace tests/greeting_main.c $'  free(word);\n' '';
+  replace src/example.c '#include <string.h>' $'#include <string.h>\n#include <word.h>';
+  replace src/example.c '  // Allocate the result' $'  char mark[2];\n  word_write(mark, "a");\n  if (mark[0] != \'a\') {\n    return NULL;\n  }\n\n  // Allocate the result';
+  drop_license;
+  expect_failures coverage 'the tests leave out the places above';
+  if readelf --dynamic --wide bin/libexample.so | grep -q 'NEEDED.*libword'; then
+    report 'bin/libexample.so loads libword.so.';
+  fi;
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n#include <word.h>';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
 }
 
 # The README names the libraries that a program needs too, with the versions of deps.txt.
@@ -2998,6 +3782,15 @@ case_the_requirements_of_a_library() {
   replace README.md '| 0.9.0' '| [1.0.0](https://example.invalid/releases/tag/v0.9.0)';
   expect fails unit-tests "$wrong";
   replace README.md 'v0.9.0' 'v1.0.0';
+  expect passes unit-tests;
+  # The branch next has no version yet, so any one will do. The link has to be there.
+  git -C "$CASE_PATH/pins/libword.git" branch next;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  replace README.md "$link" 'libword';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and a version: a program';
+  replace README.md '| libword | [1.0.0](https://example.invalid/releases/tag/v1.0.0)' "| $link";
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and a version: a program';
+  replace README.md "| $link |" "| $link | 0.1.0 |";
   expect passes unit-tests;
   # Without the file, nobody can compare the versions, and a library may have no README.
   rm README.md;
@@ -3127,6 +3920,180 @@ case_a_library_for_the_tests_in_a_source() {
   expect fails sanitizers 'the library did not compile for its tests';
 }
 
+# Function to give the example a second library, which only tests need. It uses the first one.
+#
+# Usage:
+#   add_test_library;
+add_test_library() {
+  drop_license;
+  start_file include/example_counter.h;
+  printf '%s\n' '#ifndef EXAMPLE_COUNTER_H' '#define EXAMPLE_COUNTER_H' '' '#include <stddef.h>' '' '/**' ' * Count the letters of a text that is repeated.' ' *' \
+    ' * @param const char *text' ' *   The text.' ' * @param size_t count' ' *   How many times to repeat it.' ' *' ' * @return size_t' ' *   The letters; 0 when the text is NULL.' ' */' \
+    'size_t example_counter_letters(const char *text, size_t count);' '' '#endif // EXAMPLE_COUNTER_H' >> include/example_counter.h;
+  start_file src/example_counter.c;
+  printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/example.h"' '#include "../include/example_counter.h"' '' '/** {@inheritdoc} */' \
+    'size_t example_counter_letters(const char *text, size_t count) {' '  char *repeated = example_repeat(text, count);' '  if (repeated == NULL) {' '    return 0;' '  }' \
+    '  size_t letters = strlen(repeated);' '  free(repeated);' '  return letters;' '}' >> src/example_counter.c;
+  echo 'TEST_LIBRARY="example_counter*.h example_counter.c"' >> .github/library.conf;
+  replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  size_t letters = example_counter_letters("ab", 3);\n  failures += check("the letters of a text", letters == 6);\n  letters = example_counter_letters(NULL, 3);\n  failures += check("no letters without a text", letters == 0);';
+}
+
+# Function to check which of the two libraries has a function.
+#
+# Arguments:
+#   $1 - "has" or "lacks".
+#   $2 - The library.
+#   $3 - The function.
+#
+# Usage:
+#   expect_function lacks bin/libexample.so example_counter_letters;
+expect_function() {
+  local expected=$1;
+  local library_file=$2;
+  local name=$3;
+  local found='lacks';
+  if nm --defined-only "$library_file" | grep -q " T $name\$"; then
+    found='has';
+  fi;
+  if [ "$found" != "$expected" ]; then
+    report "$library_file $found $name(); expected: $expected.";
+  fi;
+}
+
+# Two libraries of one repository. A program of the first one gets nothing of the second one.
+case_a_library_for_tests_beside_the_library() {
+  export PREFIX="$CASE_PATH/prefix";
+  add_test_library;
+  expect_failures '';
+  expect_function lacks bin/libexample.so example_counter_letters;
+  expect_function lacks bin/libexample.a example_counter_letters;
+  expect_function has bin/libexample_test.so example_counter_letters;
+  expect_function has bin/libexample_test.a example_counter_letters;
+  expect_function lacks bin/libexample_test.so example_repeat;
+  expect passes install;
+  expect_file present ../prefix/lib/libexample_test.so;
+  expect_file present ../prefix/lib/libexample_test.a;
+  expect_file present ../prefix/include/example_counter.h;
+  prepare_release;
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a bin/libexample_test.so.1 bin/libexample_test.a';
+  rm bin/libexample_test.so.1;
+  expect fails install 'there is no bin/libexample_test.so.1: run';
+
+  # An example of the README can use both.
+  replace README.md 'if (text == NULL) {' 'if (text == NULL || example_counter_letters("hello ", 2) != 12) {';
+  replace README.md '#include <example.h>' $'#include <example.h>\n#include <example_counter.h>';
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n```bash\ngcc -o my_program my_program.c -lexample\n```';
+  expect fails unit-tests 'links none of the examples';
+  replace README.md 'my_program.c -lexample' 'my_program.c -lexample_test -lexample';
+  expect passes unit-tests;
+}
+
+case_a_library_that_needs_its_library_for_tests() {
+  add_test_library;
+  replace src/example.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
+  expect fails unit-tests 'src/example.c: it includes example_counter.h, which TEST_LIBRARY names.';
+  expect fails unit-tests 'belongs to libexample_test';
+}
+
+# What the second library takes of the first one has to be public, and its functions stand in its own
+# headers.
+case_a_library_for_tests_with_a_hidden_need() {
+  add_test_library;
+  start_file src/label.h;
+  printf '%s\n' '#ifndef LABEL_H' '#define LABEL_H' '' '#include <stddef.h>' '' '/**' ' * Give a number.' ' *' ' * @return size_t' ' *   The number.' ' */' 'size_t example_internal_number(void);' '' '#endif // LABEL_H' >> src/label.h;
+  start_file src/label.c;
+  printf '%s\n' '#include "label.h"' '' '/** {@inheritdoc} */' 'size_t example_internal_number(void) {' '  return 0;' '}' >> src/label.c;
+  expect passes unit-tests;
+  replace src/example_counter.c '#include "../include/example_counter.h"' $'#include "../include/example_counter.h"\n#include "label.h"';
+  replace src/example_counter.c '    return 0;' '    return example_internal_number();';
+  expect fails unit-tests 'example_internal_number';
+  expect_lines unit-tests 'the shared library did not link' 1;
+  replace src/example_counter.c '    return example_internal_number();' '    return 0;';
+  replace .github/library.conf 'example_counter.c"' 'example_counter.c label.c"';
+  replace src/label.c '#include "label.h"' $'#include "../include/example.h"\n#include "label.h"';
+  replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * Give a number.\n *\n * @return size_t\n *   The number.\n */\nsize_t example_number(void);';
+  replace src/label.c 'size_t example_internal_number(void) {' $'size_t example_number(void) {\n  return example_internal_number();\n}\n\n/** {@inheritdoc} */\nsize_t example_internal_number(void) {';
+  expect fails unit-tests 'libexample_test.so: a program sees example_number, which no header of include/ declares for this library.';
+}
+
+case_the_files_of_a_library_for_tests() {
+  local setting='TEST_LIBRARY="example_counter*.h example_counter.c"';
+  add_test_library;
+  replace .github/library.conf "$setting" 'TEST_LIBRARY="include/example_counter.h"';
+  expect fails unit-tests 'TEST_LIBRARY must hold files of include/ and src/ without their folder';
+  replace .github/library.conf 'TEST_LIBRARY="include/example_counter.h"' 'TEST_LIBRARY="example_counter.h example_counters.c"';
+  expect fails unit-tests 'TEST_LIBRARY names example_counters.c, and neither include/ nor src/ has such a file.';
+  replace .github/library.conf 'example_counters.c"' 'example_counter.c example_counters.c"';
+  expect fails unit-tests 'TEST_LIBRARY names example_counters.c, and neither include/ nor src/ has such a file.';
+  replace .github/library.conf 'example_counter.c example_counters.c"' 'example_counter.h"';
+  expect fails unit-tests 'it needs a header of include/ and a source of src/';
+  replace .github/library.conf 'example_counter.h example_counter.h"' 'example_counter.c"';
+  expect fails unit-tests 'it needs a header of include/ and a source of src/';
+  replace .github/library.conf 'TEST_LIBRARY="example_counter.c"' 'TEST_LIBRARY="example_counter.h *.c"';
+  expect fails unit-tests 'and the library keeps a source too';
+}
+
+# A header of the second library may use a library that only the tests have. No program needs that one.
+case_a_library_for_tests_that_needs_a_library_for_tests() {
+  add_test_library;
+  add_pin public;
+  keep_pin_for_the_tests;
+  start_file include/example_counter_words.h;
+  printf '%s\n' '#ifndef EXAMPLE_COUNTER_WORDS_H' '#define EXAMPLE_COUNTER_WORDS_H' '' '#include <word.h>' '' '#endif // EXAMPLE_COUNTER_WORDS_H' >> include/example_counter_words.h;
+  replace include/example_counter_words.h '#endif // EXAMPLE_COUNTER_WORDS_H' $'/**\n * Copy a word.\n *\n * @return char*\n *   The word, which the caller frees.\n */\nstatic inline char* example_counter_word(void) {\n  return word_copy("word");\n}\n\n#endif // EXAMPLE_COUNTER_WORDS_H';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = example_counter_word();\n  free(word);\n  word = word_copy("hello ");';
+  replace tests/greeting_main.c '#include <word.h>' $'#include <word.h>\n#include "../include/example_counter_words.h"';
+  expect_failures '';
+}
+
+# Whoever links the second library needs what it loads.
+case_the_requirements_of_a_library_for_tests() {
+  add_test_library;
+  add_pin public;
+  use_pin word;
+  replace .github/library.conf 'example_counter.c"' 'example_counter.c label.c"';
+  expect fails unit-tests 'README.md: name libword on a line with a link to it and its version, 1.0.0: a program';
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+}
+
+# A pinned library with a library for tests. It is built only when TEST_LINK names it, and the
+# library's own code never finds its header.
+case_a_pin_with_a_library_for_tests() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  add_pin public;
+  mkdir "$pin_path/.github";
+  printf '%s\n' 'NAME="libword"' 'TEST_LIBRARY="word_counter.h word_counter.c"' > "$pin_path/.github/library.conf";
+  printf '%s\n' '#ifndef WORD_COUNTER_H' '#define WORD_COUNTER_H' '#include "word.h"' 'int word_counter_letters(const char *word);' '#endif' > "$pin_path/include/word_counter.h";
+  printf '%s\n' '#include <stdlib.h>' '#include <string.h>' '#include "../include/word_counter.h"' 'int word_counter_letters(const char *word) {' '  char *copy = word_copy(word);' \
+    '  int letters = (copy == NULL) ? 0 : (int)strlen(copy);' '  free(copy);' '  return letters;' '}' > "$pin_path/src/word_counter.c";
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add a library for tests';
+  git -C "$pin_path" tag v1.1.0;
+  sed -i 's/^libword v1.0.0/libword v1.1.0/' .github/deps.txt;
+
+  # Nobody asks for it.
+  expect passes unit-tests;
+  expect_lines unit-tests 'libword_test' 0;
+  expect_file absent build/deps/unit-tests/include/word_counter.h;
+  expect_file absent build/deps/unit-tests/tests/include/word_counter.h;
+  expect_function lacks build/deps/unit-tests/lib/libword.so word_counter_letters;
+
+  # The tests ask for it, and the pins are built again.
+  echo 'TEST_LINK="-lword_test"' >> .github/library.conf;
+  replace tests/greeting_main.c '#include <word.h>' $'#include <word.h>\n#include <word_counter.h>';
+  replace tests/greeting_main.c 'char *greeting = example_repeat(word, 2);' $'char *greeting = (word_counter_letters(word) == 6) ? example_repeat(word, 2) : NULL;';
+  expect_failures '';
+  expect_lines unit-tests '==> pin libword_test v1.1.0, only for the tests' 1;
+  expect_file present build/deps/unit-tests/tests/lib/libword_test.so;
+  expect_function lacks build/deps/unit-tests/tests/lib/libword_test.so word_copy;
+
+  # The library's own code can't use it.
+  replace src/example.c '#include <limits.h>' $'#include <word_counter.h>\n#include <limits.h>';
+  expect fails unit-tests 'word_counter.h: No such file or directory';
+}
+
 case_a_library_for_the_tests_in_a_header() {
   add_pin public;
   keep_pin_for_the_tests;
@@ -3178,6 +4145,85 @@ case_a_leak_behind_a_pin() {
   add_analyzer_header word_analyzer.h;
   expect fails analyzer 'leak of';
   expect_lines analyzer '==> word_analyzer.h takes the place of word.h' 1;
+}
+
+# Function to change libword, and to pin its new version.
+#
+# Arguments:
+#   $1 - The new version. The old one is the one that .github/deps.txt has.
+#   $2 - The command that changes it, in its folder.
+#
+# Usage:
+#   change_pin v1.2.0 'git rm --quiet include/word_analyzer.h';
+change_pin() {
+  local pin_path="$CASE_PATH/pins/libword.git";
+  (cd "$pin_path" && eval "$2") || report "libword can't be changed with: $2";
+  git -C "$pin_path" add .;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Change the library';
+  git -C "$pin_path" tag "$1";
+  sed -i "s/^libword v[0-9.]*/libword $1/" .github/deps.txt;
+}
+
+# Function to let libword show its functions behind a macro, also those that word_pair.h uses, and to
+# pin that version.
+#
+# Usage:
+#   add_analyzer_functions;
+add_analyzer_functions() {
+  local include_path="$CASE_PATH/pins/libword.git/include";
+  cp "$REPOSITORY_PATH/tests/data/word_analyzer.h" "$include_path/word_analyzer_functions.h";
+  sed -i 's/WORD_ANALYZER_H/WORD_ANALYZER_FUNCTIONS_H/' "$include_path/word_analyzer_functions.h";
+  sed -i 's/^char\* word_copy(.*/#ifdef WORD_FOR_ANALYZER\n#include "word_analyzer_functions.h"\n#else\n&\n#endif/' "$include_path/word.h";
+  printf '%s\n' '#ifndef WORD_PAIR_H' '#define WORD_PAIR_H' '#include "word.h"' 'static inline char* word_copy_second(const char *first, const char *second) {' \
+    '  return word_copy((second == NULL) ? first : second);' '}' '#endif' > "$include_path/word_pair.h";
+  add_analyzer_header word_analyzer.h;
+}
+
+# A leak behind another header of the library, which includes word.h from its own folder. A header in
+# the place of word.h never reaches it, and the macro does.
+case_a_leak_behind_another_header() {
+  add_pin public;
+  add_analyzer_functions;
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  expect_lines analyzer 'takes the place of' 0;
+  expect_file absent build/analyzer/include;
+  lose_a_word '#include <word_pair.h>';
+  replace src/example.c 'word_copy("lost")' 'word_copy_second("found", "lost")';
+  expect fails analyzer 'leak of';
+}
+
+# The same for a library that only the tests use.
+case_a_leak_behind_another_header_for_the_tests() {
+  add_pin public;
+  add_analyzer_functions;
+  keep_pin_for_the_tests;
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  replace tests/greeting_main.c '#include <word.h>' '#include <word_pair.h>';
+  replace tests/greeting_main.c 'char *word = word_copy("hello ");' $'char *word = word_copy_second("found", "lost");\n  word = word_copy_second("hello ", NULL);';
+  expect fails analyzer 'leak of';
+}
+
+# The library needs no word_analyzer.h for that. The macro can stand in a longer condition, and in any
+# header of the library but the two for the analyzer. When none asks for it, it would change nothing,
+# and the log would say something else.
+case_a_macro_for_the_analyzer() {
+  add_pin public;
+  add_analyzer_functions;
+  change_pin v1.2.0 'git rm --quiet include/word_analyzer.h';
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
+  lose_a_word '#include <word_pair.h>';
+  replace src/example.c 'word_copy("lost")' 'word_copy_second("found", "lost")';
+  expect fails analyzer 'leak of';
+  change_pin v1.3.0 "sed -i 's/^#ifdef WORD_FOR_ANALYZER/#if defined(__GNUC__) \&\& defined(WORD_FOR_ANALYZER)/' include/word.h";
+  expect fails analyzer 'leak of';
+  # Two other macros, a comment behind them, and one of its own.
+  change_pin v1.4.0 "sed -i 's/defined(WORD_FOR_ANALYZER)/(defined(WORD_FOR_ANALYZERS) || defined(MY_WORD_FOR_ANALYZER)) \/\/ WORD_FOR_ANALYZER/; 1i /** WORD_FOR_ANALYZER */' include/word.h";
+  expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
+  change_pin v1.5.0 "sed -i '1i #ifdef WORD_FOR_ANALYZER\n#endif' include/word_analyzer_functions.h";
+  expect fails analyzer 'brings word_analyzer_functions.h, but no other header of it asks for WORD_FOR_ANALYZER.';
+  # Another header alone asks for it.
+  change_pin v1.6.0 "sed -i '1i #ifdef WORD_FOR_ANALYZER\n#endif' include/word_pair.h";
+  expect passes analyzer '==> WORD_FOR_ANALYZER shows the functions of word_analyzer_functions.h';
 }
 
 # No other job sees the header, and a sound library passes with it. Without a pin,
@@ -3382,9 +4428,9 @@ case_the_names_that_a_program_sees() {
   expect_lines unit-tests 'a program sees' 1;
   sed -i 's/example_table/example_internal_table/' src/table.h src/table.c;
   expect passes unit-tests;
-  # A function that several files share is seen too.
-  replace src/table.h '#endif // TABLE_H' $'/**\n * Give the first number.\n *\n * @return int\n *   The number.\n */\nint example_first(void);\n\n#endif // TABLE_H';
-  printf '%s\n' '' '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
+  # A function that only its own file declares is seen too.
+  printf '%s\n' '' '/**' ' * Give the first number.' ' *' ' * @return int' ' *   The number.' ' */' 'int example_first(void);' '' \
+    '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
   expect fails unit-tests 'libexample.so: a program sees example_first, which no header of include/ declares.';
 }
 
@@ -3433,8 +4479,98 @@ case_the_install() {
   expect fails install 'cannot copy LICENSE into';
 }
 
-# Function to prepare a release: a gh that only writes down its arguments, and version 1.2.3 in
-# CITATION.cff.
+# A function with a "..." passes each job when it is named and stands in its own header, and the
+# compiler finds a caller whose values don't fit the format.
+case_a_function_that_breaks_a_rule_on_purpose() {
+  local header='include/example_rule_exceptions.h';
+  drop_license;
+  add_file rule-exceptions.h "$header";
+  add_file rule-exceptions.c src/measure.c;
+  replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_rule_exceptions.h"';
+  replace tests/main.c '  // What it refuses.' $'  // A function that breaks a rule on purpose.\n  size_t length = example_measure_text("%d and %s", 12, "more");\n  failures += check("a text is measured", length == 11);\n\n  // What it refuses.';
+  expect fails unit-tests "$header:20: declare example_measure_text() in another header: RULE_EXCEPTIONS of library.conf doesn't name it.";
+  echo 'RULE_EXCEPTIONS="example_measure_text"' >> .github/library.conf;
+  expect passes unit-tests;
+  expect passes linters;
+  expect passes analyzer;
+  expect passes sanitizers;
+  expect passes 'coverage write';
+  expect passes coverage;
+  replace tests/main.c '12, "more"' '"12", "more"';
+  expect fails unit-tests 'format';
+  echo 'RULE_EXCEPTIONS="example-measure-text"' >> .github/library.conf;
+  expect_failures "$CHECKS" 'RULE_EXCEPTIONS must hold names of functions';
+}
+
+# The list and the header say the same, and nothing else gets through with them.
+case_an_exception_that_nobody_named() {
+  local header='include/example_rule_exceptions.h';
+  local other='declare example_other_text() in another header';
+  export EXCEPTIONS_HEADER=$header;
+  cp "$REPOSITORY_PATH/tests/data/rule-exceptions.h" "$header";
+  cp "$REPOSITORY_PATH/tests/data/rule-exceptions.c" src/measure.c;
+  expect_no_report exceptions.sh 'example_measure_text' "$header" include/example.h "$header";
+  RULE_EXCEPTIONS='example_measure_text' expect_no_report forms.sh include/example.h "$header" src/measure.c;
+  RULE_EXCEPTIONS='example_measure_text' expect_no_report statements.sh "$header" src/measure.c;
+
+  # Without a name, and with a longer one, the "..." is refused in both files.
+  printf '%s\n' "$header:15: leave the ... out: gcc does not check what a caller gives there." 'src/measure.c:6: leave the ... out: gcc does not check what a caller gives there.' > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='' expect_report forms.sh "$CASE_PATH/expected.txt" "$header" src/measure.c;
+  RULE_EXCEPTIONS='example_measure_text_twice old_example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" "$header" src/measure.c;
+
+  # The same function in another header, and in a test.
+  sed 's/_RULE_EXCEPTIONS_H/_TEXTS_H/' "$header" > include/example_texts.h;
+  cp src/measure.c tests/measure.c;
+  printf '%s\n' 'include/example_texts.h:15: leave __attribute__ out: C11 does not have it.' 'include/example_texts.h:15: leave the ... out: gcc does not check what a caller gives there.' \
+    'tests/measure.c:6: leave the ... out: gcc does not check what a caller gives there.' > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" include/example_texts.h tests/measure.c;
+  printf '%s\n' "include/example_texts.h:15: declare example_measure_text() in $header, and only there: it breaks a rule on purpose." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text' "$header" "$header" include/example_texts.h;
+  rm include/example_texts.h tests/measure.c;
+
+  # A function that isn't named, one without a "...", and a name that no header declares.
+  replace "$header" '#endif // EXAMPLE' $'void example_plain_text(const char *text);\nsize_t example_other_text(int (*pick)(int value), const char *format, ...);\nstruct example_text { size_t length; };\n\n#endif // EXAMPLE';
+  printf '%s\n' "$header:17: declare example_plain_text() in another header, and take it out of RULE_EXCEPTIONS: without a ... it breaks no rule." \
+    "$header:18: $other: RULE_EXCEPTIONS of library.conf doesn't name it." "library.conf: RULE_EXCEPTIONS names example_gone, and $header doesn't declare it." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text example_plain_text example_gone' "$header" include/example.h "$header";
+  echo "library.conf: RULE_EXCEPTIONS names example_measure_text, and $header doesn't declare it." > "$CASE_PATH/expected.txt";
+  expect_report exceptions.sh "$CASE_PATH/expected.txt" 'example_measure_text' "$header" include/example.h;
+
+  # Another attribute, one more in the same brackets, one of scanf(), and a parameter without a name.
+  printf '%s\n' '#ifndef EXAMPLE_RULE_EXCEPTIONS_H' '#define EXAMPLE_RULE_EXCEPTIONS_H' '__attribute__((noreturn)) void example_measure_text(const char *format, ...);' '__attribute__((format(printf, 1, 2), cold)) void example_measure_text(const char *format, ...);' \
+    '__attribute__((format(scanf, 1, 2))) void example_measure_text(const char *format, ...);' '__attribute__((format(printf, 1, 2))) void example_measure_text(const char *, ...);' '#endif // EXAMPLE_RULE_EXCEPTIONS_H' > "$header";
+  printf '%s\n' "$header:3: leave __attribute__ out: C11 does not have it." "$header:4: leave __attribute__ out: C11 does not have it." \
+    "$header:4: write two statements, without the comma between them." "$header:5: leave __attribute__ out: C11 does not have it." > "$CASE_PATH/expected.txt";
+  RULE_EXCEPTIONS='example_measure_text' expect_report forms.sh "$CASE_PATH/expected.txt" "$header";
+  echo "$header:6: give each parameter a name." > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" "$header";
+}
+
+# A program names only the library that it calls. The library finds the one that it needs in its own
+# folder, wherever that is.
+case_an_installed_library_that_needs_another() {
+  local program_path="$CASE_PATH/program";
+  export PREFIX="$CASE_PATH/prefix";
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+  expect passes install;
+  cp -P build/deps/unit-tests/lib/libword.so build/deps/unit-tests/lib/libword.so.1 "$PREFIX/lib/";
+  mv "$PREFIX" "$CASE_PATH/moved";
+  printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(2, 3, &sum) + sum;' '}' > "$program_path.c";
+  gcc -std=c11 -I"$CASE_PATH/moved/include" -o "$program_path" "$program_path.c" -L"$CASE_PATH/moved/lib" -Wl,-rpath,"$CASE_PATH/moved/lib" -lexample > "$program_path.txt" 2>&1;
+  if [ $? -ne 0 ]; then
+    report "a program that names only -lexample doesn't link: $(< "$program_path.txt")";
+  fi;
+  env -u LD_LIBRARY_PATH "$program_path" > "$program_path.txt" 2>&1;
+  if [ $? -ne 5 ]; then
+    report "a program that names only -lexample doesn't run: $(< "$program_path.txt")";
+  fi;
+}
+
+# Function to prepare a release: a gh that only writes down its arguments.
 #
 # Usage:
 #   prepare_release;
@@ -3443,9 +4579,6 @@ prepare_release() {
   printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
   chmod +x "$CASE_PATH/programs/gh";
   export PATH="$CASE_PATH/programs:$PATH";
-  if [ -f CITATION.cff ]; then
-    sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
-  fi;
 }
 
 # Function to check what the attach job uploads.
@@ -3454,7 +4587,7 @@ prepare_release() {
 #   $1 - The tag and the files, as gh must get them.
 #
 # Usage:
-#   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+#   expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 expect_attached() {
   local expected=$1;
   local attached='';
@@ -3470,7 +4603,7 @@ case_the_release_files() {
   expect passes unit-tests;
   expect fails attach "attach needs the release's tag";
   prepare_release;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
 # The version of a release. With another one in CITATION.cff, nothing is attached.
@@ -3484,7 +4617,7 @@ case_a_release_with_another_version() {
   sed -i 's/Copyright 2026 \(.*\)     |$/Copyright 2024-2026 \1|/' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
   # Nobody wrote what a build made.
   touch bin/made.sh;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
 # A library that somebody keeps under another license. Nothing is asked of it, and it has no NOTICE.
@@ -3529,6 +4662,209 @@ case_a_file_without_its_author() {
   touch build/made.c;
   expect fails unit-tests;
   expect_lines unit-tests 'start the file with the box' 11;
+}
+
+# Function to check a shared library in a folder: the file with the main version, the name
+# inside it, and the link without the version beside it.
+#
+# Arguments:
+#   $1 - The folder.
+#   $2 - The library's name.
+#   $3 - The main version; empty for a library that has none, and so no link.
+#
+# Usage:
+#   expect_shared_library "$PREFIX/lib" libexample 1;
+expect_shared_library() {
+  local folder=$1;
+  local name=$2;
+  local file="$2.so${3:+.$3}";
+  if [[ ! -f "$folder/$file" || -L "$folder/$file" ]]; then
+    report "$folder has no file $file.";
+    return;
+  fi;
+  if ! readelf -d "$folder/$file" | grep -qF "soname: [$file]"; then
+    report "$folder/$file does not hold its name.";
+  fi;
+  if [[ "$file" != "$name.so" && "$(readlink "$folder/$name.so")" != "$file" ]]; then
+    report "$folder/$name.so is no link to $file.";
+  fi;
+}
+
+# Function to check which file a shared library or a program asks for when it starts.
+#
+# Arguments:
+#   $1 - The library or the program.
+#   $2 - The file that it has to ask for.
+#
+# Usage:
+#   expect_loaded bin/libexample.so.1 libword.so.1;
+expect_loaded() {
+  if ! readelf -d "$1" | grep -qF "(NEEDED)             Shared library: [$2]"; then
+    report "$1 does not ask for $2.";
+  fi;
+}
+
+# Function to start the program of a case with the shared libraries of one folder.
+#
+# Arguments:
+#   $1 - The folder.
+#   $2 - How it has to end: 5 is the sum, and 127 is what the system gives when a file is missing.
+#   $3 - A text that it has to print; may be empty.
+#
+# Usage:
+#   expect_start "$PREFIX/lib" 127 'libexample.so.1: cannot open shared object file';
+expect_start() {
+  local folder=$1;
+  local wanted_status=$2;
+  local text=$3;
+  LD_LIBRARY_PATH="$folder" "$CASE_PATH/program" > "$CASE_PATH/program.txt" 2>&1;
+  if [[ $? -ne "$wanted_status" || "$(< "$CASE_PATH/program.txt")" != *"$text"* ]]; then
+    report "the program with $folder doesn't end with $wanted_status and \"$text\": $(< "$CASE_PATH/program.txt")";
+  fi;
+}
+
+# A shared library has its main version in its name and inside. A program that was built with one
+# main version doesn't start with another one alone, and both can stand in one folder.
+case_the_main_version_of_a_shared_library() {
+  local first="$CASE_PATH/first";
+  local second="$CASE_PATH/second";
+  local third="$CASE_PATH/third";
+  export PREFIX="$first";
+  expect passes unit-tests;
+  expect passes install;
+  expect_shared_library "$first/lib" libexample 1;
+  printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(2, 3, &sum) + sum;' '}' > "$CASE_PATH/program.c";
+  if ! gcc -std=c11 -I"$first/include" -o "$CASE_PATH/program" "$CASE_PATH/program.c" -L"$first/lib" -lexample > "$CASE_PATH/program.txt" 2>&1; then
+    report "the program doesn't link: $(< "$CASE_PATH/program.txt")";
+  fi;
+  expect_loaded "$CASE_PATH/program" libexample.so.1;
+  expect_start "$first/lib" 5 '';
+
+  # The next main version. What is built has the one before, and nothing of it stays in bin/.
+  sed -i 's/^version: .*/version: 12.0.0/' CITATION.cff;
+  expect fails install 'there is no bin/libexample.so.12: run .github/build.sh first.';
+  expect passes unit-tests;
+  expect_shared_library bin libexample 12;
+  expect_file absent bin/libexample.so.1;
+  export PREFIX="$second";
+  expect passes install;
+  expect_shared_library "$second/lib" libexample 12;
+  # The program doesn't start with it alone, and the system names the file that is missing.
+  expect_start "$second/lib" 127 'libexample.so.1: cannot open shared object file';
+
+  # Both side by side. The link leads to the one that came last, and the program finds its own.
+  export PREFIX="$first";
+  expect passes install;
+  expect_shared_library "$first/lib" libexample 12;
+  if [ ! -f "$first/lib/libexample.so.1" ]; then
+    report "$first/lib has lost libexample.so.1.";
+  fi;
+  expect_start "$first/lib" 5 '';
+
+  # A file without the number, as an earlier version of these scripts installed it, becomes the link.
+  export PREFIX="$third";
+  mkdir -p "$third/lib";
+  echo 'An old library.' > "$third/lib/libexample.so";
+  expect passes install;
+  expect_shared_library "$third/lib" libexample 12;
+  rm bin/libexample.so.12;
+  expect fails install 'there is no bin/libexample.so.12: run .github/build.sh first.';
+
+  # Without a version that the scripts can read, the name has no number, and nothing links to it.
+  echo 'You may do what you want.' > LICENSE;
+  rm NOTICE CITATION.cff;
+  sed -i '/SPDX-License-Identifier/d' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  export PREFIX="$CASE_PATH/fourth";
+  expect passes unit-tests;
+  expect passes install;
+  expect_shared_library bin libexample '';
+  expect_shared_library "$CASE_PATH/fourth/lib" libexample '';
+}
+
+# A pin has the main version of its tag in the name of its shared library, and the library asks
+# for that file. On the branch next, the version stands in the pin's CITATION.cff.
+case_the_main_version_of_a_pin() {
+  local pins=build/deps/unit-tests;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 1;
+  expect_loaded bin/libexample.so.1 libword.so.1;
+
+  # Pins that an earlier version of these scripts built have no number in their names. They are
+  # built again.
+  sed -i 's/ lib<name>\.so\.<main version>$//' "$pins/state.txt";
+  rm "$pins/lib/libword.so.1";
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 1;
+
+  # Another main version of the pin.
+  pin_libword v13.2.1;
+  sed -i 's/libword#installation) | 1.0.0 |/libword#installation) | 13.2.1 |/' README.md;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 13;
+  expect_file absent "$pins/lib/libword.so.1";
+  expect_loaded bin/libexample.so.1 libword.so.13;
+
+  # The branch next without a version, and with one.
+  git -C "$pin_path" checkout --quiet -B next;
+  sed -i 's/^libword v13.2.1/libword next/' .github/deps.txt;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword '';
+  expect_loaded bin/libexample.so.1 libword.so;
+  printf '%s\n' 'cff-version: 1.2.0' 'title: libword' 'version: 4.0.0' 'license: Apache-2.0' > "$pin_path/CITATION.cff";
+  git -C "$pin_path" add CITATION.cff;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Name the next release';
+  git -C "$pin_path" checkout --quiet --detach v1.0.0;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 4;
+  expect_loaded bin/libexample.so.1 libword.so.4;
+}
+
+# The README of a library under Apache-2.0 downloads the shared library with its main version, and
+# makes the link that the build of a program takes.
+case_the_download_of_a_shared_library() {
+  local fence='```';
+  local address='https://example.invalid/libexample/releases/download/$VERSION';
+  local link='sudo ln -sf libexample.so.3 /usr/local/lib/libexample.so';
+  local wanted="the release has the file libexample.so.3: download that one, under that name, and make the link for the build of a program: \"$link\".";
+  local download='';
+  sed -i 's/^version: .*/version: 3.1.0/' CITATION.cff;
+  printf '%s\n' '' '## Installation' '' '1. Download the library:' '' "   ${fence}bash" '   VERSION=v3.1.0' \
+    "   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3" "   $link" \
+    "   sudo curl -fL $address/libexample.a -o /usr/local/lib/libexample.a" "   $fence" >> README.md;
+  expect passes unit-tests;
+  # The file without its number, with another number, and under another name.
+  for download in "$address/libexample.so -o /usr/local/lib/libexample.so" "$address/libexample.so.2 -o /usr/local/lib/libexample.so.2" \
+    "$address/libexample.so.31 -o /usr/local/lib/libexample.so.31" "$address/libexample.so.3 -o /usr/local/lib/libexample.so" "$address/libexample.so"; do
+    sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $download|" README.md;
+    expect fails unit-tests "README.md:74: $wanted";
+  done;
+  sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3|" README.md;
+  expect passes unit-tests;
+  # The link: none, one to another number, and one under the name of another library or of
+  # another version.
+  sed -i "s|^   $link\$|   sudo ldconfig|" README.md;
+  expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  for download in 'libexample.so.31 /usr/local/lib/libexample.so' 'libexample.so.3 /usr/local/lib/libother.so' 'libexample.so.3 /usr/local/lib/libexample.so.4' \
+    'libexample.so.3 /usr/local/lib/libexample_so' 'libexample.so.3 /usr/local/lib/otherlibexample.so' 'libexampleXso.3 /usr/local/lib/libexample.so'; do
+    sed -i "s|^   sudo l[dn].*|   sudo ln -sf $download|" README.md;
+    expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  done;
+  # The link may stand in another folder, or where the steps are.
+  for download in 'libexample.so.3 /opt/lib/libexample.so' 'libexample.so.3 libexample.so'; do
+    sed -i "s|^   sudo ln -sf .*|   sudo ln -sf $download|" README.md;
+    expect passes unit-tests;
+  done;
+  # A library for tests is a file of its own, and a README without a version is left alone.
+  sed -i "s|^   sudo ln -sf libexample.so.3 libexample.so\$|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
+  expect fails unit-tests 'README.md:76: the release has the file libexample_test.so.3: download that one';
+  expect_lines unit-tests 'the release has the file' 1;
+  sed -i '/^   VERSION=v3.1.0$/d' README.md;
+  expect passes unit-tests;
 }
 
 # The README names the version that it installs, and CITATION.cff names the same one. So the pull
@@ -3770,6 +5106,9 @@ run_case() {
   local case_name=$1;
   export CASE_PATH="$WORK_PATH/$case_name";
   mkdir "$CASE_PATH" && cp -r "$REPOSITORY_PATH/example" "$CASE_PATH/library" && cd "$CASE_PATH/library" || exit 1;
+
+  # Each case builds version 1, whatever version this repository has.
+  sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
   rm -rf bin build;
   "case_$case_name";
   if [ -f "$CASE_PATH/problems.txt" ]; then

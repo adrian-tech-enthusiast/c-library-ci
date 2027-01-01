@@ -11,4 +11,5 @@ include/function_types.h:21: chain_function is a public type: start it with a pr
 include/function_types.h:23: split_function is a public type: start it with a prefix of the library, more.
 include/function_types.h:28: split_call is a public type: start it with a prefix of the library, more.
 include/function_types.h:31: plain_function is a public function: start it with a prefix of the library, more.
+include/function_types.h:32: number is a public type: start it with a prefix of the library, more.
 include/function_types.h:33: second_function is a public function: start it with a prefix of the library, more.

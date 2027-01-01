@@ -4,9 +4,9 @@
  * @param int number
  *   The number.
  *
- * @return int
- *   1 when it has, otherwise 0.
+ * @return bool
+ *   true when it has.
  */
-static int has_one_digit(int number) {
+static bool has_one_digit(int number) {
   return (number >= 0) & (number < 10);
 }

@@ -11,15 +11,11 @@ src/rules_for_forms.c:30: use two levels of pointers at most: a struct gives the
 src/rules_for_forms.c:31: use two levels of pointers at most: a struct gives the inner one a name.
 src/rules_for_forms.c:38: leave the condition out: 0 never changes.
 src/rules_for_forms.c:40: leave the condition out: true never changes.
-src/rules_for_forms.c:40: leave true out: a yes is a 1.
-src/rules_for_forms.c:45: leave false out: a no is a 0.
 src/rules_for_forms.c:45: leave the condition out: false never changes.
 src/rules_for_forms.c:48: leave the condition out: 0 never changes.
 src/rules_for_forms.c:51: write the condition into the head of the loop, so that a reader sees there when it ends.
-src/rules_for_forms.c:54: leave true out: a yes is a 1.
 src/rules_for_forms.c:54: write the condition into the head of the loop, so that a reader sees there when it ends.
 src/rules_for_forms.c:57: leave the condition out: 1 never changes.
-src/rules_for_forms.c:60: compare count with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
 src/rules_for_forms.c:81: isfinite() answers yes or no: write isfinite(...) or !isfinite(...), without a comparison.
 src/rules_for_forms.c:84: isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
 src/rules_for_forms.c:85: isdigit() answers yes or no: write isdigit(...) or !isdigit(...), without a comparison.
@@ -27,7 +23,8 @@ src/rules_for_forms.c:85: rules_is_ready() answers yes or no: write rules_is_rea
 src/rules_for_forms.c:88: can_grow() answers yes or no: write can_grow(...) or !can_grow(...), without a comparison.
 src/rules_for_forms.c:88: rules_has_room() answers yes or no: write rules_has_room(...) or !rules_has_room(...), without a comparison.
 src/rules_for_forms.c:91: can_grow() answers yes or no: write can_grow(...) or !can_grow(...), without a comparison.
-src/rules_for_forms.c:97: compare is_number with 0: each number but 0 is a yes.
+src/rules_for_forms.c:97: is_number says yes or no: make it a bool, and write is_number or !is_number, without a comparison.
+src/rules_for_forms.c:97: is_started says yes or no: make it a bool, and write is_started or !is_started, without a comparison.
 src/rules_for_forms.c:103: signbit() answers yes with any number but 0, such as 2048: write (signbit(...) ? 1 : 0) where its answer is a number.
 src/rules_for_forms.c:106: isspace() answers yes or no: write isspace(...) or !isspace(...), without a comparison.
 src/rules_for_forms.c:111: leave out the parentheses around this test: && and || come after it anyway.
@@ -36,7 +33,6 @@ src/rules_for_forms.c:117: leave out the parentheses around this test: && and ||
 src/rules_for_forms.c:118: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:119: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:122: leave out the parentheses around this test: && and || come after it anyway.
-src/rules_for_forms.c:123: compare is_right with NULL when it is a pointer, and with 0 when it is a number: only a call such as is_ready() stands alone.
 src/rules_for_forms.c:125: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:126: leave out the parentheses around this test: && and || come after it anyway.
 src/rules_for_forms.c:151: leave out the parentheses around this test: && and || come after it anyway.

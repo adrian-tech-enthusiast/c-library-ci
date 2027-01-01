@@ -89,6 +89,7 @@ unset CPATH C_INCLUDE_PATH LIBRARY_PATH LD_LIBRARY_PATH;
 check_limits;
 read_settings "$PROJECT_PATH/.github/library.conf";
 check_versions "$PROJECT_PATH/.github";
+check_next_pins "$PROJECT_PATH/.github/deps.txt";
 
 # Leave out a check the library does not pass yet, and say so.
 for skipped_check in $SKIPPED_CHECKS; do

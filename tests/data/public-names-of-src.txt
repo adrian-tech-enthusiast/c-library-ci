@@ -1,0 +1,6 @@
+src/public_names.h:14: word_give is shared by the files of src/: write _internal_ behind the prefix, as in page_internal_read().
+src/public_names.h:15: word_count is shared by the files of src/: write _internal_ behind the prefix, as in page_internal_read().
+src/public_names.h:28: small_limit is a macro: write it in capitals.
+src/public_names.h:32: thirdLimit has capitals and small letters: write it in snake_case.
+src/public_names.h:34: word is shared by the files of src/: write _internal_ behind the prefix, as in page_internal_read().
+src/public_names.h:40: word_small is a value of an enum: write it in capitals.

@@ -24,6 +24,11 @@
 # other one has that word in its name; a library without src/ has them in its headers. A
 # static function in a .c file has neither that word nor the prefix, so nobody takes a call
 # of it for one of a public function.
+# A program that includes a header gets every name in it, and C has one place for all of them. So
+# each public name starts with a prefix of the library: a function, a struct, a union, an enum, the
+# name that a typedef makes, a macro, and a value of an enum. A struct can be the prefix itself, such
+# as struct json. Two macros have the name of their file: the guard of a header, which style.sh looks
+# at, and the one that word_analyzer.h sets for word.h.
 # The script reads C files, and the C blocks of a README, and prints each wrong name
 # once, where it stands first. It ends with 1 when there is one.
 #
@@ -35,8 +40,8 @@
 #
 # Arguments:
 #   $1    - The names to leave out, separated by spaces.
-#   $2    - What a function in include/, and the type of one, starts with,
-#           separated by spaces; empty leaves this check out, and those of the
+#   $2    - What each public name starts with, separated by spaces: a function, a type, a macro
+#           and a value of an enum in include/. Empty leaves this check out, and those of the
 #           place of _internal_ and of a static function.
 #   $3... - The files.
 
@@ -152,6 +157,8 @@ check_name() {
     ENUM_STEP='after value';
     if [[ "$name" == *[a-z]* ]]; then
       report "$name" 'is a value of an enum: write it in capitals.';
+    elif [ "$IS_IN_FUNCTION" -eq 0 ]; then
+      check_prefix "$name" 'value of an enum';
     fi;
     return;
   fi;
@@ -184,17 +191,43 @@ check_name() {
 #
 # Arguments:
 #   $1 - The name.
-#   $2 - What it names: "function" or "type".
+#   $2 - What it names: "function", "type", "struct", "union", "enum", "macro" or "value of an enum".
 #
 # Usage:
 #   check_prefix "$PREVIOUS" 'function';
 check_prefix() {
   local name=$1;
   local kind=$2;
-  if [[ -z "$PREFIX_PATTERN" || "$FILE" != include/* || "$name" =~ $PREFIX_PATTERN ]]; then
+  local pattern=$TYPE_PATTERN;
+  local prefixes=$FUNCTION_PREFIXES;
+  if [ "$kind" = 'function' ]; then
+    pattern=$PREFIX_PATTERN;
+  elif [[ "$kind" == 'macro' || "$kind" == 'value of an enum' ]]; then
+    pattern=${PREFIX_PATTERN^^};
+    prefixes=${FUNCTION_PREFIXES^^};
+  fi;
+  # Without a prefix, the pattern is empty and fits each name.
+  if [[ "$FILE" != include/* || "$name" =~ $pattern ]]; then
     return;
   fi;
-  report "$name" "is a public $kind: start it with a prefix of the library, $FUNCTION_PREFIXES.";
+  report "$name" "is a public $kind: start it with a prefix of the library, $prefixes.";
+}
+
+# Function to check the name of a struct, a union or an enum where a header defines it, or says
+# that there is one. Where it is only used, it can be one of another library.
+#
+# Arguments:
+#   $1 - The token behind the name.
+#
+# Usage:
+#   check_tag '{';
+check_tag() {
+  local token=$1;
+  local kind=${PREVIOUS%% *};
+  if [[ "$PREVIOUS" != *' '* || "$IS_IN_FUNCTION" -eq 1 || ("$token" != '{' && "$token" != ';') ]]; then
+    return;
+  fi;
+  check_prefix "${PREVIOUS#* }" "$kind";
 }
 
 # Function to check the name of a function's type.
@@ -304,6 +337,9 @@ follow_typedef() {
     TYPEDEF_STEP='start';
     FUNCTION_TYPE='';
   elif [ "$token" = ';' ]; then
+    if [[ "$TYPEDEF_STEP" == 'start' && "$PREVIOUS" == [A-Za-z_]* ]]; then
+      check_prefix "$PREVIOUS" 'type';
+    fi;
     TYPEDEF_STEP='';
   elif [[ "$TYPEDEF_STEP" == 'start' && "$PREVIOUS" == '(' && "$token" == '*' ]]; then
     TYPEDEF_STEP='pointer';
@@ -317,7 +353,8 @@ follow_typedef() {
   fi;
 }
 
-# Function to follow the values of an enum, the word static, and the depth of the code.
+# Function to follow the values of an enum, the word static, and the depth of the code. What stands
+# in the braces of a function belongs to this function alone.
 #
 # Arguments:
 #   $1 - The token.
@@ -342,6 +379,13 @@ follow() {
     IS_STATIC=1;
   elif [[ "$token" == ';' || "$token" == '}' ]]; then
     IS_STATIC=0;
+  fi;
+  if [ "$BRACES" -eq 0 ]; then
+    # Only the braces of a function stand behind a parenthesis.
+    IS_IN_FUNCTION=0;
+    if [ "$PREVIOUS" = ')' ]; then
+      IS_IN_FUNCTION=1;
+    fi;
   fi;
   case "$token" in
     '{') BRACES=$((BRACES + 1)) ;;
@@ -385,8 +429,15 @@ check_directive_token() {
       case "$token" in
         'include' | 'error' | 'warning' | 'pragma') DIRECTIVE_STEP='text' ;;
         'define') DIRECTIVE_STEP='macro' ;;
+        'ifndef') DIRECTIVE_STEP='guard' ;;
         [A-Za-z_]*) check_name "$token" ;;
       esac;
+      ;;
+    'guard')
+      # The first one of a header is its guard.
+      DIRECTIVE_STEP='code';
+      GUARD=${GUARD:-$token};
+      check_name "$token";
       ;;
     'macro')
       DIRECTIVE_STEP='code';
@@ -396,6 +447,8 @@ check_directive_token() {
       check_underscores "$token";
       if [[ "$token" == *[a-z]* ]]; then
         report "$token" 'is a macro: write it in capitals.';
+      elif [[ "$token" != "$GUARD" && "$token" != "${ANALYZER_MACRO^^}" ]]; then
+        check_prefix "$token" 'macro';
       fi;
       ;;
     'code')
@@ -420,6 +473,7 @@ check_code() {
   ENUM_STEP='';
   TYPEDEF_STEP='';
   IS_STATIC=0;
+  IS_IN_FUNCTION=0;
   BRACES=0;
   PARENTHESES=0;
   split_lines;
@@ -446,6 +500,7 @@ check_code() {
       check_name "$token";
     fi;
     follow_typedef "$token";
+    check_tag "$token";
     follow "$token";
     remember "$token";
   done;
@@ -461,6 +516,8 @@ check_code() {
 check_file() {
   FILE=$1;
   local file_name=${FILE##*/};
+  GUARD='';
+  ANALYZER_MACRO=${file_name%_analyzer.h}_FOR_ANALYZER;
   read_plain_lines "$FILE" || return 1;
   if [ "${#FILE_LINES[@]}" -eq 0 ]; then
     return;
@@ -480,12 +537,14 @@ for name in $ALLOWED_NAMES; do
   IS_ALLOWED[$name]=1;
 done;
 PREFIX_PATTERN='';
+TYPE_PATTERN='';
 INTERNAL_PATTERN='';
 for prefix in $FUNCTION_PREFIXES; do
   PREFIX_PATTERN+="${PREFIX_PATTERN:+|}$prefix";
 done;
 if [ -n "$PREFIX_PATTERN" ]; then
   INTERNAL_PATTERN="^($PREFIX_PATTERN)_internal_[a-z0-9]";
+  TYPE_PATTERN="^($PREFIX_PATTERN)(_|\$)";
   PREFIX_PATTERN="^($PREFIX_PATTERN)_";
 fi;
 

@@ -19,6 +19,7 @@
  */
 
 #include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,10 +57,10 @@ char* example_repeat(const char *text, size_t count) {
  * @param int second
  *   The second number.
  *
- * @return int
- *   1 when it fits, otherwise 0.
+ * @return bool
+ *   true when it fits.
  */
-static int sum_is_in_range(int first, int second) {
+static bool sum_is_in_range(int first, int second) {
   if (second > 0) {
     return first <= INT_MAX - second;
   }

@@ -53,10 +53,27 @@ assignment-in-if.c | assignment in if | statements.sh | set the variable on the 
 two-assignments.c | a = b = 0 | forms.sh | set one variable in each statement, and nothing else.
 assignment-in-for.c | assignment in for | forms.sh | set one variable in each statement, and nothing else.
 assignment-in-return.c | assignment in return | forms.sh | set one variable in each statement, and nothing else.
-not-pointer.c | !pointer | statements.sh | compare with == NULL or == 0, not with a !.
-bare-pointer.c | bare pointer | forms.sh | with NULL when it is a pointer, and with 0 when it is a number
-bare-count.c | bare count | forms.sh | with NULL when it is a pointer, and with 0 when it is a number
-answer-compared-with-1.c | answer compared with 1 | forms.sh | compare is_ready with 0: each number but 0 is a yes.
+not-pointer.c | !pointer | queries.sh | [pointer-alone]
+bare-pointer.c | bare pointer | queries.sh | [pointer-alone]
+bare-count.c | bare count | queries.sh | [number-alone]
+bare-enum.c | bare enum | queries.sh | [enum-alone]
+compared-bool.c | bool compared with 0 | queries.sh | [answer-compared]
+status-as-bool.c | status that becomes a bool | queries.sh | [bool-from-value]
+number-as-bool.c | 1 in place of true | queries.sh | [bool-from-number]
+bool-as-status.c | bool that becomes a status | queries.sh | [enum-from-bool]
+number-as-status.c | status compared with 1 | queries.sh | [enum-from-number]
+int-as-status.c | int that becomes a status | queries.sh | [enum-from-int]
+status-as-int.c | status that becomes an int | queries.sh | [int-from-enum]
+status-name-as-int.c | name of a status in a function that returns an int | queries.sh | [int-from-enum]
+flag-as-int.c | yes or no in an int | queries.sh | [flag-int]
+right-status.c | status and bool, each compared | nobody | allowed: a comparison makes a bool, and a ?: chooses a status
+public-int.h | int of a public function | queries.sh | [public-int]
+count-int.h | int that counts in a struct | queries.sh | [count-int]
+count-int-of-a-function.h | int that counts in a parameter | queries.sh | example_fill.row_count_out counts, so make it a size_t
+answer-compared-with-1.c | answer compared with 1 | forms.sh | is_ready says yes or no: make it a bool, and write is_ready or !is_ready, without a comparison.
+answer-compared-with-0.c | answer compared with 0 | forms.sh | is_large says yes or no: make it a bool, and write is_large or !is_large, without a comparison.
+answer-compared-with-true.c | answer compared with true | forms.sh | more says yes or no: make it a bool, and write more or !more, without a comparison.
+right-bool.c | bool that stands alone | nobody | allowed: only a bool stands alone, and two of them can be compared
 bare-isnan.c | bare isnan | nobody | allowed: a function that answers yes or no stands alone
 question-with-a-comparison.c | isnan() != 0 | forms.sh | isnan() answers yes or no: write isnan(...) or !isnan(...), without a comparison.
 answer-in-a-sum.c | isnan() added to a count | forms.sh | isnan() answers yes with any number but 0, such as 2048: write (isnan(...) ? 1 : 0) where its answer is a number.
@@ -217,10 +234,11 @@ type-of-a-function-without-its-ending.c | type of a function without its ending 
 shared-without-internal.h | shared function without _internal_ | names.sh | example_shared_without_internal is shared by the files of src/: write _internal_ behind the prefix
 internal-in-a-static-name.c | _internal_ in a static name | names.sh | example_internal_add_one is static, so no other file calls it: leave _internal_ out of its name.
 same-function-pointer-twice.c | same pointer to a function twice | signatures.sh | give its type a name that ends in _function.
-bool.c | _Bool | forms.sh | leave _Bool out: a yes is a 1 and a no is a 0. Use int.
+bool.c | _Bool | forms.sh | leave _Bool out: <stdbool.h> calls it bool.
 dropped-without-a-reason.c | result dropped without a reason | forms.sh | write a comment on this line or above it: why nobody needs the result of this call.
 early-prototype.c | prototype of a static function | statements.sh | leave the prototype out, and write add_one() above the functions that call it.
 question-that-changes.c | question that changes a value | statements.sh | example_has_value() answers yes or no, and changes nothing: make what values points to const.
+question-with-a-place.c | question that gives a place back | nobody | allowed: a parameter whose name ends in _out takes it
 cut-long-double.c | long double cut off | forms.sh | write 36 digits or more: with 22, the number is cut off
 long-line-of-a-comment.c | long line of a comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
 long-line-of-a-step.c | long line of a step's comment | style.sh | split this line of the comment: it has 101 characters, and 100 are the limit.
@@ -261,3 +279,11 @@ license/citation-with-another-license/CITATION.cff | citation with another licen
 license/citation-with-another-page/CITATION.cff | citation with another page | license.sh | write the line "repository-code: https://example.org/ada/libexample".
 license/citation-without-a-message/CITATION.cff | citation without a message | license.sh | write the part "message".
 license/citation-without-authors/CITATION.cff | citation without authors | license.sh | write the part "authors".
+bold-comment.c | bold text in a comment | style.sh | leave out the ** in the comment
+backquotes-in-a-comment.c | backquotes in a comment | style.sh | leave out the ` in the comment
+stars-in-a-comment.c | two stars of a pointer | nobody | allowed: a pointer to a pointer, a name with stars and a power aren't bold
+array-too-short.c | array shorter than [static N] asks for | gcc | [-Werror=stringop-overflow=]
+static-array-with-answer.c | [static N] in a function with an answer | style.sh | write [N] in place of [static N]
+const-static-array-with-answer.c | [const static N] in a function with an answer | style.sh | write [N] in place of [static N]
+right-static-array.c | [static N] in a function that returns nothing | nobody | allowed: the function has no answer for NULL, and both compilers see an array that is too short
+right-array-with-answer.c | [N] in a function with an answer | nobody | allowed: the function can refuse NULL
