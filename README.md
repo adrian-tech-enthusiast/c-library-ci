@@ -406,7 +406,8 @@ The unit tests job also refuses code that is written in more than one way:
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
-| Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Doc comments | `@param`, `@return` and `@var` say the same type and name as the code, also for a pointer to a function, which can go on in the next line |
+| A yes or no in a doc comment | the text about a `bool` says "true when it waits; otherwise false", and not "1 to wait; 0 to go on", "otherwise 0" or "1 or 0". A number that is a number stays, as in "true when the count is 0" or "from 0 to 1" |
 | Arrays as parameters | `char text_out[static SIZE]` only in a function that returns nothing. gcc and clang then name a caller whose array is too short, and they take the function's own `if (text_out == NULL)` away. So a function with an answer writes `char text_out[SIZE]`, and refuses `NULL` |
 | Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, no bold text between two `**` and no backquotes, because nothing renders them there, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
@@ -790,6 +791,7 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `number-alone` | `if (count)`, `!count`, `count && ready` and `flags & FLAG` with a number. Compare it with 0. The functions of `<ctype.h>` and `<math.h>` that answer yes or no pass, and so does a comparison |
 | `answer-compared` | `more == true`, `is_open() != 0` and `more == status` with a `bool`. Write `more` and `is_open()`. Two answers may be compared with each other |
 | `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
+| `question-enum` | `enum json_status json_is_open(...)`: the name asks for a yes or no, and the answer is a status, whose 0 is the good one. Make it a `bool`, or name it after what it does. It looks at functions, parameters, fields and variables |
 | `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
 | `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
 | `enum-from-bool` | `status = is_open;`, and `return true;` in a function that returns an enum. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
@@ -1305,8 +1307,8 @@ under "Actions" has the button that turns it on again.
 
 ## What the checks find
 
-The self-test holds 277 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 244 of 277 planted mistakes. Found means that a message is about
+The self-test holds 282 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 249 of 282 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -1323,7 +1325,7 @@ What you send in comes under Apache-2.0 too, as section 5 of the license says.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 248 mistakes. To try a change on a library before it is released:
+about these mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

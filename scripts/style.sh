@@ -19,8 +19,8 @@
 # It checks the layout of a line, the include guard of a header, the block that
 # says what the file is, the form of each comment, and that each doc comment says
 # what the code under it says: the type and name of every parameter and field, and
-# the type of the result. It prints each place with its file and line, and ends with
-# 1 when there is one.
+# the type of the result. What it says about a bool is true or false, and not 1 or 0.
+# It prints each place with its file and line, and ends with 1 when there is one.
 #
 # Outside a function every comment is a doc comment, /** ... */, and everything that
 # stands there has one. Macros and variables on lines without an empty one between
@@ -134,6 +134,13 @@ BOLD_PATTERN='(^|[^A-Za-z0-9_*])\*\*[A-Za-z0-9_(`]';
 DOUBLE_POINTER_PATTERN='^(.*[^A-Za-z0-9_]|)((struct|enum|union) [A-Za-z0-9_]+|[a-z0-9_]+_t|void|char|bool|int|short|long|unsigned|float|double|FILE|const) \*\*(.*)$';
 ORDER_PATTERN='^([A-Z][a-z]+(-[a-z]+)?)([,.:;]|$| ([a-z]*))';
 TELLING_PATTERN='[^s]s$';
+# What stands behind @param, @return or @var for a yes or no, such as "const bool is_open".
+YES_NO_TYPE_PATTERN='^((const|_Atomic) )*(atomic_)?bool';
+# A 1 or a 0 that stands for an answer: "1 when it is", "otherwise 0", "0 otherwise", "1 or 0", and a
+# number alone. In "true when the count is 0" and "from 0 to 1" it is a number.
+ANSWER_NUMBER_PATTERN='(^|[.,:;] )-?[01] (when|for|if|to|as|with|without|while|unless|means) [a-z]|otherwise,? -?[01]([.,:;]?$|[.,:;]? )|(^|[.,:;] |and )-?[01] otherwise|(^|[.,:;] )1 or 0([.,:;]?$|[.,:;]? )|^-?[01][.]?$';
+# The innermost parentheses of a field, such as those around the parameters of a function.
+INNER_PARENTHESES_PATTERN='\([^()]*\)';
 
 INCLUDE_PATTERN='^#include "([^"]+)"';
 DEFINE_PATTERN='^# *define ';
@@ -277,6 +284,9 @@ forget_comment() {
   HAS_RETURN=0;
   DOC_RETURN='';
   DOC_FIELD='';
+  DOC_TAGS=();
+  DOC_TAG_LINES=();
+  DOC_TEXTS=('');
 }
 
 # Function to check the form of a comment: which marks it has, and where they
@@ -372,6 +382,54 @@ check_doc_part() {
   report 'put an empty line of the comment above this one: a new part starts here.';
 }
 
+# Function to keep one line of a doc comment for check_answers(): a tag in DOC_TAGS, and any other
+# text in DOC_TEXTS, which has one text for what stands above the tags, and one for each tag.
+#
+# Arguments:
+#   $1 - The line without the marks of a comment.
+#
+# Usage:
+#   keep_text '@param bool is_slow';
+keep_text() {
+  local text=$1;
+  case "$text" in
+    '@param '* | '@return'* | '@var'*)
+      DOC_TAGS+=("$text");
+      DOC_TAG_LINES+=("$NUMBER");
+      DOC_TEXTS+=('');
+      ;;
+    ?*)
+      trim "$text";
+      DOC_TEXTS[-1]+="${DOC_TEXTS[-1]:+ }$TRIMMED";
+      ;;
+  esac;
+}
+
+# Function to check, at the end of a doc comment, that what it says about a bool has no 1 or 0 for a
+# yes or no. The sentence about a field stands above its @var.
+#
+# Usage:
+#   check_answers;
+check_answers() {
+  local index=0;
+  local tag='';
+  local text='';
+  for index in "${!DOC_TAGS[@]}"; do
+    tag=${DOC_TAGS[index]};
+    if [[ ! "${tag#* }" =~ $YES_NO_TYPE_PATTERN ]]; then
+      continue;
+    fi;
+    text=${DOC_TEXTS[index + 1]};
+    if [[ "$tag" == '@var'* ]]; then
+      text="${DOC_TEXTS[0]} $text";
+    fi;
+    trim "${text,,}";
+    if [[ "$TRIMMED" =~ $ANSWER_NUMBER_PATTERN ]]; then
+      echo "$FILE:$((DOC_TAG_LINES[index] + LINES_ABOVE)): the text about \"$tag\" has a 1 or a 0 for a yes or no: write \"true when ...; otherwise false\".";
+    fi;
+  done;
+}
+
 # Function to read one line of a doc comment.
 #
 # Usage:
@@ -388,12 +446,16 @@ read_comment() {
       report 'write /** {@inheritdoc} */ on one line.';
     fi;
   fi;
+  [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
+  text=${LINE:${#BASH_REMATCH[0]}};
+  keep_text "$text";
+  if [[ "$GOES_ON" -eq 0 && "${#DOC_TAGS[@]}" -gt 0 ]]; then
+    check_answers;
+  fi;
   if [[ -n "$DOC_SENTENCE" && "$LINE" != *'@'* ]]; then
     return;
   fi;
   check_doc_part;
-  [[ "$LINE" =~ $COMMENT_MARK_PATTERN ]];
-  text=${LINE:${#BASH_REMATCH[0]}};
   if [ -z "$DOC_SENTENCE" ]; then
     DOC_SENTENCE=$text;
     DOC_SENTENCE_LINE=$NUMBER;
@@ -598,12 +660,15 @@ check_declaration() {
   fi;
 }
 
-# Function to check the doc comment of a field: @var, its type and its name.
+# Function to check the doc comment of a field: @var, its type and its name. A long pointer to a
+# function can go on in the next lines of the comment. Of two fields on one line, such as
+# "int first, last;", nothing is asked.
 #
 # Usage:
 #   check_field;
 check_field() {
   local field=${CODE%%;*};
+  local names='';
   field=${field#"${field%%[! ]*}"};
   if [ "$IS_EXAMPLE" -eq 1 ]; then
     return;
@@ -612,7 +677,14 @@ check_field() {
     report 'the field has no doc comment.';
     return;
   fi;
-  if [[ "$DOC_FIELD" != "$field." && "$field" != *','* ]]; then
+  names=$field;
+  while [[ "$names" =~ $INNER_PARENTHESES_PATTERN ]]; do
+    names=${names/"${BASH_REMATCH[0]}"/};
+  done;
+  if [[ -n "$DOC_FIELD" && "$DOC_FIELD" != *'.' ]]; then
+    DOC_FIELD+=" ${DOC_TEXTS[-1]}";
+  fi;
+  if [[ "$DOC_FIELD" != "$field." && "$names" != *','* ]]; then
     report "the doc comment of the field says \"@var $DOC_FIELD\": write \"@var $field.\".";
   fi;
 }

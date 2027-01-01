@@ -139,6 +139,12 @@ match varDecl(unless(parmVarDecl()), unless(isExpansionInSystemHeader()), isInt,
 match fieldDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName)).bind("flag-int")
 match parmVarDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName), optionally(hasAncestor(functionDecl().bind("function")))).bind("flag-int")
 
+#: question-enum | all | {name} asks for a yes or no by its name, and its type is an enum: make it a bool, or name it after what it does.
+match functionDecl(unless(isExpansionInSystemHeader()), returns(hasCanonicalType(enumType())), flagName).bind("question-enum")
+match varDecl(unless(parmVarDecl()), unless(isExpansionInSystemHeader()), isEnum, flagName).bind("question-enum")
+match fieldDecl(unless(isExpansionInSystemHeader()), isEnum, flagName).bind("question-enum")
+match parmVarDecl(unless(isExpansionInSystemHeader()), isEnum, flagName, optionally(hasAncestor(functionDecl().bind("function")))).bind("question-enum")
+
 # A (void) in front of a call says: this can fail, and nobody looks. For a function of another library, a comment says why
 # that is right. A function of the library itself can be changed. A name that starts with __ belongs to the system, such as
 # the __real_... of the linker that a test calls in place of its own function.
