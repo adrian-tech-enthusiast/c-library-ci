@@ -1210,6 +1210,46 @@ case_the_header_of_the_statuses() {
   done;
 }
 
+# A public function whose name ends in _destroy takes the address of the caller's pointer first. A
+# function of another name, a call, and a function of src/ or of the tests are left alone. The line
+# of the README changes the plain calls.
+case_a_function_that_ends_the_life_of_an_object() {
+  local rule='ends the life of an object: take the address of the caller'"'"'s pointer first, as in "void matrix_destroy(struct matrix **matrix)", and set that pointer to NULL. Then a second call does nothing, and no variable keeps the address of memory that is gone.';
+  local change='';
+  start_file include/things.h;
+  printf '%s\n' '/** {@inheritdoc} */' 'void example_thing_destroy(struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'void example_pair_destroy(struct example_pair **pair, bool is_deep);' '' \
+    '/** {@inheritdoc} */' 'void example_thing_release(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_destroy_all(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_nodestroy(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'static inline void example_thing_reset(struct example_thing *thing) {' '  example_old_destroy(thing);' '}' '' \
+    '/** A field is no function. */' 'struct example_hooks {' '  example_hook_function *on_destroy;' '};' >> include/things.h;
+  expect_no_report statements.sh include/things.h;
+  printf '%s\n' '' '/** {@inheritdoc} */' 'void example_old_destroy(struct example_thing *thing);' '' \
+    '/** {@inheritdoc} */' 'void example_value_destroy(struct example_thing thing);' '' \
+    '/** {@inheritdoc} */' 'void example_late_destroy(bool is_deep, struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'void example_whole_destroy(void);' '' \
+    '/** {@inheritdoc} */' 'void example_fixed_destroy(struct example_thing *const thing);' '' \
+    '/** {@inheritdoc} */' 'struct example_thing *example_next_destroy(struct example_thing *thing, struct example_thing **next);' >> include/things.h;
+  printf "include/things.h:%s() $rule\\n" '32: example_old_destroy' '35: example_value_destroy' '38: example_late_destroy' '41: example_whole_destroy' '44: example_fixed_destroy' '47: example_next_destroy' > "$CASE_PATH/expected.txt";
+  expect_report statements.sh "$CASE_PATH/expected.txt" include/things.h;
+  cp include/things.h src/things.h;
+  cp include/things.h tests/things.h;
+  expect_no_report statements.sh src/things.h tests/things.h;
+  rm include/things.h src/things.h tests/things.h;
+
+  # The line of the README, on calls of each kind.
+  change=$(sed -n "s/^sed -i -E '\\(.*_destroy.*\\)' src.*/\\1/p" "$REPOSITORY_PATH/README.md");
+  printf '%s\n' 'matrix_destroy(matrix);' '  vector_destroy(model->cell.weights); lstm_cell_destroy(cell);' 'matrix_destroy(NULL);' 'matrix_destroy(&matrix);' \
+    'matrix_destroy(rows[2]);' 'matrix_destroy(find_matrix(model));' 'void matrix_destroy(struct matrix *matrix);' 'matrix_destroyed(matrix);' > "$CASE_PATH/calls.c";
+  printf '%s\n' 'matrix_destroy(&matrix);' '  vector_destroy(&model->cell.weights); lstm_cell_destroy(&cell);' 'matrix_destroy(NULL);' 'matrix_destroy(&matrix);' \
+    'matrix_destroy(rows[2]);' 'matrix_destroy(find_matrix(model));' 'void matrix_destroy(struct matrix *matrix);' 'matrix_destroyed(matrix);' > "$CASE_PATH/wanted.c";
+  sed -i -E "$change" "$CASE_PATH/calls.c";
+  if [[ -z "$change" ]] || ! diff "$CASE_PATH/wanted.c" "$CASE_PATH/calls.c" > "$CASE_PATH/calls.txt"; then
+    report "the line of the README changes the calls another way: $(< "$CASE_PATH/calls.txt")";
+  fi;
+}
+
 # A library can set a smaller limit for the length of its functions, and no larger
 # one. The tests keep the limit of 50.
 case_the_longest_function() {
