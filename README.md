@@ -778,6 +778,21 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 - [`linters.txt`](scripts/linters.txt) and [`queries.txt`](scripts/queries.txt) are the lists that
   the job reads.
 
+### Arguments that can change places
+
+`copy(from, to)` and `copy(to, from)` both compile when the two have types that C takes for each
+other: two texts, an `int` and a `size_t`, or a pointer and the same one with a `const`. The
+`linters` job ends with a list of these places in the public functions, and passes with them:
+
+```text
+src/paths.c:73: file_join_path(): folder ... name
+```
+
+That is no mistake in itself. The list says where a wrong call is silent, so it has one question for
+each line: who would find it? It can be a refusal, such as the one for two blocks that share memory,
+or the order that all functions of a library have. When a wrong call gives a wrong result that looks
+right, a struct with a name for each value is the better form.
+
 ### The headers that a file includes
 
 A line `#include` that a file doesn't need tells a reader about a dependency that isn't there, and

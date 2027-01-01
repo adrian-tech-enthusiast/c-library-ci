@@ -115,15 +115,12 @@ OWN_FUNCTIONS=(
 TIDY_CHECKS='-*,clang-diagnostic-*,misc-no-recursion';
 
 COMPILER=${COMPILER:-gcc};
-TIDY_COMMAND='clang-tidy-21';   # The name that Ubuntu gives it, or the plain one.
-if ! command -v "$TIDY_COMMAND" > /dev/null; then
-  TIDY_COMMAND='clang-tidy';
-fi;
 script_path=$(readlink -f "$0");
 SCRIPTS_PATH=$(dirname "$script_path");
 source "$SCRIPTS_PATH/side_by_side.sh" || exit 1;
 source "$SCRIPTS_PATH/tokens.sh" || exit 1;
 SPLITS_DIRECTIVES=1;
+find_tidy;
 
 # Function to fill an array with the header of each name, from one of the lists above.
 #
