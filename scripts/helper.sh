@@ -125,6 +125,10 @@ KILL_SECONDS=10;           # What a program that is stopped has left to end by i
 STOPPED_CODE=124;          # The exit code of a program that was stopped, and then of the job.
 TEST_FILE_SIZE=2097152;    # How many KB a program of the tests may print, or write into a file.
 SHOWN_SIZE=10485760;       # How many bytes of its output the job shows: the last ones.
+SHOWN_LINES=100;           # How many of its failed checks the job shows, and how many of its last lines.
+SHOWN_WIDTH=1000;          # How much of the line of a failed check the job shows.
+FAILED_PATTERN='^(\[Failed\]|FAIL:)';   # How the line of a check that failed begins.
+FINDING_COUNT=0;           # How many checks found something so far (see note_finding()).
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
@@ -212,6 +216,33 @@ fail() {
   local message=$1;
   echo "Error: $message" >&2;
   exit 1;
+}
+
+# Function to say that a check found something, and to go on, so that one run shows what each of
+# the checks finds. end_after_findings() ends the job.
+#
+# Arguments:
+#   $1 - What to do about the lines that the check printed.
+#
+# Usage:
+#   note_finding 'the words above need the American spelling.';
+note_finding() {
+  local message=$1;
+  echo "Error: $message" >&2;
+  FINDING_COUNT=$((FINDING_COUNT + 1));
+}
+
+# Function to end the job when a check before it found something.
+#
+# Usage:
+#   end_after_findings;
+end_after_findings() {
+  if [ "$FINDING_COUNT" -eq 1 ]; then
+    exit 1;
+  fi;
+  if [ "$FINDING_COUNT" -gt 1 ]; then
+    fail "$FINDING_COUNT checks found something. Each one has its own message above, behind what it found.";
+  fi;
 }
 
 # Function to find the end of a shared library's name, and to set SHARED_SUFFIX to it. It holds
@@ -1366,6 +1397,26 @@ check_test_end() {
   exit "$STOPPED_CODE";
 }
 
+# Function to print a run of the tests that failed: the checks that failed first, and then the last
+# lines, which say how far the program came. The whole output can have 10 MB.
+#
+# Arguments:
+#   $1 - The file with its output.
+#
+# Usage:
+#   print_failed_run "$build_path/tests.txt";
+print_failed_run() {
+  local output_file=$1;
+  local failed_count=0;
+  failed_count=$(grep -acE "$FAILED_PATTERN" "$output_file");
+  if [ "$failed_count" -gt 0 ]; then
+    echo "==> the checks of the tests that failed, $failed_count in all:";
+    grep -aE -m "$SHOWN_LINES" "$FAILED_PATTERN" "$output_file" | cut -c "1-$SHOWN_WIDTH";
+  fi;
+  echo "==> the last lines of the tests. $output_file has all of them:";
+  tail -c "$SHOWN_SIZE" "$output_file" | tail -n "$SHOWN_LINES";
+}
+
 # Function to run the test programs from the library's folder.
 #
 # Arguments:
@@ -1393,7 +1444,11 @@ run_tests() {
   fi;
   run_test_program "$output_file" "$@" "$programs_path/$NAME.app";
   exit_code=$?;
-  tail -c "$SHOWN_SIZE" "$output_file";
+  if [ "$exit_code" -eq 0 ]; then
+    tail -c "$SHOWN_SIZE" "$output_file";
+  else
+    print_failed_run "$output_file";
+  fi;
   print_test_errors "$output_file";
   check_test_end "$exit_code" "$NAME.app" "$output_file";
   if [ "$exit_code" -ne 0 ]; then
@@ -1426,7 +1481,7 @@ run_tests() {
 #   print_failures "$build_path/run_1.txt";
 print_failures() {
   local output_file=$1;
-  if ! grep -a -m 20 '^\[Failed\]' "$output_file" >&2; then
+  if ! grep -aE -m 20 "$FAILED_PATTERN" "$output_file" >&2; then
     tail -n 20 "$output_file" >&2;
   fi;
 }
@@ -1549,38 +1604,61 @@ check_headers() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to check that no risky function is called outside the one place for it
-# (see calls.sh): in the source, and in the compiled files, which are made for
-# this. The headers have been compiled alone before.
+# Function to list the jobs of the library that library.conf names, such as FILE_CALLS: each one
+# allows the calls that belong to it. The calling function has the array.
+#
+# Arguments:
+#   $1 - The name of the array.
+#
+# Usage:
+#   list_jobs jobs;
+list_jobs() {
+  local -n jobs_list=$1;
+  local setting='';
+  for setting in "${CALL_SETTINGS[@]}"; do
+    if [ -n "${!setting}" ]; then
+      jobs_list+=("$setting");
+    fi;
+  done;
+}
+
+# Function to check that the source calls no risky function outside the one place for it
+# (see calls.sh). It goes on after a finding.
+#
+# Usage:
+#   check_source_calls;
+#   end_after_findings;
+check_source_calls() {
+  local jobs=();
+  local code_files=();
+  list_jobs jobs;
+  list_files code_files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  "$SCRIPTS_PATH/calls.sh" source "${jobs[*]}" "${code_files[@]#"$PROJECT_PATH/"}" >&2;
+  if [ $? -ne 0 ]; then
+    note_finding "the calls above are risky. README.md of c-library-ci lists the functions, and says where each one belongs.";
+  fi;
+}
+
+# Function to check the same in the compiled files, which are made for this: a macro or a pointer
+# can hide a call from check_source_calls(). The headers have been compiled alone before.
 #
 # Arguments:
 #   $1 - The folder for the compiled files.
 #   $2 - The folder of check_headers().
 #
 # Usage:
-#   check_calls "$build_path/calls" "$build_path/headers";
-check_calls() {
+#   check_compiled_calls "$build_path/calls" "$build_path/headers";
+check_compiled_calls() {
   local build_path=$1;
   local headers_path=$2;
-  local setting='';
   local jobs=();
-  local code_files=();
   local sources=();
   local source_file='';
   local object='';
   local test_flags=();
   local extra_flags=();
   local word='';
-  for setting in "${CALL_SETTINGS[@]}"; do
-    if [ -n "${!setting}" ]; then
-      jobs+=("$setting");
-    fi;
-  done;
-  list_files code_files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
-  "$SCRIPTS_PATH/calls.sh" source "${jobs[*]}" "${code_files[@]#"$PROJECT_PATH/"}" >&2;
-  if [ $? -ne 0 ]; then
-    fail "the calls above are risky. README.md of c-library-ci lists the functions, and says where each one belongs.";
-  fi;
+  list_jobs jobs;
 
   # Without -fno-builtin gcc turns a printf() into a puts(). The functions of a
   # header are compiled too when nobody calls them. Two files can have one name, so
@@ -1733,8 +1811,11 @@ build_library() {
 # standard and paper of the library's own code (see sources.sh), each source, and each
 # header in the steps that download them (see readme.sh).
 #
+# It goes on after a finding, so a library sees the mistakes of all these scripts in one run.
+#
 # Usage:
 #   check_code_style;
+#   end_after_findings;
 check_code_style() {
   local code_files=();
   local code_file='';
@@ -1763,50 +1844,50 @@ check_code_style() {
   fi;
   "$SCRIPTS_PATH/names.sh" "$ALLOWED_NAMES" "$FUNCTION_PREFIXES" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
+    note_finding "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
   fi;
   "$SCRIPTS_PATH/style.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
+    note_finding "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
   LONGEST_FUNCTION="$LONGEST_FUNCTION" STATUS_HEADER="$STATUS_HEADER" ENUMS_WITHOUT_OK="$ENUMS_WITHOUT_OK" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
+    note_finding "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
   # An entry for a status that is gone would stay for ever.
   for status_name in $ENUMS_WITHOUT_OK; do
     if [[ "$status_name" != *_status ]] || ! grep -qsE "enum $status_name \{" "include/$STATUS_HEADER"; then
-      fail "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
+      note_finding "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
     fi;
   done;
   "$SCRIPTS_PATH/exceptions.sh" "$RULE_EXCEPTIONS" "$exceptions_header" "${header_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
+    note_finding "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
   fi;
   RULE_EXCEPTIONS="$RULE_EXCEPTIONS" EXCEPTIONS_HEADER="$exceptions_header" "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
+    note_finding "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
   "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+    note_finding "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
   fi;
   "$SCRIPTS_PATH/types.sh" .github/types.txt "${header_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "a function has to do the same for double, float and long double. README.md of c-library-ci says how a difference is listed.";
+    note_finding "a function has to do the same for double, float and long double. README.md of c-library-ci says how a difference is listed.";
   fi;
   "$SCRIPTS_PATH/spelling.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the words above need the American spelling, so that each word has one in all files.";
+    note_finding "the words above need the American spelling, so that each word has one in all files.";
   fi;
   "$SCRIPTS_PATH/sources.sh" README.md "${library_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
+    note_finding "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
   fi;
   if [ -f README.md ]; then
     LIBRARY_NAME="$NAME" "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" "${header_files[@]}" >&2;
     if [ $? -ne 0 ]; then
-      fail "the README needs the changes above. README.md of c-library-ci lists the rules.";
+      note_finding "the README needs the changes above. README.md of c-library-ci lists the rules.";
     fi;
   fi;
 }
@@ -2154,8 +2235,10 @@ run_unit_tests() {
   clean_folder "$PROJECT_PATH/bin";
   check_threads_setting;
   check_code_style;
+  check_source_calls;
+  end_after_findings;
   check_headers "$build_path/headers";
-  check_calls "$build_path/calls" "$build_path/headers";
+  check_compiled_calls "$build_path/calls" "$build_path/headers";
   build_tests "$PROJECT_PATH/bin" "$build_path";
   # A library without src/ is header-only.
   if [ -d "$PROJECT_PATH/src" ]; then
