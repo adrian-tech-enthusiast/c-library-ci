@@ -1,0 +1,11 @@
+src/answers_in_comments.c:17: the text about "@var atomic_bool is_done." has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:24: the text about "@var const bool expected." has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:31: the text about "@var bool has_run[2]." has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:40: the doc comment of the field says "@var int (*train)(void *learner, int count).": write "@var enum answer_status (*train)(void *learner, int count).".
+src/answers_in_comments.c:48: the doc comment of the field says "@var int (*train_again)(void *learner, int count, int limit).": write "@var int (*train_again)(void *learner, int count, int most).".
+src/answers_in_comments.c:96: the text about "@param bool is_slow" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:101: the text about "@return bool" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:112: the text about "@param bool *has_ended_out" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:115: the text about "@return bool" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:123: the text about "@param const bool is_strict" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".
+src/answers_in_comments.c:126: the text about "@return bool" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".

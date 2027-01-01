@@ -67,6 +67,8 @@ int-as-status.c | int that becomes a status | queries.sh | [enum-from-int]
 status-as-int.c | status that becomes an int | queries.sh | [int-from-enum]
 status-name-as-int.c | name of a status in a function that returns an int | queries.sh | [int-from-enum]
 flag-as-int.c | yes or no in an int | queries.sh | [flag-int]
+question-with-a-status.c | question that gives a status | queries.sh | [question-enum]
+minus-one-as-bool.c | -1 that becomes a bool | queries.sh | [bool-from-value]
 right-status.c | status and bool, each compared | nobody | allowed: a comparison makes a bool, and a ?: chooses a status
 public-int.h | int of a public function | queries.sh | [public-int]
 count-int.h | int that counts in a struct | queries.sh | [count-int]
@@ -224,6 +226,8 @@ empty-parameter-list.h | () without void | gcc | [-Werror=strict-prototypes]
 declaration-without-a-comment.h | declaration without a comment | style.sh | the function has no doc comment.
 struct-without-a-comment.h | struct without a comment | style.sh | the type has no doc comment.
 member-without-a-comment.h | member without a comment | style.sh | the field has no doc comment.
+callback-with-another-type.h | another type in the comment of a pointer to a function | style.sh | the doc comment of the field says "@var int (*compare)(double first, double second)."
+number-for-a-yes.c | 1 and 0 for a bool in a doc comment | style.sh | the text about "@return bool" has a 1 or a 0 for a yes or no
 enum-value-without-a-comment.h | enum value without a comment | style.sh | the value of the enum has no doc comment.
 two-values-alike.h | two values alike | nobody | needs a person: two names for one value can be meant
 function-in-a-header.h | function in a header | statements.sh | move the body into a source: each file that includes the header gets one of its own.
@@ -249,6 +253,7 @@ comment-in-front-of-a-comment.c | a doc comment right in front of another one | 
 example-with-a-long-comment.md | long line of a comment in an example | style.sh | split this line of the comment: it has 104 characters, and 100 are the limit.
 example-without-its-parameters.md | @param missing in an example | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 example-without-its-result.md | @return missing in an example | style.sh | the doc comment says "@return ": write "@return int".
+example-with-a-number-for-a-yes.md | 1 and 0 for a bool in an example | style.sh | the text about "@return bool" has a 1 or a 0 for a yes or no
 # What license.sh says about a library whose license or author is missing somewhere. Each folder
 # of license/ has the file with the mistake, and the others are in license/clean/.
 license/changed-license/LICENSE | one digit of the license changed | license.sh | take the text of https://www.apache.org/licenses/LICENSE-2.0.txt as it is: this one differs.

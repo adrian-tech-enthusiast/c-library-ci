@@ -266,3 +266,16 @@ int question_fill(double *values, int length, int *count_out, int account) {
   *count_out = wrong_forms(NULL, account, wrong_kinds(true), 1U);
   return length + (int)values[0];
 }
+
+/** Wrong in each line, and right in the last two: a name can only look like a question. */
+static enum question_kind kinds_by_name(enum question_kind is_taken) {
+  const enum question_kind has_rows = is_taken;
+  enum question_kind axis_kind = has_rows;
+  return axis_kind;
+}
+
+/** Wrong, and right: a field. */
+struct kinds_of_a_row {
+  enum question_kind has_kind;
+  enum question_kind kind;
+};

@@ -58,6 +58,8 @@ CALLEE_NAME='callee';
 FUNCTION_PATTERN='([A-Za-z0-9_]+)\(';
 # A parameter, a field, a variable or a function of the type int.
 INT_PATTERN='^[A-Za-z_ ]*int \*?([A-Za-z0-9_]+)(\(?)';
+# The same with the type of an enum.
+ENUM_PATTERN='^[A-Za-z_ ]*enum [A-Za-z0-9_]+ \*?([A-Za-z0-9_]+)(\(?)';
 # A pointer to a function, and one to a function that returns an int.
 CALLBACK_PATTERN='^[^(]* \(\*';
 INT_CALLBACK_PATTERN='^[a-z ]*int \(\*+([A-Za-z0-9_]+)';
@@ -202,6 +204,10 @@ print_name() {
     count-int) pattern=$INT_PATTERN ;;
     flag-int)
       pattern=$INT_PATTERN;
+      call='()';
+      ;;
+    question-enum)
+      pattern=$ENUM_PATTERN;
       call='()';
       ;;
     *-from-number) pattern=$NUMBER_PATTERN ;;
