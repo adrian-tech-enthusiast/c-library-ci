@@ -213,6 +213,18 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**A link to a release names one version.** Its text and its address each have one, and a new release
+changes two places. So the job looks at every link of the README to `…/releases/tag/v…`:
+
+```markdown
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | only the build needs it |
+```
+
+- **A version in the text is the one of the address.** This holds for every repository. A text
+  without a version, such as `the first release`, has nothing to compare.
+- **A library of `deps.txt` has the version of `deps.txt`,** also when a program doesn't need it,
+  because only the build or the tests do. With the branch `next` as its tag, any version will do.
+
 **The pins of a pin are checked.** A pin has a `deps.txt` of its own, and was tested with the
 releases that stand there. So each of them has to stand in this `deps.txt` too, with that release or
 a later one of the same main version. Otherwise the job stops before it builds anything, and names
@@ -394,7 +406,8 @@ The unit tests job also refuses code that is written in more than one way:
 | Types, macros, and variables outside a function | each has a doc comment. Macros and variables without an empty line between them can share the one above the first |
 | Values of an enum | in a header, each stands on a line of its own, with a doc comment above it or a `//` note beside it |
 | Fields of a struct | each has a doc comment with `@var` |
-| Doc comments | `@param`, `@return` and `@var` say the same type and name as the code |
+| Doc comments | `@param`, `@return` and `@var` say the same type and name as the code, also for a pointer to a function, which can go on in the next line |
+| A yes or no in a doc comment | the text about a `bool` says "true when it waits; otherwise false", and not "1 to wait; 0 to go on", "otherwise 0" or "1 or 0". A number that is a number stays, as in "true when the count is 0" or "from 0 to 1" |
 | Arrays as parameters | `char text_out[static SIZE]` only in a function that returns nothing. gcc and clang then name a caller whose array is too short, and they take the function's own `if (text_out == NULL)` away. So a function with an answer writes `char text_out[SIZE]`, and refuses `NULL` |
 | Lists | `{1, 2}`, without spaces inside |
 | Text of a comment | a space before it, no bold text between two `**` and no backquotes, because nothing renders them there, at most 100 characters in a line, and no path cut in two at its end. A line with one long word, such as an address, may be longer, and so may the code with a note behind it. A `TODO` names its issue, such as `TODO #12`, and no comment holds code that was taken out |
@@ -778,6 +791,7 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `number-alone` | `if (count)`, `!count`, `count && ready` and `flags & FLAG` with a number. Compare it with 0. The functions of `<ctype.h>` and `<math.h>` that answer yes or no pass, and so does a comparison |
 | `answer-compared` | `more == true`, `is_open() != 0` and `more == status` with a `bool`. Write `more` and `is_open()`. Two answers may be compared with each other |
 | `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
+| `question-enum` | `enum json_status json_is_open(...)`: the name asks for a yes or no, and the answer is a status, whose 0 is the good one. Make it a `bool`, or name it after what it does. It looks at functions, parameters, fields and variables |
 | `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
 | `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
 | `enum-from-bool` | `status = is_open;`, and `return true;` in a function that returns an enum. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
@@ -1075,6 +1089,16 @@ Replace the commit in the two files in `.github/workflows/`, and the version bes
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
+**From v2.2.0 to v2.3.0,** nothing changes that a program sees. The jobs find more, and the log
+names each place:
+
+| What | Where |
+|---|---|
+| [a link to a release](#libraries-it-needs-githubdepstxt) has the same version in its text and its address, and a library of `deps.txt` has the version that stands there | `README.md` |
+| [a yes or no in a doc comment](#the-code-style) is "true" or "false", and no 1 or 0 | `include/`, `src/`, `tests/` and the examples of `README.md` |
+| the type of a pointer to a function in its `@var` is the one of the field | `include/`, `src/` and `tests/` |
+| [a name that asks for a yes or no](#what-the-linters-look-for) has no status as its answer: `question-enum` | `include/`, `src/` and `tests/` |
+
 **From v2.1.0 to v2.2.0,** nothing changes that a program sees. The `linters` job finds more, and
 the log names each place:
 
@@ -1293,8 +1317,8 @@ under "Actions" has the button that turns it on again.
 
 ## What the checks find
 
-The self-test holds 277 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 244 of 277 planted mistakes. Found means that a message is about
+The self-test holds 282 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 249 of 282 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
@@ -1311,7 +1335,7 @@ What you send in comes under Apache-2.0 too, as section 5 of the license says.
 
 `.github/build.sh` runs the self-test: it plants one fault at a time in a copy of the example
 and checks that the right jobs fail. `tests/mistakes.sh messages` prints everything that is said
-about the 248 mistakes. To try a change on a library before it is released:
+about these mistakes. To try a change on a library before it is released:
 
 ```bash
 C_LIBRARY_CI_PATH=/path/to/c-library-ci .github/build.sh

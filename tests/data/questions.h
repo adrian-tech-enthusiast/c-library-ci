@@ -87,7 +87,7 @@ static inline bool question_is_missing(double value) {
   return isnan(value);
 }
 
-/** Wrong here, and yet its answer is a yes or no. The second one is a kind, whatever its name says. */
+/** Wrong here, and yet its answer is a yes or no. The second one gives a kind, and its name asks. */
 int question_is_old(int value);
 enum question_kind question_has_kind(int value);
 

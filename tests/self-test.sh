@@ -1010,6 +1010,16 @@ case_the_headers_of_an_example() {
   expect_lines linters 'README.md:33: include <stddef.h>' 1;
 }
 
+# A 1 or a 0 for a yes or no in a doc comment, beside the numbers that are right there, and the
+# types of a pointer to a function with several parameters.
+case_the_answers_in_a_comment() {
+  cp "$REPOSITORY_PATH/tests/data/answers-in-comments.c" src/answers_in_comments.c;
+  expect_report style.sh "$REPOSITORY_PATH/tests/data/answers-in-comments.txt" src/answers_in_comments.c;
+  cp "$REPOSITORY_PATH/tests/data/mistakes/example-with-a-number-for-a-yes.md" README.md;
+  echo 'README.md:13: the text about "@return bool" has a 1 or a 0 for a yes or no: write "true when ...; otherwise false".' > "$CASE_PATH/expected.txt";
+  expect_report style.sh "$CASE_PATH/expected.txt" README.md;
+}
+
 # A note behind code, a comparison that is kept, a list over several lines, a suffix, and
 # the empty lines at both ends of a file.
 case_the_habits_of_a_line() {
@@ -4163,6 +4173,54 @@ case_the_requirements_of_a_library() {
   expect passes unit-tests;
   # Without the file, nobody can compare the versions, and a library may have no README.
   rm README.md;
+  expect passes unit-tests;
+}
+
+# A link to a release names its version twice. The row of a library that only the build needs has such
+# a link too, and no program asks for it.
+case_the_links_to_releases() {
+  local place='It repeats a text and adds two numbers.';
+  local text='README.md:10: the text of a link says 3.0.0, and the link goes to 1.0.0 of libword: write one version in both.';
+  local pinned='README.md:10: write 1.0.0 for libword, and not 0.9.0: .github/deps.txt names this one.';
+  drop_license;
+  add_pin public;
+  replace README.md "$place" "$place"$'\n\n''| libword | [1.0.0](https://example.invalid/libword/releases/tag/v1.0.0) or later |';
+  expect passes unit-tests;
+  replace README.md '[1.0.0]' '[3.0.0]';
+  expect fails unit-tests "$text";
+  expect_lines unit-tests 'README.md:10:' 1;
+  # Both places are old.
+  replace README.md '[3.0.0](https://example.invalid/libword/releases/tag/v1.0.0)' '[0.9.0](https://example.invalid/libword/releases/tag/v0.9.0)';
+  expect fails unit-tests "$pinned";
+  # A text without a version has nothing to compare, but the address has.
+  replace README.md '[0.9.0]' '[an early release]';
+  expect fails unit-tests "$pinned";
+  replace README.md 'v0.9.0' 'v1.0.0';
+  expect passes unit-tests;
+  # The branch next has no version, and the two places still have to be the same.
+  git -C "$CASE_PATH/pins/libword.git" branch next;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  replace README.md '[an early release](https://example.invalid/libword/releases/tag/v1.0.0)' '[0.9.0](https://example.invalid/libword/releases/tag/v0.9.0)';
+  expect passes unit-tests;
+  replace README.md '[0.9.0]' '[3.0.0]';
+  expect fails unit-tests 'README.md:10: the text of a link says 3.0.0, and the link goes to 0.9.0 of libword';
+  # A line with two links, of which the second one is wrong, to a library that nobody pins.
+  replace README.md '[3.0.0](https://example.invalid/libword/releases/tag/v0.9.0)' '[v0.9.0](https://example.invalid/libword/releases/tag/v0.9.0), [libgone 2.0.1](https://example.invalid/libgone/releases/tag/v2.0.0)';
+  expect fails unit-tests 'README.md:10: the text of a link says 2.0.1, and the link goes to 2.0.0 of libgone';
+  expect_lines unit-tests 'README.md:10:' 1;
+  replace README.md 'libgone 2.0.1' 'libgone 2.0.0';
+  expect passes unit-tests;
+}
+
+# A line that is wrong for a program is said once, and not again because of its link.
+case_a_requirement_with_a_wrong_link() {
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | [3.0.0](https://example.invalid/libword/releases/tag/v1.0.0) |';
+  expect fails unit-tests 'README.md:10: write 1.0.0 for libword, and no other version on this line: .github/deps.txt names this one.';
+  expect_lines unit-tests 'README.md:10:' 1;
+  replace README.md '[3.0.0]' '[1.0.0]';
   expect passes unit-tests;
 }
 
