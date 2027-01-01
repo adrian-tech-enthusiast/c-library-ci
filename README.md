@@ -56,7 +56,8 @@ Beside the file stands a link without the version, `libjson.so`, which the build
 - **The version comes from `CITATION.cff`,** which names the next release. A pin has it in its tag,
   and a pin on the branch `next` in its own `CITATION.cff`. Without a version that the scripts can
   read, the name has no number. So the `linters` job refuses such a library, also one under another
-  license, which needs no other line of the file. A library that has only headers makes no such file.
+  license, which needs no other line of the file. A library that has only headers makes no such
+  file.
 - **`.github/build.sh install` copies the file and makes the link.** A release holds the file only,
   because it can hold no link.
 
@@ -75,8 +76,9 @@ release:
 - **A `lib<name>.so.<number>` in the README** has the main version of the next release, in a command
   and in a text.
 - **A README with the section `## Installation`** names each file that a release gets:
-  `libjson.so.5`, `libjson.a`, and the same two of a [library for tests](#a-second-library-for-tests).
-  A file that the README doesn't name isn't attached.
+  `libjson.so.5`, `libjson.a`, and the same two of a
+  [library for tests](#a-second-library-for-tests). A file that the README doesn't name isn't
+  attached.
 - **The first part of `UPGRADING.md`** is about the newest main version, under a heading such as
   `## From version 4 to version 5`. The number of each file in this part is the new one. The parts
   behind it are about older versions, and stay as they are.
