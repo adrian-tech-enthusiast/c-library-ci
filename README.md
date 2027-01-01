@@ -54,9 +54,10 @@ Beside the file stands a link without the version, `libjson.so`, which the build
   plain name, which is the link now, and so it starts with whatever main version was installed
   last.
 - **The version comes from `CITATION.cff`,** which names the next release. A pin has it in its tag,
-  and a pin on the branch `next` in its own `CITATION.cff`. A library without a version that the
-  scripts can read keeps the name without a number. A library under another license has no
-  `CITATION.cff`, and gets the number by having one.
+  and a pin on the branch `next` in its own `CITATION.cff`. Without a version that the scripts can
+  read, the name has no number. So the `linters` job refuses such a library, also one under another
+  license, which needs no other line of the file. A library that has only headers makes no such
+  file.
 - **`.github/build.sh install` copies the file and makes the link.** A release holds the file only,
   because it can hold no link.
 
@@ -67,6 +68,20 @@ link:
 sudo curl -fL https://github.com/<owner>/libjson/releases/download/$VERSION/libjson.so.5 -o /usr/local/lib/libjson.so.5
 sudo ln -sf libjson.so.5 /usr/local/lib/libjson.so
 ```
+
+No compiler reads these steps, and a release without the file shows it only when somebody installs
+it. So the `linters` job compares the names, and so does the job that attaches the files of a
+release:
+
+- **A `lib<name>.so.<number>` in the README** has the main version of the next release, in a command
+  and in a text.
+- **A README with the section `## Installation`** names each file that a release gets:
+  `libjson.so.5`, `libjson.a`, and the same two of a
+  [library for tests](#a-second-library-for-tests). A file that the README doesn't name isn't
+  attached.
+- **The first part of `UPGRADING.md`** is about the newest main version, under a heading such as
+  `## From version 4 to version 5`. The number of each file in this part is the new one. The parts
+  behind it are about older versions, and stay as they are.
 
 In a library under Apache-2.0, the unit tests job reads these lines. It refuses a download of
 `libjson.so` without the number, a number that isn't the first one of the line `VERSION=v5.3.0`
@@ -802,6 +817,11 @@ release that isn't later than the version in `CITATION.cff`, and compares what t
 `include/` say: functions, structs, enums and their numbers, types and macros. Comments, the names
 of parameters and the inside of a `static inline` function don't count.
 
+On GitHub, a library whose releases can't be read fails the job, because nobody would notice that
+nothing was compared. The workflow reads them with its own token, so a private library needs nothing
+more. On your machine the log has a warning in its place, and `GH_TOKEN` is the token for a private
+library there.
+
 ```text
 ==> what is different for a program since v2.0.0:
 changed: word_count(): it was "size_t (const char *)", and it is "size_t (const char *, size_t)"
@@ -1054,6 +1074,15 @@ it.
 Replace the commit in the two files in `.github/workflows/`, and the version beside it. `build.sh`
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
+
+**From v2.1.0 to v2.2.0,** nothing changes that a program sees. The `linters` job finds more, and
+the log names each place:
+
+| What | Where |
+|---|---|
+| [a version for the name of the shared library](#the-name-of-the-shared-library), also in a library under another license | `CITATION.cff` |
+| the names of the files that a release gets | `README.md` and the first part of `UPGRADING.md` |
+| [nothing of `include/` is gone or changed](#what-a-new-version-promises) in a private library too, whose releases no job could read before | `CITATION.cff`, or `COMPATIBLE_CHANGES` in `library.conf` |
 
 **From v2.0.0 to v2.1.0,** nothing changes that a program sees. The jobs find more, and the log
 names each place:
