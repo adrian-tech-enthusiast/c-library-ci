@@ -532,7 +532,7 @@ library has a `src/`. The section names each `.c` file there, and none that is g
 
 The way of one call through the parts belongs there too, but nobody can check that.
 
-The job looks at four more things. A line of the README has at most 100 characters, but for a table,
+The job looks at five more things. A line of the README has at most 100 characters, but for a table,
 a block of code and a link that is longer on its own. Each block of code names its language behind
 the ` ``` `, and an output is `text`: so an example and what it prints look different. A library
 under the GPL or Apache-2.0 has a section `## Contributing`, because both licenses say something
@@ -545,6 +545,20 @@ the same in every library, with any line breaks:
 
 Two blocks of code in one section say it too, when `.github/build.sh` stands on a line of its own
 before the second step.
+
+The fifth thing is the download of the headers. A README that downloads one from
+`raw.githubusercontent.com` downloads each one of `include/`, and no other. A library with one or
+two writes each address out, and one with more has a loop:
+
+```bash
+for header in json json_reader json_status_codes; do
+  sudo curl -fL https://raw.githubusercontent.com/<owner>/libjson/$VERSION/include/$header.h -o /usr/local/include/$header.h
+done
+```
+
+A header that the steps leave out stops each program that includes it, also through another header.
+A name without a file ends the download with an error. Each header keeps its own name. The names of
+a loop can go on in the next line behind a `\`.
 
 ### The license
 

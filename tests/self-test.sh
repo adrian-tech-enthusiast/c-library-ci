@@ -1609,7 +1609,8 @@ case_the_order_of_the_functions() {
 case_the_readme_of_this_repository() {
   local script='';
   cp "$REPOSITORY_PATH/README.md" "$REPOSITORY_PATH/LICENSE" .;
-  expect_no_report readme.sh README.md LICENSE;
+  # Its steps download the headers of other libraries.
+  LIBRARY_NAME=c-library-ci expect_no_report readme.sh README.md LICENSE;
   for script in style forms statements spelling; do
     expect_no_report "$script.sh" README.md;
   done;
@@ -2415,6 +2416,84 @@ case_a_readme_with_the_way_to_build() {
   expect_no_report readme.sh README.md LICENSE;
   printf '%s\n' '# libexample' '## Installation' "${fence}bash" '.github/build.sh   # and its tests' "$fence" 'Then:' "${fence}bash" 'sudo .github/build.sh install' "$fence" > README.md;
   expect_no_report readme.sh README.md LICENSE;
+}
+
+# Function to write a README whose steps have some lines of code. The first one is line 4.
+#
+# Arguments:
+#   $1... - The lines.
+#
+# Usage:
+#   write_steps 'sudo ldconfig';
+write_steps() {
+  local fence='```';
+  printf '%s\n' '# libexample' '## Installation' "${fence}bash" "$@" "$fence" > README.md;
+}
+
+# The steps that download every header: each address written out, or a loop with the names, also
+# over two lines. What a text links to is no download, and an address of another library says
+# nothing about this one.
+case_a_readme_that_downloads_every_header() {
+  local address='https://raw.githubusercontent.com/somebody/libexample/$VERSION/include';
+  local other='https://raw.githubusercontent.com/somebody/libother/$VERSION/include';
+  local target='/usr/local/include';
+  local headers=(include/word.h include/word_copy.h include/word_status_codes.h);
+  drop_license;
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h";
+  expect_no_report readme.sh README.md LICENSE include/word.h;
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL \"$address/word_copy.h\" --output \"$target/word_copy.h\"" \
+    'sudo curl -fL \' "  $address/word_status_codes.h \\" "  -o $target/word_status_codes.h";
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps "curl -fLO $address/word.h -LO $address/word_copy.h -L $address/word_status_codes.h -o $target/word_status_codes.h";
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'for header in word word_copy word_status_codes; do' "  sudo curl -fL $address/\$header.h -o $target/\$header.h" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'for name in word \' '    word_copy word_status_codes; do' "  sudo curl -fL \"$address/\${name}.h\" -o \"$target/\${name}.h\"" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps 'VERSION=v1.0.0; for file in word.h word_copy.h word_status_codes.h' 'do' "  sudo curl -fL $address/\$file -o $target/\$file" 'done';
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+
+  # No download at all, a link in the text, and the header of another library.
+  write_steps 'sudo ldconfig';
+  printf '%s\n' 'Here is an older one:' "$address/old.h" >> README.md;
+  expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL $other/other.h -o $target/other.h";
+  LIBRARY_NAME=libexample expect_no_report readme.sh README.md LICENSE "${headers[@]}";
+}
+
+# The steps of two libraries whose new headers nobody added; a name without a file, in an address
+# and in a loop over two lines; and a header that gets the name of another one.
+case_a_readme_that_leaves_a_header_out() {
+  local address='https://raw.githubusercontent.com/somebody/libexample/$VERSION/include';
+  local target='/usr/local/include';
+  local why='without it, no program compiles that includes it, also through another header.';
+  local gone='out of these steps: include/ has no such file, and the download ends with an error.';
+  local headers=(include/word.h include/word_copy.h include/word_status_codes.h);
+  drop_license;
+  write_steps 'VERSION=v5.8.0' 'sudo curl -fL https://example.invalid/libexample.so -o /usr/local/lib/libexample.so' "sudo curl -fL $address/word.h -o $target/word.h";
+  printf 'README.md:6: download %s in these steps too: %s\n' include/word_copy.h "$why" include/word_status_codes.h "$why" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL \\" "  $address/word_old.h \\" "  -o $target/word_old.h" "sudo curl -fL $address/word_copy.h -o $target/word_copy.h";
+  printf '%s\n' "README.md:4: download include/word_status_codes.h in these steps too: $why" "README.md:5: leave word_old.h $gone" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps 'for header in word word_old word_gone \' '    word_copy; do' "  sudo curl -fL $address/\$header.h -o $target/\$header.h" 'done';
+  printf '%s\n' "README.md:6: download include/word_status_codes.h in these steps too: $why" "README.md:6: leave word_gone.h $gone" "README.md:6: leave word_old.h $gone" > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE "${headers[@]}";
+  write_steps "sudo curl -fL \"$address/word.h\" --output \"$target/word_copy.h\"" "sudo curl -fL $address/word_copy.h -o $target/word.h";
+  printf '%s\n' 'README.md:4: save word.h under its own name, and not as word_copy.h.' 'README.md:5: save word_copy.h under its own name, and not as word.h.' > "$CASE_PATH/expected.txt";
+  expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE include/word.h include/word_copy.h;
+
+  # A library that has no source, and the job itself, where the steps also download a header of
+  # another library.
+  write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL ${address/libexample/libother}/other.h -o $target/other.h";
+  printf '%s\n' "README.md:4: download include/word_copy.h in these steps too: $why" > "$CASE_PATH/expected.txt";
+  LIBRARY_NAME=libexample expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE include/word.h include/word_copy.h;
+  printf '%s\n' '## How it is built' '`example.c` has both functions.' >> README.md;
+  sed -i 's|/word\.h|/example.h|g' README.md;
+  expect passes unit-tests;
+  sed -i 's|/example\.h|/examples.h|g' README.md;
+  expect fails unit-tests "README.md:4: download include/example.h in these steps too: $why";
+  expect_lines unit-tests "README.md:4: leave examples.h $gone" 1;
 }
 
 # The install step alone; both steps in other words; and in blocks of code the build behind the
