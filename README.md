@@ -1055,6 +1055,29 @@ Replace the commit in the two files in `.github/workflows/`, and the version bes
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
+**From v2.0.0 to v2.1.0,** nothing changes that a program sees. The jobs find more, and the log
+names each place:
+
+| What | Where |
+|---|---|
+| [build.sh](example/.github/build.sh) is a new file, which reads the version from the workflow | `.github/` |
+| the answer of a function of the library is looked at, and not thrown away with a `(void)`: `own-answer` | `include/`, `src/` and `tests/`, where a public function may be called so |
+| the size of a block names the variable, as in `sizeof(*values)`, and no type: `size-of-type` | `include/` and `src/` |
+| no `true` or `false` becomes a status: `enum-from-bool` | `include/`, `src/` and `tests/` |
+| what `realloc()` gives goes into another variable first | `include/` and `src/` |
+| [the risky functions](#the-risky-functions) are also those of POSIX and Linux, and those that start threads, with `THREAD_CALLS` for the reason | `library.conf` |
+| [an `#include` without a use](#the-headers-that-a-file-includes), also when a field or a variable of the file has the same name as something in the header | `include/`, `src/` and `tests/` |
+| [nothing of `include/` is gone or changed](#what-a-new-version-promises) in a version with the same main version | `CITATION.cff`, or `COMPATIBLE_CHANGES` in `library.conf` |
+
+These are new, and a library without them changes nothing:
+
+- **`.github/build.sh run <script>`:** [a check of the library itself](#a-script-of-the-library)
+  gets the compiler, the flags and the pins from here
+- **A list of arguments** [that can change places](#arguments-that-can-change-places), and of what
+  is different for a program since the last release, at the end of the `linters` job
+- **All mistakes at once:** the scripts of `unit-tests` run to the end, also when one finds
+  something, and the failed checks of the tests stand above the log
+
 **From v1.33.0 to v2.0.0,** a library gets a new main version itself, because most of these change
 what its programs see. The log names each place:
 
