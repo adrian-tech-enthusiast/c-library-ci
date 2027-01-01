@@ -143,6 +143,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `SPECIAL_EXAMPLES` | the README's examples that [read a file](#the-readmes-examples), or that print something else than the README shows, each with the reason: `"1 reads cities.csv: the reader brings the table; 2 differs: each line has the time"` |
 | `FUNCTION_PREFIXES` | what every public name starts with: `"vector matrix"` for `vector_create()`, `struct matrix_view` and `MATRIX_LIMIT`. Without it, the name of the library without its `lib`: `json` for libjson |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
+| `RULE_EXCEPTIONS` | the functions that break a rule on purpose: `"word_log_text"`. They stand in a header of their own; see [A rule that is broken on purpose](#a-rule-that-is-broken-on-purpose) |
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
 | `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
@@ -449,7 +450,7 @@ the code does:
 | `typedef char *text;` | leave out the `typedef`, so that everybody sees the pointer. The type of a pointer to a function may have a name |
 | `int values[];` as a field | a pointer to a block of its own |
 | `unsigned flag : 1;` | a whole field |
-| `int print(const char *format, ...)` | a function whose parameters gcc can check |
+| `int print(const char *format, ...)` | a function whose parameters gcc can check, or one of `RULE_EXCEPTIONS` |
 | `__attribute__`, `__typeof__`, `__asm__`, `__builtin_...()` and the like | plain C11 |
 
 The log lists every place with its file and line, and what to write there. A question is a function
@@ -485,6 +486,27 @@ sed -i -E 's/\b([a-z0-9_]+_destroy)\(([A-Za-z_][A-Za-z0-9_]*((->|\.)[A-Za-z_][A-
 The other calls change by hand: a call with an index or with another call inside, and each line
 of the function itself, where the object is `*matrix` now. The compiler names every call that was
 forgotten, because a `struct matrix *` is no `struct matrix **`.
+
+#### A rule that is broken on purpose
+
+A function for messages is safer with a `...` than without one, when the compiler compares each
+value with the format. C11 can't ask it to. So libword may have such a function, in the header
+`include/word_rule_exceptions.h` and nowhere else:
+
+```text
+__attribute__((format(printf, 2, 3))) void word_log_text(const char *source, const char *format, ...);
+```
+
+`RULE_EXCEPTIONS="word_log_text"` in `library.conf` names it. One search finds all exceptions, and a
+program that wants plain C11 doesn't include the header. Nothing else is allowed there: no other
+attribute, and no `...` of a function that the setting doesn't name. The source in `src/` that
+defines the function has the `...` too.
+
+The list can't grow in silence. The unit tests job fails for:
+
+- **a function in this header that isn't named,** and a named one that the header doesn't declare
+- **a named function in another header**
+- **a named function without a `...`:** it breaks no rule any more
 
 ### The functions for three types: `.github/types.txt`
 

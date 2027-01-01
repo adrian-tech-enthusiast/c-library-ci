@@ -179,6 +179,7 @@ FAILING_EXAMPLES='';       # The README's examples that end with an error, such 
 SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else than the README shows.
 FUNCTION_PREFIXES='';      # What each public name starts with, such as vector matrix; empty for that of NAME.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
+RULE_EXCEPTIONS='';        # The functions that break a rule on purpose; see exceptions.sh.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
 STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
 STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each with the reason.
@@ -301,7 +302,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -343,6 +344,9 @@ read_settings() {
   read_int_reasons INT_COUNTS count-int;
   if [[ ! "$FUNCTION_PREFIXES" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
     fail "library.conf: FUNCTION_PREFIXES must hold words in snake_case, such as \"vector matrix\".";
+  fi;
+  if [[ ! "$RULE_EXCEPTIONS" =~ ^([a-z][a-z0-9_]*( [a-z][a-z0-9_]*)*)?$ ]]; then
+    fail "library.conf: RULE_EXCEPTIONS must hold names of functions, such as \"logger_log_text\".";
   fi;
   if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
     fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
@@ -1738,6 +1742,7 @@ check_code_style() {
   local header_files=();
   local source_files=();
   local status_name='';
+  local exceptions_header="include/${NAME#lib}_rule_exceptions.h";
   while IFS= read -r -d '' code_file; do
     code_file=${code_file#./};
     code_files+=("$code_file");
@@ -1773,7 +1778,11 @@ check_code_style() {
       fail "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
     fi;
   done;
-  "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
+  "$SCRIPTS_PATH/exceptions.sh" "$RULE_EXCEPTIONS" "$exceptions_header" "${header_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
+  fi;
+  RULE_EXCEPTIONS="$RULE_EXCEPTIONS" EXCEPTIONS_HEADER="$exceptions_header" "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
