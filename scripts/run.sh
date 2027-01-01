@@ -21,7 +21,7 @@
 # .github/library.conf and .github/deps.txt, and treats every library alike.
 #
 # @usage
-#   scripts/run.sh <library folder> [job] [argument]
+#   scripts/run.sh <library folder> [job] [arguments]
 #
 # Jobs:
 #   unit-tests      check the code style, build the library and its tests
@@ -40,12 +40,14 @@
 #   coverage        measure which lines and branches the tests run, and compare
 #                   the others with .github/coverage.txt, and the result with
 #                   the badges; "coverage write" writes the list and the badges
+#   run <script>    run a script of the library in .github/, with the compiler, the
+#                   flags and the pinned libraries of the unit tests
 #   install         copy the built library, its headers and its license into $PREFIX
 #   attach <tag>    attach the built release files and the license to a GitHub release
 #
 # Environment:
 #   MARCH           the CPU to build for: by default this machine's own for the
-#                   unit tests, and x86-64-v2 for the other checks; CI sets
+#                   unit tests and for "run", and x86-64-v2 for the other checks; CI sets
 #                   x86-64-v2 for all
 #   CC              the compiler; gcc by default. The coverage check reads its
 #                   counts with the gcov of the same name, gcov-14 for gcc-14
@@ -66,7 +68,7 @@ JOB_ARGUMENT=${3:-};
 
 # The CPU to build for. The other checks don't use this machine's own:
 # Valgrind stops at an instruction it doesn't know, and a new CPU has some.
-if [ "$JOB" = 'unit-tests' ]; then
+if [ "$JOB" = 'unit-tests' ] || [ "$JOB" = 'run' ]; then
   MARCH=${MARCH:-native};
 else
   MARCH=${MARCH:-x86-64-v2};
@@ -110,8 +112,9 @@ case "$JOB" in
   analyzer) run_analyzer ;;
   linters) run_linters ;;
   coverage) run_coverage "$JOB_ARGUMENT" ;;
+  run) run_library_script "${@:3}" ;;
   install) install_library "${PREFIX:-/usr/local}" ;;
   attach) attach_release_files "$JOB_ARGUMENT" ;;
-  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, thread-sanitizer, valgrind, analyzer, linters, coverage, install or attach." ;;
+  *) fail "unknown job \"$JOB\": use unit-tests, sanitizers, thread-sanitizer, valgrind, analyzer, linters, coverage, run, install or attach." ;;
 esac;
 echo "$NAME: $JOB passed.";
