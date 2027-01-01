@@ -23,9 +23,10 @@
 # - The file compiles without the line, with gcc and with clang. When the file is a
 #   header, each source does too, because one of them may take a name through it.
 #
-# The names of a header are those of its macros, and each word outside of round
-# brackets, with the ones of the headers that it includes itself. Two rules more keep
-# lines that have a reason:
+# The names of a header are those of its macros, and each word outside of brackets, with
+# the ones of the headers that it includes itself. So a parameter, a field of a struct and
+# a variable of an inline function are none: most files have a word such as count. The
+# constants of an enum are names. Two rules more keep lines that have a reason:
 # - A public header may pass on the headers of this library and of others to its
 #   callers, so only its system headers are looked at.
 # - size_t and NULL come with many system headers. For one other than <stddef.h>, they
@@ -167,21 +168,24 @@ list_words() {
   grep -oE '[A-Za-z_][A-Za-z0-9_]*' | sort -u | comm -23 - <(printf '%s\n' "${C_WORDS[@]}" | sort -u);
 }
 
-# Function to take the parameters out of a text: each pair of brackets with what is in
-# it, from the inside to the outside. Two kinds of brackets hold a name, and only the
-# brackets themselves go:
+# Function to take out of a text what stands in brackets: the parameters, and then the
+# fields of each struct and the code of each function, from the inside to the outside.
+# Three kinds of brackets hold a name, and only the brackets themselves go:
 # - those that start with a *, as in int (*compare)(int a);
-# - those with others right behind them, as in int (compare)(int a).
+# - those with others right behind them, as in int (compare)(int a);
+# - those of an enum, which hold its constants.
 #
 # It reads the text, and prints it on one line.
 #
 # Usage:
-#   remove_parameters < text.txt;
-remove_parameters() {
+#   remove_brackets < text.txt;
+remove_brackets() {
   local starts_with_star='s/\(\*([^()]*)\)/ \1 /g';
   local stands_before_others='s/\(([^()]*)\)([[:space:]]*\()/ \1 \2/g';
   local holds_parameters='s/\([^()]*\)/ /g';
-  tr '\n' ' ' | sed -E ":again; $starts_with_star; $stands_before_others; $holds_parameters; t again";
+  local holds_constants='s/(^|[^A-Za-z0-9_])(enum[[:space:]]*[A-Za-z0-9_]*[[:space:]]*)\{([^{}]*)\}/\1\2 \3 /g';
+  local holds_fields='s/\{[^{}]*\}/ /g';
+  tr '\n' ' ' | sed -E ":again; $starts_with_star; $stands_before_others; $holds_parameters; t again; :braces; $holds_constants; $holds_fields; t braces";
   echo;
 }
 
@@ -195,7 +199,7 @@ list_declared_names() {
   local text='';
   text=$(cat);
   {
-    grep -v '^#' <<< "$text" | remove_parameters;
+    grep -v '^#' <<< "$text" | remove_brackets;
     sed -nE 's/^#define ([A-Za-z_0-9]+).*/\1/p' <<< "$text";
   } | list_words;
 }

@@ -813,9 +813,10 @@ A line `#include` in a comment is no line of the file, and nobody looks for its 
 
 The job looks at the [examples of the README](#the-readmes-examples) in the same way.
 
-The check may miss a line without a use, because a word of the file can be a name of the header by
-accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it
-is.
+A header's names are its macros, types, functions and variables, and the constants of its enums. A
+field of a struct and a parameter are none. The check may still miss a line without a use, because a
+word of the file can be a name of the header by accident. It stops with the reason when a header
+can't be read, or when a file doesn't compile as it is.
 
 ### The coverage: `.github/coverage.txt`
 
