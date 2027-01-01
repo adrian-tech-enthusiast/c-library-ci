@@ -1089,6 +1089,16 @@ Replace the commit in the two files in `.github/workflows/`, and the version bes
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
+**From v2.2.0 to v2.3.0,** nothing changes that a program sees. The jobs find more, and the log
+names each place:
+
+| What | Where |
+|---|---|
+| [a link to a release](#libraries-it-needs-githubdepstxt) has the same version in its text and its address, and a library of `deps.txt` has the version that stands there | `README.md` |
+| [a yes or no in a doc comment](#the-code-style) is "true" or "false", and no 1 or 0 | `include/`, `src/`, `tests/` and the examples of `README.md` |
+| the type of a pointer to a function in its `@var` is the one of the field | `include/`, `src/` and `tests/` |
+| [a name that asks for a yes or no](#what-the-linters-look-for) has no status as its answer: `question-enum` | `include/`, `src/` and `tests/` |
+
 **From v2.1.0 to v2.2.0,** nothing changes that a program sees. The `linters` job finds more, and
 the log names each place:
 
