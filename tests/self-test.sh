@@ -850,7 +850,9 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.';
   expect fails unit-tests 'include/wrong_style.h:1: start the file with a block that has @file';
   expect fails unit-tests 'include/wrong_style.h:6: put an empty line above this comment, as between two fields.';
-  expect_lines unit-tests 'wrong_style' 43;
+  expect fails unit-tests 'src/wrong_style.c:35: write the whole statement on one line.';
+  expect fails unit-tests 'README.md: name src/wrong_style.c in the section "## How it is built", and say what it does.';
+  expect_lines unit-tests 'wrong_style' 45;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -2659,7 +2661,8 @@ case_the_memory_limit() {
   export MEMORY_LIMIT=1;
   expect_failures 'unit-tests sanitizers valgrind coverage' 'It had at most 1 GB of memory.';
   expect_lines sanitizers 'PASS: 2 GB of memory' 1;
-  expect_lines sanitizers 'FAIL: 2 GB of memory' 1;
+  # Once among the failed checks, and once among the last lines of the tests.
+  expect_lines sanitizers 'FAIL: 2 GB of memory' 2;
   export MEMORY_LIMIT=1.5;
   expect_failures "$CHECKS" 'MEMORY_LIMIT must be';
 }
