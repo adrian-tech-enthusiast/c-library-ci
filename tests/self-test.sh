@@ -1223,6 +1223,8 @@ case_a_function_that_ends_the_life_of_an_object() {
     '/** {@inheritdoc} */' 'void example_destroy_all(struct example_thing *thing);' '' \
     '/** {@inheritdoc} */' 'void example_nodestroy(struct example_thing *thing);' '' \
     '/** {@inheritdoc} */' 'static inline void example_thing_reset(struct example_thing *thing) {' '  example_old_destroy(thing);' '}' '' \
+    '/** {@inheritdoc} */' 'bool example_probe_destroy(struct example_thing **thing);' '' \
+    '/** {@inheritdoc} */' 'static inline bool example_pair_reset(struct example_pair *pair) {' '  return example_probe_destroy(&pair->thing);' '}' '' \
     '/** A field is no function. */' 'struct example_hooks {' '  example_hook_function *on_destroy;' '};' >> include/things.h;
   expect_no_report statements.sh include/things.h;
   printf '%s\n' '' '/** {@inheritdoc} */' 'void example_old_destroy(struct example_thing *thing);' '' \
@@ -1230,8 +1232,9 @@ case_a_function_that_ends_the_life_of_an_object() {
     '/** {@inheritdoc} */' 'void example_late_destroy(bool is_deep, struct example_thing **thing);' '' \
     '/** {@inheritdoc} */' 'void example_whole_destroy(void);' '' \
     '/** {@inheritdoc} */' 'void example_fixed_destroy(struct example_thing *const thing);' '' \
+    '/** {@inheritdoc} */' 'void example_twice_fixed_destroy(struct example_thing **const thing);' '' \
     '/** {@inheritdoc} */' 'struct example_thing *example_next_destroy(struct example_thing *thing, struct example_thing **next);' >> include/things.h;
-  printf "include/things.h:%s() $rule\\n" '32: example_old_destroy' '35: example_value_destroy' '38: example_late_destroy' '41: example_whole_destroy' '44: example_fixed_destroy' '47: example_next_destroy' > "$CASE_PATH/expected.txt";
+  printf "include/things.h:%s() $rule\\n" '40: example_old_destroy' '43: example_value_destroy' '46: example_late_destroy' '49: example_whole_destroy' '52: example_fixed_destroy' '55: example_twice_fixed_destroy' '58: example_next_destroy' > "$CASE_PATH/expected.txt";
   expect_report statements.sh "$CASE_PATH/expected.txt" include/things.h;
   cp include/things.h src/things.h;
   cp include/things.h tests/things.h;

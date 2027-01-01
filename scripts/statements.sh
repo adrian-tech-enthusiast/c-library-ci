@@ -1262,7 +1262,8 @@ find_statuses() {
 # Function to find each function of include/ that ends the life of an object, and takes the
 # object itself: void matrix_destroy(struct matrix *matrix). The caller's variable still holds the
 # address afterwards, and a second call works on memory that is gone. With the address of that
-# variable, the function sets it to NULL.
+# variable, the function sets it to NULL. The name of the parameter stands right behind the two
+# stars, so "struct matrix **const matrix" is reported too.
 #
 # Arguments:
 #   $1 - The file.
@@ -1280,8 +1281,12 @@ find_destroy_functions() {
     if [[ ! "${CODE_TEXTS[index]}" =~ $DESTROY_NAME_PATTERN || "${CODE_TEXTS[index + 1]}" != '(' ]]; then
       continue;
     fi;
-    # A declaration has its type before the name, which ends with a word or a star. A call has none.
+    # A declaration has its type before the name, which ends with a word or a star. A call has
+    # none, but for the one whose answer a function gives back.
     if [[ "${CODE_KINDS[index - 1]}" != 'word' && "${CODE_TEXTS[index - 1]}" != '*' ]]; then
+      continue;
+    fi;
+    if [ "${CODE_TEXTS[index - 1]}" = 'return' ]; then
       continue;
     fi;
     # The first parameter ends with two stars and its name.
