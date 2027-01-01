@@ -297,6 +297,7 @@ check_downloads() {
   local suffix=".so.${INSTALLED_VERSION%%.*}";
   local name='';
   local link='';
+  local link_pattern='';
   local index=0;
   if [ -z "$INSTALLED_VERSION" ]; then
     return;
@@ -304,9 +305,11 @@ check_downloads() {
   for index in "${!DOWNLOAD_LINES[@]}"; do
     name=${DOWNLOADED_NAMES[index]};
     link="sudo ln -sf $name$suffix /usr/local/lib/$name.so";
+    # The link has the plain name of the same library, in whatever folder, and ends its line.
+    link_pattern="ln -sf $name${suffix//./\\.} ([^[:space:]]*/)?$name\\.so"$'\n';
     if ! names_only "${DOWNLOAD_TEXTS[index]}" "$name" "$suffix"; then
       report "$README:${DOWNLOAD_LINES[index]}" "the release has the file $name$suffix: download that one, under that name, and make the link for the build of a program: \"$link\".";
-    elif [[ "$README_TEXT" != *"ln -sf $name$suffix "* ]]; then
+    elif [[ ! "$README_TEXT" =~ $link_pattern ]]; then
       report "$README:${DOWNLOAD_LINES[index]}" "make the link for the build of a program behind the download: \"$link\".";
     fi;
   done;

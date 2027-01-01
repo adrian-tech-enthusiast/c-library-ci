@@ -4638,13 +4638,22 @@ case_the_download_of_a_shared_library() {
   done;
   sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3|" README.md;
   expect passes unit-tests;
-  # The link: none, and one to another number.
+  # The link: none, one to another number, and one under the name of another library or of
+  # another version.
   sed -i "s|^   $link\$|   sudo ldconfig|" README.md;
   expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
-  sed -i "s|^   sudo ldconfig\$|   sudo ln -sf libexample.so.31 /usr/local/lib/libexample.so|" README.md;
-  expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  for download in 'libexample.so.31 /usr/local/lib/libexample.so' 'libexample.so.3 /usr/local/lib/libother.so' 'libexample.so.3 /usr/local/lib/libexample.so.4' \
+    'libexample.so.3 /usr/local/lib/libexample_so' 'libexample.so.3 /usr/local/lib/otherlibexample.so' 'libexampleXso.3 /usr/local/lib/libexample.so'; do
+    sed -i "s|^   sudo l[dn].*|   sudo ln -sf $download|" README.md;
+    expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  done;
+  # The link may stand in another folder, or where the steps are.
+  for download in 'libexample.so.3 /opt/lib/libexample.so' 'libexample.so.3 libexample.so'; do
+    sed -i "s|^   sudo ln -sf .*|   sudo ln -sf $download|" README.md;
+    expect passes unit-tests;
+  done;
   # A library for tests is a file of its own, and a README without a version is left alone.
-  sed -i "s|^   sudo ln -sf libexample.so.31 .*|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
+  sed -i "s|^   sudo ln -sf libexample.so.3 libexample.so\$|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
   expect fails unit-tests 'README.md:76: the release has the file libexample_test.so.3: download that one';
   expect_lines unit-tests 'the release has the file' 1;
   sed -i '/^   VERSION=v3.1.0$/d' README.md;

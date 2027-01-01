@@ -50,9 +50,13 @@ Beside the file stands a link without the version, `libjson.so`, which the build
   started, and called functions that had changed.
 - **Two main versions can stand side by side** in one folder. The link leads to the one that was
   installed last.
+- **A program that was built before the files had a number has to be built again.** It asks for the
+  plain name, which is the link now, and so it starts with whatever main version was installed
+  last.
 - **The version comes from `CITATION.cff`,** which names the next release. A pin has it in its tag,
   and a pin on the branch `next` in its own `CITATION.cff`. A library without a version that the
-  scripts can read keeps the name without a number.
+  scripts can read keeps the name without a number. A library under another license has no
+  `CITATION.cff`, and gets the number by having one.
 - **`.github/build.sh install` copies the file and makes the link.** A release holds the file only,
   because it can hold no link.
 
@@ -66,7 +70,8 @@ sudo ln -sf libjson.so.5 /usr/local/lib/libjson.so
 
 In a library under Apache-2.0, the unit tests job reads these lines. It refuses a download of
 `libjson.so` without the number, a number that isn't the first one of the line `VERSION=v5.3.0`
-above them, and steps without the link.
+above them, and steps without the link. The line of the link ends with the plain name of the same
+library.
 
 ### The calls inside a library
 
