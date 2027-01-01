@@ -22,7 +22,7 @@
  * @return int
  *   A number.
  */
-static int example_do_much(struct example_list *list, char *text, int count) {
+static int do_much(struct example_list *list, char *text, int count) {
   int total = example_sum(example_count(list), count);
   total = example_sum(total,
     count);
@@ -63,7 +63,7 @@ static int example_do_much(struct example_list *list, char *text, int count) {
 /**
  * Do too much for one function.
  */
-static void example_do_too_much(void) {
+static void do_too_much(void) {
   example_step(1);
   example_step(2);
   example_step(3);
@@ -126,7 +126,7 @@ static void example_do_too_much(void) {
  * @return int
  *   1 when they are, otherwise 0.
  */
-static int example_all_positive(const int *numbers) {
+static int all_positive(const int *numbers) {
   if (numbers[0] > 0 && numbers[1] > 0 && numbers[2] > 0 && numbers[3] > 0) {
     return 1;
   }
@@ -144,7 +144,7 @@ static int example_all_positive(const int *numbers) {
  * @return int
  *   The sum.
  */
-static int example_add_pairs(size_t (*next)(void *), int *values) {
+static int add_pairs(size_t (*next)(void *), int *values) {
   const int pairs[][2] = {
     {1, 2}, // The first pair.
     {3, 4},
@@ -162,7 +162,7 @@ static int example_add_pairs(size_t (*next)(void *), int *values) {
     default:
       total = 3;
   }
-  if (!example_all_positive(values)) {
+  if (!all_positive(values)) {
     fprintf(stderr, "Error: a value isn't positive.\n");
     return 1;
   }

@@ -1,16 +1,16 @@
 // Doubles a value.
-static int example_double(int value) {
+static int double_value(int value) {
   return 2 * value;
 }
 
-static int example_half(int value) {
+static int halve(int value) {
    return value / 2;
 }
 
 /**
  * {@inheritdoc}
  */
-static int example_layout(char* text, double number) {
+static int show_layout(char* text, double number) {
   if(text == NULL) return 1;
   int whole = (int) number;
   if (whole > 1) return whole;
@@ -32,7 +32,7 @@ static int example_layout(char* text, double number) {
  * @return int
  *   Always 1.
  */
-static int example_first(void)
+static int first(void)
 {
   //Nothing to add.
   return 1;
@@ -44,7 +44,7 @@ static int example_first(void)
  * @return int
  *   The number of threads.
  */
-static int example_threads(void) {
+static int threads(void) {
   int count = 0;
   #pragma omp parallel
   {
@@ -72,7 +72,7 @@ static const int example_pairs[] = { 1, 2 };
  * @return int
  *   The first pair.
  */
-static int example_first_pair(void) {
+static int first_pair(void) {
   /**
    * Read it.
    */

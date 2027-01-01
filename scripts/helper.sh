@@ -177,7 +177,7 @@ INT_COUNTS='';             # The parameters and fields that may count in an int,
 QUERY_EXCEPTIONS='';       # Both, as queries.sh wants them.
 FAILING_EXAMPLES='';       # The README's examples that end with an error, such as 2.
 SPECIAL_EXAMPLES='';       # The ones that read a file, or print something else than the README shows.
-FUNCTION_PREFIXES='';      # What each public function starts with, such as vector matrix.
+FUNCTION_PREFIXES='';      # What each public name starts with, such as vector matrix; empty for that of NAME.
 ALLOWED_NAMES='';          # The names that can't follow the rule.
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
 STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
@@ -347,6 +347,7 @@ read_settings() {
   if [[ ! "$LONGEST_FUNCTION" =~ ^([1-9]|[1-4][0-9]|50)$ ]]; then
     fail "library.conf: LONGEST_FUNCTION must hold a number from 1 to 50.";
   fi;
+  FUNCTION_PREFIXES=${FUNCTION_PREFIXES:-${NAME#lib}};
   STATUS_HEADER=${STATUS_HEADER:-${NAME#lib}_status_codes.h};
   if [[ ! "$STATUS_HEADER" =~ $STATUS_HEADER_PATTERN ]]; then
     fail "library.conf: STATUS_HEADER must hold the header of include/ with the library's statuses, such as \"state_machine_status_codes.h\".";

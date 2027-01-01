@@ -1,0 +1,23 @@
+include/public_names.h:24: after_a_function is a public struct: start it with a prefix of the library, page word.
+include/public_names.h:25: LIMIT is a public macro: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:26: WORDLIMIT is a public macro: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:27: WORD is a public macro: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:28: small_limit is a macro: write it in capitals.
+include/public_names.h:30: SECOND_LIMIT is a public macro: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:32: thirdLimit has capitals and small letters: write it in snake_case.
+include/public_names.h:34: word is a public function: start it with a prefix of the library, page word.
+include/public_names.h:35: wordy is a public struct: start it with a prefix of the library, page word.
+include/public_names.h:36: my_word is a public struct: start it with a prefix of the library, page word.
+include/public_names.h:37: item is a public struct: start it with a prefix of the library, page word.
+include/public_names.h:38: inner is a public struct: start it with a prefix of the library, page word.
+include/public_names.h:38: INNER_FIRST is a public value of an enum: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:39: value is a public union: start it with a prefix of the library, page word.
+include/public_names.h:40: kind is a public enum: start it with a prefix of the library, page word.
+include/public_names.h:40: SHORT_KIND is a public value of an enum: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:40: LONG_KIND is a public value of an enum: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:40: word_small is a value of an enum: write it in capitals.
+include/public_names.h:41: later is a public enum: start it with a prefix of the library, page word.
+include/public_names.h:42: PLACE_ONE is a public value of an enum: start it with a prefix of the library, PAGE WORD.
+include/public_names.h:43: size_of_all is a public type: start it with a prefix of the library, page word.
+include/public_names.h:44: triple is a public type: start it with a prefix of the library, page word.
+include/public_names.h:45: other_triple is a public type: start it with a prefix of the library, page word.
