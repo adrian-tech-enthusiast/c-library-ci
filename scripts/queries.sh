@@ -63,6 +63,8 @@ CALLBACK_PATTERN='^[^(]* \(\*';
 INT_CALLBACK_PATTERN='^[a-z ]*int \(\*+([A-Za-z0-9_]+)';
 # A number that is written there, and not one that a macro stands for.
 NUMBER_PATTERN='^([0-9][0-9A-Za-z]*)';
+# The size of a type, such as sizeof(double).
+SIZE_PATTERN='^(sizeof *\([^)]*\))';
 # A variable, a field or a call that stands in a condition, without what the call gets.
 VALUE_PATTERN='^(\**[A-Za-z0-9_.>-]+)(\(?)';
 
@@ -203,6 +205,7 @@ print_name() {
       call='()';
       ;;
     *-from-number) pattern=$NUMBER_PATTERN ;;
+    size-of-type) pattern=$SIZE_PATTERN ;;
     *) call='()' ;;
   esac;
   if [[ "$code" =~ $pattern ]]; then

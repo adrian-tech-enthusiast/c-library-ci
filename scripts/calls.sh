@@ -42,16 +42,17 @@
 # Each byte is a character.
 export LC_ALL=C;
 
-# The functions of each job. Its name is the setting that allows them.
+# The functions of each job. Its name is the setting that allows them. First come those of C11, then those of POSIX.
 declare -A JOB_FUNCTIONS=(
-  [MEMORY_CALLS]='malloc calloc realloc aligned_alloc free'
-  [FILE_CALLS]='fopen freopen fclose remove rename tmpfile tmpnam mkdir stat opendir readdir'
-  [STREAM_CALLS]='fread fgets fgetc getc getchar ungetc fwrite fputs fputc putc fseek ftell fgetpos fsetpos'
-  [MESSAGE_CALLS]='printf fprintf vprintf vfprintf puts putchar perror'
+  [MEMORY_CALLS]='malloc calloc realloc aligned_alloc free posix_memalign reallocarray mmap munmap'
+  [FILE_CALLS]='fopen freopen fclose remove rename tmpfile tmpnam mkdir stat opendir readdir open openat creat close fdopen fileno unlink rmdir link symlink readlink realpath lstat fstat chmod truncate ftruncate fsync fdatasync flock lockf fcntl mkstemp mkdtemp closedir scandir'
+  [STREAM_CALLS]='fread fgets fgetc getc getchar ungetc fwrite fputs fputc putc fseek ftell fgetpos fsetpos read write pread pwrite lseek getline getdelim fseeko ftello'
+  [MESSAGE_CALLS]='printf fprintf vprintf vfprintf puts putchar perror dprintf vdprintf'
   [NUMBER_CALLS]='strtod strtof strtold strtol strtoll strtoul strtoull strtoimax strtoumax'
-  [RANDOM_CALLS]='rand srand'
-  [CLOCK_CALLS]='time clock localtime gmtime mktime timespec_get'
-  [SURROUNDINGS_CALLS]='getenv setlocale'
+  [RANDOM_CALLS]='rand srand rand_r drand48 lrand48 getrandom getentropy'
+  [CLOCK_CALLS]='time clock localtime gmtime mktime timespec_get clock_gettime clock_getres gettimeofday localtime_r gmtime_r'
+  [SURROUNDINGS_CALLS]='getenv setlocale setenv unsetenv putenv localeconv newlocale uselocale sysconf getcwd chdir umask getpid gethostname uname isatty getrlimit setrlimit sigaction sigprocmask dup dup2 pipe fork execv execve execvp execl execlp popen pclose waitpid kill'
+  [THREAD_CALLS]='thrd_create thrd_join thrd_detach pthread_create pthread_join pthread_detach'
 );
 # What to do without such a function.
 declare -A JOB_ADVICE=(
@@ -62,7 +63,8 @@ declare -A JOB_ADVICE=(
   [NUMBER_CALLS]='take libstr'
   [RANDOM_CALLS]='take libprng'
   [CLOCK_CALLS]='take libdatetime, or let the program give the time'
-  [SURROUNDINGS_CALLS]='let the program give the value'
+  [SURROUNDINGS_CALLS]='leave that to the program, or let it give the value'
+  [THREAD_CALLS]='take libparallel'
 );
 # The functions for nobody, not even for a test, and what to do instead.
 declare -A BANNED_FUNCTIONS=(

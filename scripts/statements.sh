@@ -51,6 +51,8 @@ declare -A NOT_CALLS=(
   [volatile]=1 [restrict]=1 [static]=1 [extern]=1 [inline]=1 [struct]=1
   [union]=1 [enum]=1
 );
+# What gives a larger block for an old one, which it frees only when it works. The block comes first.
+RESIZING_FUNCTIONS='realloc reallocarray allocator_resize allocator_make_room';
 # A name that stands for one value: a macro, a value of an enum, or a word of <stdbool.h>.
 CONSTANT_PATTERN='^([A-Z][A-Z0-9_]*|true|false)$';
 # A status of the library is an enum of include/ with such a name.
@@ -424,8 +426,8 @@ find_call_names() {
   done;
 }
 
-# Function to tell whether the result of realloc() goes where its first argument
-# was.
+# Function to tell whether the result of a call goes where its first argument was, as in
+# text = realloc(text, 20).
 #
 # Arguments:
 #   $1 - The index of the ( of the call.
@@ -449,8 +451,8 @@ loses_old_block() {
   done;
 }
 
-# Function to find each call inside another call, and each realloc() that loses its
-# block when it fails.
+# Function to find each call inside another call, and each call for a larger block that loses the
+# old one when it fails.
 #
 # Usage:
 #   find_calls;
@@ -465,8 +467,8 @@ find_calls() {
   for number in "${!calls[@]}"; do
     index=${calls[number]};
     name=${CALL_NAMES[index]};
-    if [ "$name" = 'realloc' ] && loses_old_block "$index"; then
-      report "${CODE_LINES[index]}" 'keep the old pointer until realloc() has worked: give the result another name.';
+    if [[ " $RESIZING_FUNCTIONS " == *" $name "* ]] && loses_old_block "$index"; then
+      report "${CODE_LINES[index]}" "keep the old pointer until $name() has worked: give the result another name.";
     fi;
 
     # The calls that start before this one ends are inside it.

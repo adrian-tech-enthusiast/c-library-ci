@@ -58,7 +58,7 @@ unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF G
 export TEST_SECONDS=120;
 
 # The settings that allow the risky functions of a job.
-EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
+EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS THREAD_CALLS';
 
 # The files that the repository has. A new kind is added here when it is no script.
 KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf|cff)|^\.gitignore|^LICENSE|^NOTICE)$';
@@ -1919,6 +1919,27 @@ case_an_answer_that_the_library_throws_away() {
   expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/check_all.c -- -std=c11;
 }
 
+# A sizeof with a type is a mistake where the result goes into a variable.
+case_a_size_that_names_a_type() {
+  cp "$REPOSITORY_PATH/tests/data/sizes.c" src/sizes.c;
+  mkdir -p other;
+  printf '%s\n' '#include <stddef.h>' 'void* allocator_allocate(size_t count, size_t size);' 'void* allocator_allocate_zeroed(size_t count, size_t size);' 'void* allocator_resize(void *block, size_t count, size_t size);' 'void keep(double *first, char *text, size_t size);' > other/allocator.h;
+  expect_report queries.sh "$REPOSITORY_PATH/tests/data/sizes.txt" '' '' src/sizes.c -- -std=c11 -Iother;
+}
+
+# The block that a call makes larger is lost when its result goes where the block was.
+case_a_block_that_a_failed_call_loses() {
+  local name='';
+  for name in realloc reallocarray allocator_resize allocator_make_room; do
+    printf '%s\n' '/** Make a text longer. */' 'char* make_longer(const char *word, size_t length) {' '  char *text = copy_word(word);' "  text = $name(text, length, 1);" '  return text;' '}' > src/longer.c;
+    echo "src/longer.c:4: keep the old pointer until $name() has worked: give the result another name." > "$CASE_PATH/expected.txt";
+    expect_report statements.sh "$CASE_PATH/expected.txt" src/longer.c;
+    replace src/longer.c "  text = $name" "  char *longer_text = $name";
+    replace src/longer.c '  return text;' '  return longer_text;';
+    expect_no_report statements.sh src/longer.c;
+  done;
+}
+
 # clang-query ends well when a file has a mistake, or when it doesn't know a flag.
 case_a_file_that_clang_query_cannot_read() {
   local line='';
@@ -2364,6 +2385,16 @@ case_the_risky_functions() {
   for job in $EVERY_JOB; do
     grep -v "into $job," "$REPOSITORY_PATH/tests/data/risky-calls.txt" > "$CASE_PATH/expected.txt";
     expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/risky_calls.c;
+  done;
+  # The same for those that C11 does not have, and for those of a thread.
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" src/system_calls.c;
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" tests/system_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/system-calls.txt" source '' src/system_calls.c;
+  expect_no_report calls.sh source "$EVERY_JOB" src/system_calls.c;
+  expect_no_report calls.sh source '' tests/system_calls.c;
+  for job in $EVERY_JOB; do
+    grep -v "into $job," "$REPOSITORY_PATH/tests/data/system-calls.txt" > "$CASE_PATH/expected.txt";
+    expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/system_calls.c;
   done;
 }
 
