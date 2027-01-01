@@ -141,7 +141,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `THREADS` | `"yes"` when the library or its tests start threads, which turns on the job [`thread-sanitizer`](#two-threads-at-the-same-memory) |
 | `FAILING_EXAMPLES` | the README's examples that end with an error, by number: `"2"` for the second one, when it reads a file that the user has to bring |
 | `SPECIAL_EXAMPLES` | the README's examples that [read a file](#the-readmes-examples), or that print something else than the README shows, each with the reason: `"1 reads cities.csv: the reader brings the table; 2 differs: each line has the time"` |
-| `FUNCTION_PREFIXES` | what every public function and every public function type starts with: `"vector matrix"` for `vector_create()` and `matrix_mul()`. Without it, the prefixes aren't checked |
+| `FUNCTION_PREFIXES` | what every public name starts with: `"vector matrix"` for `vector_create()`, `struct matrix_view` and `MATRIX_LIMIT`. Without it, the name of the library without its `lib`: `json` for libjson |
 | `ALLOWED_NAMES` | the names that can't follow the rule below, such as one that another library asks for |
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
@@ -329,13 +329,23 @@ Two endings say what a name stands for:
 - **A function that several files of the library share has `_internal_` behind the prefix:**
   `csv_internal_read_cell()`. A header in `src/` declares it. A public function and a `static` one
   leave the word out. A library without `src/` can't hide a function, so there the headers in
-  `include/` may have the word: it tells a caller to leave the function alone. The check needs
-  `FUNCTION_PREFIXES` for the place of the word.
+  `include/` may have the word: it tells a caller to leave the function alone.
 
 **A `static` function in a `.c` file begins without the prefix of the library:** `read_cell()`, and
 not `csv_read_cell()`. So a reader of a call sees which function a program can call too, which one
-the files of `src/` share, and which one stands in the same file. This check needs
-`FUNCTION_PREFIXES` too.
+the files of `src/` share, and which one stands in the same file.
+
+**Each public name starts with a prefix of the library.** A program that includes a header gets
+every name in it, and C has one place for the names of all headers. Two libraries with a `struct
+pair` or a `MAX_LENGTH` can't be used together. So the prefix stands before a function, a struct, a
+union, an enum, the name that a `typedef` makes, a macro and each value of an enum. It is the
+library's name without `lib`, or what `FUNCTION_PREFIXES` says. Some names are left alone:
+
+- **A type that is the prefix itself:** `struct json` in libjson.
+- **A name that a header only uses,** such as `FILE` or a struct of another library.
+- **What stands in the braces of a function:** nobody outside sees it.
+- **The guard of a header, and the macro that `word_analyzer.h` sets for `word.h`:** both have the
+  name of the file.
 
 A name that has to stay, because the users of the library call it, goes into `ALLOWED_NAMES`.
 

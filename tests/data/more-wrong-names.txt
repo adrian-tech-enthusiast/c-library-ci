@@ -3,16 +3,29 @@ include/more_wrong_names.h:8: small_letters is a macro: write it in capitals.
 include/more_wrong_names.h:9: Mixed_Letters is a macro: write it in capitals.
 include/more_wrong_names.h:12: otherOutside has capitals and small letters: write it in snake_case.
 include/more_wrong_names.h:13: lineAfter has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:15: LONG_MACRO is a public macro: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:16: innerName has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:18: HASHES is a public macro: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:18: betweenHashes has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:19: HASH_LINE is a public macro: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:20: inTheMacro has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:21: LAST_MACRO is a public macro: start it with a prefix of the library, MORE MOST.
+include/more_wrong_names.h:27: color is a public enum: start it with a prefix of the library, more most.
+include/more_wrong_names.h:27: RED is a public value of an enum: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:27: Green is a value of an enum: write it in capitals.
+include/more_wrong_names.h:27: BLUE is a public value of an enum: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:27: other is a value of an enum: write it in capitals.
+include/more_wrong_names.h:28: FIRST_OF_NAMELESS is a public value of an enum: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:28: second_of_nameless is a value of an enum: write it in capitals.
 include/more_wrong_names.h:29: Tint is the name of a type, after "enum": write it in snake_case.
 include/more_wrong_names.h:30: next_shade is a public function: start it with a prefix of the library, more most.
 include/more_wrong_names.h:30: Upper has capitals and small letters: write it in snake_case.
+include/more_wrong_names.h:31: shade is a public enum: start it with a prefix of the library, more most.
+include/more_wrong_names.h:31: LIGHT is a public value of an enum: start it with a prefix of the library, MORE MOST.
+include/more_wrong_names.h:31: DARK is a public value of an enum: start it with a prefix of the library, MORE MOST.
+include/more_wrong_names.h:32: IN_PARENTHESES is a public value of an enum: start it with a prefix of the library, MORE MOST.
 include/more_wrong_names.h:32: after_a_comma is a value of an enum: write it in capitals.
+include/more_wrong_names.h:34: after_an_enum is a public struct: start it with a prefix of the library, more most.
 include/more_wrong_names.h:35: Both is the name of a type, after "union": write it in snake_case.
 include/more_wrong_names.h:36: BOTH is a function or a variable: write it in snake_case.
 include/more_wrong_names.h:37: PAIR_POINTER is a function or a variable: write it in snake_case.

@@ -2278,16 +2278,37 @@ case_a_function_without_the_prefix() {
   add_code include/example.h one-public-function.h;
   allow_ints example_add example_apply run;
   expect passes 'coverage write';
-  expect fails unit-tests 'write a static function, not a macro with parameters.';
-  expect_lines unit-tests 'start it with' 0;
+  # Without the setting, the prefix is the name of the library.
+  expect fails unit-tests 'twice is a public function: start it with a prefix of the library, example.';
+  expect_lines unit-tests 'REPEAT is a public macro: start it with a prefix of the library, EXAMPLE.' 1;
+  expect_lines unit-tests 'start it with' 2;
   echo 'FUNCTION_PREFIXES="other example"' >> .github/library.conf;
   expect_failures 'unit-tests' 'twice is a public function: start it with a prefix of the library, other example.';
-  expect_lines unit-tests 'start it with' 1;
+  expect_lines unit-tests 'start it with' 2;
   # A prefix is a whole word.
   replace .github/library.conf 'other example' 'example twic';
   expect fails unit-tests 'twice is a public function';
+  sed -i -e 's/ twice(/ example_twice(/' -e 's/define REPEAT(/define EXAMPLE_REPEAT(/' include/example.h;
+  expect fails unit-tests 'write a static function, not a macro with parameters.';
+  expect_lines unit-tests 'start it with' 0;
   replace .github/library.conf 'example twic' 'Example';
   expect_failures "$CHECKS" 'FUNCTION_PREFIXES must hold words in snake_case';
+}
+
+# A program that includes a header gets each name in it. What a header only uses can belong to
+# another library, and what stands in a function belongs to the function.
+case_a_public_name_without_the_prefix() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  cp "$data_path/public-names.h" include/public_names.h;
+  expect_report names.sh "$data_path/public-names.txt" '' 'page word' include/public_names.h;
+  cp "$data_path/public-names.h" src/public_names.h;
+  expect_report names.sh "$data_path/public-names-of-src.txt" '' 'page word' src/public_names.h;
+  # The macro for the analyzer has the name of its header.
+  printf '%s\n' '#ifndef READER_ANALYZER_H' '#define READER_ANALYZER_H' '#define READER_FOR_ANALYZER' '#include "reader.h"' '#endif // READER_ANALYZER_H' > include/reader_analyzer.h;
+  expect_no_report names.sh '' 'word' include/reader_analyzer.h;
+  mv include/reader_analyzer.h include/writer_analyzer.h;
+  echo 'include/writer_analyzer.h:3: READER_FOR_ANALYZER is a public macro: start it with a prefix of the library, WORD.' > "$CASE_PATH/expected.txt";
+  expect_report names.sh "$CASE_PATH/expected.txt" '' 'word' include/writer_analyzer.h;
 }
 
 # A type of a function is no function. Its name stands in "(*name)" or before the
@@ -2349,6 +2370,7 @@ expect_hidden_calls() {
 # For each job, one function behind a macro and one behind a pointer.
 case_the_calls_that_the_source_hides() {
   sed -i '/_CALLS=/d' .github/library.conf;
+  echo 'FUNCTION_PREFIXES="example planted give"' >> .github/library.conf;
   replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = NULL;';
   add_file hidden-calls.h include/planted.h;
   add_file hidden-calls.c src/planted.c;
@@ -4406,9 +4428,9 @@ case_the_names_that_a_program_sees() {
   expect_lines unit-tests 'a program sees' 1;
   sed -i 's/example_table/example_internal_table/' src/table.h src/table.c;
   expect passes unit-tests;
-  # A function that several files share is seen too.
-  replace src/table.h '#endif // TABLE_H' $'/**\n * Give the first number.\n *\n * @return int\n *   The number.\n */\nint example_first(void);\n\n#endif // TABLE_H';
-  printf '%s\n' '' '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
+  # A function that only its own file declares is seen too.
+  printf '%s\n' '' '/**' ' * Give the first number.' ' *' ' * @return int' ' *   The number.' ' */' 'int example_first(void);' '' \
+    '/** {@inheritdoc} */' 'int example_first(void) {' '  return example_internal_table[0];' '}' >> src/table.c;
   expect fails unit-tests 'libexample.so: a program sees example_first, which no header of include/ declares.';
 }
 
