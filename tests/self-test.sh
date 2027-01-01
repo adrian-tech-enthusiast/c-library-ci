@@ -3447,7 +3447,42 @@ case_wrong_settings() {
 
 case_a_workflow_with_another_commit() {
   sed -i 's/release\.yml@0/release.yml@1/' .github/workflows/release.yml;
-  expect_failures "$CHECKS" 'but a workflow calls';
+  expect_failures "$CHECKS" 'the workflow with the checks names commit 0000000000000000000000000000000000000000, but a workflow calls';
+}
+
+# The build.sh of a library from before v2.1.0 names the commit itself.
+case_an_older_build_script() {
+  sed -i "s/^COMMIT=.*/COMMIT='0000000000000000000000000000000000000000';/" .github/build.sh;
+  expect passes unit-tests;
+  sed -i "s/^COMMIT='0/COMMIT='1/" .github/build.sh;
+  expect fails unit-tests '.github/build.sh names commit 1000000000000000000000000000000000000000, but a workflow calls';
+}
+
+case_no_workflow_with_the_checks() {
+  sed -i 's/@0000000000000000000000000000000000000000/@v2/' .github/workflows/unit-tests.yml;
+  expect fails unit-tests 'no workflow in .github/workflows calls checks.yml of c-library-ci at a commit.';
+}
+
+# A script of the library has the compiler, the flags, the folders and the functions of the jobs.
+case_a_script_of_the_library() {
+  expect passes unit-tests;
+  mkdir .github/checks;
+  printf '%s\n' 'printf "%s\n" "#include <example.h>" "int main(void) { int sum = 0; return example_add(2, 3, &sum) != 0 || sum != 5; }" > "$BUILD_PATH/small.c";' \
+    '"$COMPILER" "${COMPILE_FLAGS[@]}" -Iinclude -o "$BUILD_PATH/small.app" "$BUILD_PATH/small.c" -Lbin -lexample "${LINK_FLAGS[@]}" || fail "small.c did not compile.";' \
+    'LD_LIBRARY_PATH=bin "$BUILD_PATH/small.app" && echo "It got $# words: $*.";' > .github/checks/small.sh;
+  expect passes 'run .github/checks/small.sh one two' 'It got 2 words: one two.';
+  expect passes 'run .github/checks/small.sh' 'libexample: run passed.';
+
+  # Its message ends the job, and so does a last command that fails.
+  echo 'fail "the small check found something.";' > .github/checks/small.sh;
+  expect fails 'run .github/checks/small.sh' 'Error: the small check found something.';
+  echo 'false;' > .github/checks/small.sh;
+  expect fails 'run .github/checks/small.sh' 'Error: .github/checks/small.sh failed.';
+
+  # Nothing but a script of the library.
+  expect fails run 'There is no script "" in .github/.';
+  expect fails 'run .github/checks/other.sh' 'There is no script ".github/checks/other.sh" in .github/.';
+  expect fails 'run .github/../src/example.c' 'run needs a script of the library';
 }
 
 case_an_unknown_job() {

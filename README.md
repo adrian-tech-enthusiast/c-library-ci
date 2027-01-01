@@ -109,12 +109,12 @@ A library has its headers in `include/`, its sources in `src/` and its tests in 
 where `main.c` returns 0 when every test passes. [example/](example/) is a complete one.
 
 1. Copy [example/.github/](example/.github/) into the library.
-2. Replace the commit, forty zeros, in `build.sh` and in the two files in `workflows/` by the
-   commit of the [release](https://github.com/adrian-tech-enthusiast/c-library-ci/releases)
-   to use, and `v0.0.0` beside it by the release's name:
+2. Replace the commit, forty zeros, in the two files in `workflows/` by the commit of the
+   [release](https://github.com/adrian-tech-enthusiast/c-library-ci/releases) to use, and
+   `v0.0.0` beside it by the release's name:
 
    ```bash
-   sed -i 's/0000000000000000000000000000000000000000/<commit>/; s/v0\.0\.0/v1.0.0/' .github/build.sh .github/workflows/*.yml
+   sed -i 's/0000000000000000000000000000000000000000/<commit>/; s/v0\.0\.0/v1.0.0/' .github/workflows/*.yml
    ```
 
 3. Write the library's settings in `library.conf`, and the libraries it needs in `deps.txt`.
@@ -942,6 +942,7 @@ A library with [pins](#libraries-it-needs-githubdepstxt) needs their folder in f
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
 .github/build.sh sanitizers      # or thread-sanitizer, valgrind, analyzer, linters or coverage
 .github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
+.github/build.sh run <script>    # runs a script of the library, as below
 .github/build.sh install         # copies the library, its headers and its license into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
 ```
@@ -982,10 +983,35 @@ the spelling and the calls together, each with its rule. Nothing is compiled unt
 
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
 
+### A script of the library
+
+Some libraries have a check of their own, such as programs with a mistake that a tool has to find.
+Its script stands in `.github/checks/`, and one command runs it on your machine and on GitHub:
+
+```bash
+.github/build.sh run .github/checks/planted_mistakes.sh
+```
+
+The script begins in the library's folder, and has what the shared jobs have. So it needs no lines
+of its own to find the library, the compiler and the pins:
+
+| Name | What it is |
+|---|---|
+| `COMPILER` | gcc, or the compiler in `CC` |
+| `COMPILE_FLAGS`, `LINK_FLAGS` | the arrays with the flags of the unit tests, with the folders of the pins |
+| `TEST_COMPILE_FLAGS`, `TEST_LINK_FLAGS` | what a program gets on top when it uses a pin that only the tests need |
+| `PINS_PATH`, `TEST_PINS_PATH` | the folders of the pins, each with `include/` and `lib/` |
+| `BUILD_PATH` | an empty folder in `build/`, for the files of the script |
+| `fail "<what failed>"` | ends the job with the message. So does a last command that fails |
+
+The library itself is in `bin/` after `.github/build.sh`. Run that one first when the script links
+it.
+
 ### Move to a new version
 
-Replace the commit in the three files, and the version beside it. `build.sh` stops when the
-workflows name another commit than it does.
+Replace the commit in the two files in `.github/workflows/`, and the version beside it. `build.sh`
+reads it there, and stops when the two name different commits. The one of a library from before
+v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
 **From v1.33.0 to v2.0.0,** a library gets a new main version itself, because most of these change
 what its programs see. The log names each place:

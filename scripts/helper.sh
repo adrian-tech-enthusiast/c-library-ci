@@ -447,8 +447,9 @@ read_int_reasons() {
   done;
 }
 
-# Function to check that a library's workflows name the commit its build.sh
-# names, so that CI and a local run use the same version.
+# Function to check that all workflows of a library name one commit of c-library-ci, so that the
+# checks, the release and a local run use the same version. build.sh reads it from the workflow
+# with the checks. An older build.sh names the commit itself, and it has to be the same one.
 #
 # Arguments:
 #   $1 - Path to the library's .github folder.
@@ -457,20 +458,22 @@ read_int_reasons() {
 #   check_versions "$PROJECT_PATH/.github";
 check_versions() {
   local github_path=$1;
-  local build_commit='';
+  local wanted_commit='';
+  local wanted_place='.github/build.sh';
   local references='';
   local reference='';
-  build_commit=$(sed -n "s/^COMMIT='\([0-9a-f]*\)'.*/\1/p" "$github_path/build.sh");
-  if [ -z "$build_commit" ]; then
-    fail ".github/build.sh names no commit of c-library-ci.";
-  fi;
   references=$(grep -rhoE 'c-library-ci/\.github/workflows/[a-z-]+\.yml@[^ ]+' "$github_path/workflows");
   if [ -z "$references" ]; then
     fail "no workflow in .github/workflows calls c-library-ci.";
   fi;
+  wanted_commit=$(sed -n "s/^COMMIT='\([0-9a-f]*\)'.*/\1/p" "$github_path/build.sh");
+  if [ -z "$wanted_commit" ]; then
+    wanted_place='the workflow with the checks';
+    wanted_commit=$(grep -F '/checks.yml@' <<< "$references" | head -n 1 | cut -d '@' -f 2);
+  fi;
   for reference in $references; do
-    if [ "${reference##*@}" != "$build_commit" ]; then
-      fail ".github/build.sh names commit $build_commit, but a workflow calls $reference.";
+    if [ "${reference##*@}" != "$wanted_commit" ]; then
+      fail "$wanted_place names commit $wanted_commit, but a workflow calls $reference.";
     fi;
   done;
 }
@@ -974,6 +977,7 @@ prepare_pins() {
   local pin_tag='';
   local commit='';
   local pin_path='';
+  local pins_job='';
   PINS_PATH='';
   TEST_PINS_PATH='';
   if [ ! -f "$pins_file" ]; then
@@ -987,7 +991,12 @@ prepare_pins() {
 
   # Keep the ones an earlier run built, when nothing they depend on changed. A branch moves while
   # the text of deps.txt stays the same, so its commit counts too.
-  PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
+  # A script of the library runs after the unit tests, and takes their pins.
+  pins_job=$JOB;
+  if [ "$JOB" = 'run' ]; then
+    pins_job='unit-tests';
+  fi;
+  PINS_PATH="$PROJECT_PATH/build/deps/$pins_job";
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
@@ -2256,6 +2265,33 @@ run_unit_tests() {
   check_readme "$build_path/readme";
   # This is last, so that the tests run for a new file that doesn't name its author yet.
   check_license '';
+}
+
+# Function to run a script of the library with the settings of the shared jobs. The script is read
+# into this one, so it has the compiler, the flags, the folders of the pins and the functions of
+# this file. It starts in the library's folder, and BUILD_PATH is an empty folder for its files.
+#
+# Arguments:
+#   $1    - The script, from the library's folder. It is in .github/.
+#   $2... - What the script gets.
+#
+# Usage:
+#   run_library_script .github/checks/planted_mistakes.sh;
+run_library_script() {
+  local script_file=$1;
+  local script_name='';
+  if [[ "$script_file" != .github/*.sh || "$script_file" == *..* || ! -f "$PROJECT_PATH/$script_file" ]]; then
+    fail "run needs a script of the library, such as .github/build.sh run .github/checks/example.sh. There is no script \"$script_file\" in .github/.";
+  fi;
+  shift;
+  script_name=$(basename "$script_file" .sh);
+  BUILD_PATH="$PROJECT_PATH/build/run/$script_name";
+  prepare_flags;
+  clean_folder "$BUILD_PATH";
+  source "$PROJECT_PATH/$script_file" "$@";
+  if [ $? -ne 0 ]; then
+    fail "$script_file failed.";
+  fi;
 }
 
 # Function to run the tests with clang's check for undefined behavior. A program that it stops
