@@ -1901,6 +1901,24 @@ case_what_clang_query_finds() {
   expect_report queries.sh "$CASE_PATH/expected.txt" '' 'public-int question_gone' tests/more/questions.c -- -std=c11;
 }
 
+# An answer with a (void) in front of it is a mistake when the library can change the function. In a test, that holds for
+# the functions of the tests. A true is a number in C11 and a bool in C23, and both become a value of an enum.
+case_an_answer_that_the_library_throws_away() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local standard='';
+  cp "$data_path/own-answers.h" include/own_answers.h;
+  cp "$data_path/own-answers.c" src/own_answers.c;
+  mkdir -p other tests/more;
+  printf '%s\n' 'int other_save(const char *text);' 'int __real_own_save(const char *text);' > other/other.h;
+  for standard in c11 c23; do
+    expect_report queries.sh "$data_path/own-answers.txt" public-int '' include/own_answers.h src/own_answers.c -- -std="$standard" -Iother;
+  done;
+  echo 'int save_all(void);' > tests/more/save_all.h;
+  printf '%s\n' '#include "../../include/own_answers.h"' '#include "save_all.h"' 'void check_all(void) {' '  (void)own_open("a");' '  (void)save_all();' '}' > tests/more/check_all.c;
+  echo 'tests/more/check_all.c:5: the answer of save_all() is thrown away, and the function belongs to this library: look at the answer, or let the function give none. [own-answer]' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/check_all.c -- -std=c11;
+}
+
 # clang-query ends well when a file has a mistake, or when it doesn't know a flag.
 case_a_file_that_clang_query_cannot_read() {
   local line='';
@@ -2018,7 +2036,7 @@ case_what_the_linters_need_to_read_a_file() {
   sed -i 's/^libword v1.0.0 public$/& tests/' .github/deps.txt;
   echo 'TEST_DEFINES="EXAMPLE_TEST_FUNCTION=static"' >> .github/library.conf;
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
-  replace tests/main.c 'int main(void) {' $'/**\n * Get a number.\n *\n * @return int\n *   Always 1.\n */\nEXAMPLE_TEST_FUNCTION int get_one(void) {\n  return 1;\n}\n\nint main(void) {\n  (void)get_one();';
+  replace tests/main.c 'int main(void) {' $'/**\n * Get a number.\n *\n * @return int\n *   Always 1.\n */\nEXAMPLE_TEST_FUNCTION int get_one(void) {\n  return 1;\n}\n\nint main(void) {\n  if (get_one() != 1) {\n    return EXIT_FAILURE;\n  }';
   expect passes linters;
 }
 

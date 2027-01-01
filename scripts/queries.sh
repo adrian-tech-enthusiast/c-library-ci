@@ -52,6 +52,8 @@ UNREADABLE_PATTERN='^(.+):([0-9]+):[0-9]+: (fatal error|error): (.+)$';
 FOLDER_PATTERN='^(include|src|tests)/';
 # What bind() calls the function that a parameter belongs to.
 FUNCTION_NAME='function';
+# What bind() calls the function that a call names.
+CALLEE_NAME='callee';
 # The name of a function in front of its parameters.
 FUNCTION_PATTERN='([A-Za-z0-9_]+)\(';
 # A parameter, a field, a variable or a function of the type int.
@@ -101,7 +103,7 @@ read_checks() {
   local line='';
   local check='';
   local questions='';
-  local known_checks=" $FUNCTION_NAME ";
+  local known_checks=" $FUNCTION_NAME $CALLEE_NAME ";
   questions=$(< "$SCRIPTS_PATH/queries.txt") || fail "cannot read queries.txt.";
   while IFS= read -r line; do
     if [[ ! "$line" =~ $CHECK_PATTERN ]]; then
@@ -194,7 +196,7 @@ print_name() {
         pattern=$INT_CALLBACK_PATTERN;
       fi;
       ;;
-    "$FUNCTION_NAME") pattern=$FUNCTION_PATTERN ;;
+    "$FUNCTION_NAME" | own-answer) pattern=$FUNCTION_PATTERN ;;
     count-int) pattern=$INT_PATTERN ;;
     flag-int)
       pattern=$INT_PATTERN;
@@ -211,8 +213,28 @@ print_name() {
   [[ "$check" != *-from-number || "$before" != *'{' || "$code" != '0}'* ]];
 }
 
+# Function to tell whether a call names a function that the library can change for it. A test calls a
+# public function for what it does, so only the functions of the tests themselves count there.
+#
+# Arguments:
+#   $1 - The file with the call.
+#   $2 - The file with the function.
+#
+# Returns:
+#   0 when it does. 1 for a function of another library or of C.
+#
+# Usage:
+#   if is_own_function src/reader.c include/reader.h; then
+is_own_function() {
+  if [[ "$1" == tests/* ]]; then
+    [[ "$2" == tests/* ]];
+  else
+    [[ "$2" =~ $FOLDER_PATTERN ]];
+  fi;
+}
+
 # Function to print one answer: check, file, line and name, separated by tabs. It prints nothing
-# when the check doesn't look at this file.
+# when the check doesn't look at this file, and for a call of another library's function.
 #
 # Arguments:
 #   $1 - The check; empty for none.
@@ -220,10 +242,14 @@ print_name() {
 #   $3 - The line.
 #   $4 - The name.
 #   $5 - The function that a parameter belongs to; empty for anything else.
+#   $6 - The file of the function that a call names; empty for anything else.
 #
 # Usage:
-#   print_answer count-int include/console.h 12 length console_write;
+#   print_answer count-int include/console.h 12 length console_write '';
 print_answer() {
+  if [ -n "$6" ] && ! is_own_function "$2" "$6"; then
+    return 0;
+  fi;
   if [ -n "$1" ] && is_looked_at "$1" "$2"; then
     printf '%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${5:+$5.}$4";
   fi;
@@ -243,21 +269,27 @@ print_answers() {
   local number='';
   local name='';
   local function_name='';
+  local callee_file='';
   local bound='';
+  local bound_line='';
   local before='';
   local column=0;
   while IFS= read -r line; do
     if [[ "$line" == 'Match #'* ]]; then
-      print_answer "$check" "$file" "$number" "$name" "$function_name";
+      print_answer "$check" "$file" "$number" "$name" "$function_name" "$callee_file";
       check='';
       function_name='';
+      callee_file='';
     elif [[ "$line" =~ $ANSWER_PATTERN ]]; then
       bound=${BASH_REMATCH[4]};
       column=${BASH_REMATCH[3]};
-      if [ "$bound" != "$FUNCTION_NAME" ]; then
+      bound_line=${BASH_REMATCH[2]};
+      shorten_path "${BASH_REMATCH[1]#"$PWD/"}";
+      if [ "$bound" = "$CALLEE_NAME" ]; then
+        callee_file=$SHORT_PATH;
+      elif [ "$bound" != "$FUNCTION_NAME" ]; then
         check=$bound;
-        number=${BASH_REMATCH[2]};
-        shorten_path "${BASH_REMATCH[1]#"$PWD/"}";
+        number=$bound_line;
         file=$SHORT_PATH;
       fi;
     elif [[ -n "$bound" && "$line" =~ $CODE_PATTERN ]]; then
@@ -271,7 +303,7 @@ print_answers() {
       bound='';
     fi;
   done;
-  print_answer "$check" "$file" "$number" "$name" "$function_name";
+  print_answer "$check" "$file" "$number" "$name" "$function_name" "$callee_file";
 }
 
 # Function to ask all questions about one file.
