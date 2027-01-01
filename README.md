@@ -974,6 +974,38 @@ Every job but the last step of `unit-tests` runs the tests in the library's fold
 Replace the commit in the three files, and the version beside it. `build.sh` stops when the
 workflows name another commit than it does.
 
+**From v1.33.0 to v2.0.0,** a library gets a new main version itself, because most of these change
+what its programs see. The log names each place:
+
+| What | Where |
+|---|---|
+| a yes or no is a `bool` and stands alone, as in `if (is_open)`. A number and a pointer are compared | `include/`, `src/` and `tests/` |
+| a function gives a `bool`, a count as a `size_t`, or an enum. What stays an `int` has its reason in `INT_RESULTS` or `INT_COUNTS` | `include/` and `library.conf` |
+| no status becomes an `int` or a `bool`, and no number stands in the place of an enum | `include/`, `src/` and `tests/` |
+| [the statuses](#the-statements) stand in a header of their own, and each begins with its `_OK = 0`, or has an entry in `STATUS_WITHOUT_OK` | `include/` |
+| [a function that ends the life of an object](#a-function-that-ends-the-life-of-an-object) takes the address of the pointer | `include/`, and each call |
+| [each public name](#the-names) has the prefix of the library, also a struct, an enum, a macro and a type | `include/` |
+| `[static N]` only for a parameter of a function that gives nothing | `include/` and `src/` |
+| no bold text and no backquotes in a comment | `include/`, `src/` and `tests/` |
+| the installation steps download [`lib<name>.so.<main version>`](#the-name-of-the-shared-library), make the link to it, and name every header | `README.md` |
+| the version of the next release, whose first number stands in the name of the shared library | `CITATION.cff` |
+| versions that fit each other: what a pin needs is pinned with the same main version, and not with an older release | `deps.txt` |
+| a function for `float` or `long double` in another header than the one for `double` is compared too. Its line names the header in which it stands | `types.txt` |
+
+The job `linters` needs `clang-query` on your own machine too, from the package `clang-tools-21`.
+
+These are new, and a library without them changes nothing:
+
+- **A pin on the branch `next`** of another library, to prepare two
+  [new main versions](#libraries-it-needs-githubdepstxt) together
+- **`TEST_LIBRARY`:** [a second library](#a-second-library-for-tests) that only helps to test a
+  program
+- **`RULE_EXCEPTIONS`:** [a function that breaks a rule](#a-rule-that-is-broken-on-purpose) on
+  purpose, in a header of its own
+- **An installed library finds the ones it needs** in its own folder, so a program names only the
+  library that it calls
+- **`<NAME>_FOR_ANALYZER`:** the analyzer sees the functions behind every header of a library
+
 **From v1.32.0 to v1.33.0,** nothing changes for a library that keeps its license. Under Apache-2.0,
 each file starts with [the box of the license](#the-license), and the two lines at the end of its
 first comment go.

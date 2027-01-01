@@ -4570,8 +4570,7 @@ case_an_installed_library_that_needs_another() {
   fi;
 }
 
-# Function to prepare a release: a gh that only writes down its arguments, and version 1.2.3 in
-# CITATION.cff.
+# Function to prepare a release: a gh that only writes down its arguments.
 #
 # Usage:
 #   prepare_release;
@@ -4580,9 +4579,6 @@ prepare_release() {
   printf '%s\n' '#!/bin/bash' 'echo "$@" > "$CASE_PATH/gh.txt";' > "$CASE_PATH/programs/gh";
   chmod +x "$CASE_PATH/programs/gh";
   export PATH="$CASE_PATH/programs:$PATH";
-  if [ -f CITATION.cff ]; then
-    sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
-  fi;
 }
 
 # Function to check what the attach job uploads.
@@ -5110,6 +5106,9 @@ run_case() {
   local case_name=$1;
   export CASE_PATH="$WORK_PATH/$case_name";
   mkdir "$CASE_PATH" && cp -r "$REPOSITORY_PATH/example" "$CASE_PATH/library" && cd "$CASE_PATH/library" || exit 1;
+
+  # Each case builds version 1, whatever version this repository has.
+  sed -i 's/^version: .*/version: 1.2.3/' CITATION.cff;
   rm -rf bin build;
   "case_$case_name";
   if [ -f "$CASE_PATH/problems.txt" ]; then
