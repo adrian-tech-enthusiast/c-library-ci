@@ -109,12 +109,12 @@ A library has its headers in `include/`, its sources in `src/` and its tests in 
 where `main.c` returns 0 when every test passes. [example/](example/) is a complete one.
 
 1. Copy [example/.github/](example/.github/) into the library.
-2. Replace the commit, forty zeros, in `build.sh` and in the two files in `workflows/` by the
-   commit of the [release](https://github.com/adrian-tech-enthusiast/c-library-ci/releases)
-   to use, and `v0.0.0` beside it by the release's name:
+2. Replace the commit, forty zeros, in the two files in `workflows/` by the commit of the
+   [release](https://github.com/adrian-tech-enthusiast/c-library-ci/releases) to use, and
+   `v0.0.0` beside it by the release's name:
 
    ```bash
-   sed -i 's/0000000000000000000000000000000000000000/<commit>/; s/v0\.0\.0/v1.0.0/' .github/build.sh .github/workflows/*.yml
+   sed -i 's/0000000000000000000000000000000000000000/<commit>/; s/v0\.0\.0/v1.0.0/' .github/workflows/*.yml
    ```
 
 3. Write the library's settings in `library.conf`, and the libraries it needs in `deps.txt`.
@@ -147,9 +147,10 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
 | `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
+| `COMPATIBLE_CHANGES` | what is gone or changed in `include/` since the last release and breaks no program, each name with the reason: `"word_count: only a const is new, and every call compiles"`. See [What a new version promises](#what-a-new-version-promises) |
 | `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
-| `MEMORY_CALLS` and seven more | why the library may call [risky functions](#the-risky-functions) of this kind |
+| `MEMORY_CALLS` and eight more | why the library may call [risky functions](#the-risky-functions) of this kind |
 
 Six more are for a library that can't follow a rule, or isn't ready for it. Put a comment above each
 with the reason, or with the issue that removes it:
@@ -405,7 +406,7 @@ code that is written another way:
 | A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another. A function that is only a list may have 50 lines there too: its body is one `switch`, and each case has nothing but one `return` with a text or a constant, as the sentences of the statuses have. With a call or an `if` in a case, it counts as any other function |
 | A status of the library | an enum of `include/` whose name ends in `_status` stands in the header of the statuses, `STATUS_HEADER`, so a caller finds every answer of the library in one place. Its first value says that it worked, and has its number: `CSV_OK = 0`. So the 0 of a status is a failure in no library. A status without such a value is named in `STATUS_WITHOUT_OK` |
 | A function that ends the life of an object | a function of `include/` whose name ends in `_destroy` takes the address of the caller's pointer first: `void matrix_destroy(struct matrix **matrix)`. [Below](#a-function-that-ends-the-life-of-an-object) is why, and how a library changes its calls |
-| `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
+| `realloc()`, `reallocarray()`, `allocator_resize()`, `allocator_make_room()` | the result goes into another variable, so that the old block isn't lost when the call fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
 | The counter of a `for` | changes only in the head |
@@ -432,7 +433,7 @@ the code does:
 | `struct size size = {3, 4};` in `include/`, `src/` and the README's examples | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
 | `is_open == 1`, `is_open != 0`, `more == true` | `is_open`, `!is_open`, `more`: a yes or no is a `bool` of `<stdbool.h>`, and a `bool` stands alone |
 | `_Bool` | `bool`, the name that `<stdbool.h>` gives it |
-| `(void)close_file(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. One comment is enough for the lines under it, and for the other calls of this function in the same body |
+| `(void)fclose(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. For a function of the library itself, no reason is enough: see `own-answer` in [What the linters look for](#what-the-linters-look-for). One comment is enough for the lines under it, and for the other calls of this function in the same body |
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
@@ -679,16 +680,19 @@ is checked once, and can be replaced once. The unit tests job refuses these func
 MEMORY_CALLS="It is the one place for memory."
 ```
 
+The functions behind the semicolon are not in C11, but in POSIX or in Linux:
+
 | Setting | The functions | What to do without them |
 |---|---|---|
-| `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
-| `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
-| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `fgetpos()`, `fsetpos()` | the same |
-| `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
+| `MEMORY_CALLS` | `malloc()`, `calloc()`, `realloc()`, `aligned_alloc()`, `free()`; `posix_memalign()`, `reallocarray()`, `mmap()`, `munmap()` | take [liballocator](https://github.com/adrian-tech-enthusiast/liballocator) |
+| `FILE_CALLS` | `fopen()`, `freopen()`, `fclose()`, `remove()`, `rename()`, `tmpfile()`, `tmpnam()`, `mkdir()`, `stat()`, `opendir()`, `readdir()`; `open()`, `openat()`, `creat()`, `close()`, `fdopen()`, `fileno()`, `unlink()`, `rmdir()`, `link()`, `symlink()`, `readlink()`, `realpath()`, `lstat()`, `fstat()`, `chmod()`, `truncate()`, `ftruncate()`, `fsync()`, `fdatasync()`, `flock()`, `lockf()`, `fcntl()`, `mkstemp()`, `mkdtemp()`, `closedir()`, `scandir()` | take [libfile](https://github.com/adrian-tech-enthusiast/libfile) |
+| `STREAM_CALLS` | `fread()`, `fgets()`, `fgetc()`, `getc()`, `getchar()`, `ungetc()`, `fwrite()`, `fputs()`, `fputc()`, `putc()`, `fseek()`, `ftell()`, `fgetpos()`, `fsetpos()`; `read()`, `write()`, `pread()`, `pwrite()`, `lseek()`, `getline()`, `getdelim()`, `fseeko()`, `ftello()` | the same |
+| `MESSAGE_CALLS` | `printf()`, `fprintf()`, `vprintf()`, `vfprintf()`, `puts()`, `putchar()`, `perror()`; `dprintf()`, `vdprintf()` | return the error, or take [liblogger](https://github.com/adrian-tech-enthusiast/liblogger) |
 | `NUMBER_CALLS` | `strtod()`, `strtol()` and their relatives | take [libstr](https://github.com/adrian-tech-enthusiast/libstr) |
-| `RANDOM_CALLS` | `rand()`, `srand()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
-| `CLOCK_CALLS` | `time()`, `clock()`, `localtime()`, `gmtime()`, `mktime()`, `timespec_get()` | take [libdatetime](https://github.com/adrian-tech-enthusiast/libdatetime), or let the program give the time |
-| `SURROUNDINGS_CALLS` | `getenv()`, `setlocale()` | let the program give the value |
+| `RANDOM_CALLS` | `rand()`, `srand()`; `rand_r()`, `drand48()`, `lrand48()`, `getrandom()`, `getentropy()` | take [libprng](https://github.com/adrian-tech-enthusiast/libprng) |
+| `CLOCK_CALLS` | `time()`, `clock()`, `localtime()`, `gmtime()`, `mktime()`, `timespec_get()`; `clock_gettime()`, `clock_getres()`, `gettimeofday()`, `localtime_r()`, `gmtime_r()` | take [libdatetime](https://github.com/adrian-tech-enthusiast/libdatetime), or let the program give the time |
+| `SURROUNDINGS_CALLS` | `getenv()`, `setlocale()`; `setenv()`, `unsetenv()`, `putenv()`, `localeconv()`, `newlocale()`, `uselocale()`, `sysconf()`, `getcwd()`, `chdir()`, `umask()`, `getpid()`, `gethostname()`, `uname()`, `isatty()`, `getrlimit()`, `setrlimit()`, `sigaction()`, `sigprocmask()`, `dup()`, `dup2()`, `pipe()`, `fork()`, `execv()`, `execve()`, `execvp()`, `execl()`, `execlp()`, `popen()`, `pclose()`, `waitpid()`, `kill()` | leave that to the program, or let it give the value |
+| `THREAD_CALLS` | `thrd_create()`, `thrd_join()`, `thrd_detach()`; `pthread_create()`, `pthread_join()`, `pthread_detach()` | take [libparallel](https://github.com/adrian-tech-enthusiast/libparallel) |
 
 - **A function whose name ends in `_print`** writes for the user. It may call the ones that write.
 - **A test** may call all of these.
@@ -761,10 +765,12 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
 | `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
 | `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
-| `enum-from-bool` | `status = is_open;`. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
+| `enum-from-bool` | `status = is_open;`, and `return true;` in a function that returns an enum. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
 | `enum-from-int` | `return count;` and `return strcmp(a, b);` in a function that returns an enum, and `status \|= save();`. The number may be none of the enum's values, or a wrong one. Choose a value by its name |
 | `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
 | `int-from-enum` | `int status = save();`, `return JSON_OK;` in a function that returns an `int`, and an `int` parameter that gets an enum. Nobody sees any more which values there are. Keep the enum's type, or write the cast, as for `printf()`. The name of a value may become a `size_t`, because a state or an event is an index for a library that can't know the program's enum. Only a name of an enum that ends in `_status` may not: `return JSON_BAD;` in a function that counts is a mistake. The name of a value is fine in a loop over all values and in a list, and an enum without a name only names numbers |
+| `own-answer` | `(void)save(file);` with a function of the library itself, also with a reason beside it. The cast says that the call can fail and that nobody looks. Look at the answer, or write a function that gives none: one for the work, and another one around it that tells how it went. In `tests/`, it looks at the functions of the tests only: a test may call one of the library for what it does |
+| `size-of-type` | `values = malloc(count * sizeof(double));`, and the same for the functions of liballocator. When `values` gets another type, the block has the wrong size, and nobody sees it. Write `sizeof(*values)`, or take the function for this type, such as `allocator_allocate_double(count)`. A `sizeof` with a type stays where no variable takes the result |
 
 - **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
   clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
@@ -772,6 +778,47 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 - **A file that one of the tools can't read** fails the job, because it could hide a mistake.
 - [`linters.txt`](scripts/linters.txt) and [`queries.txt`](scripts/queries.txt) are the lists that
   the job reads.
+
+### Arguments that can change places
+
+`copy(from, to)` and `copy(to, from)` both compile when the two have types that C takes for each
+other: two texts, an `int` and a `size_t`, or a pointer and the same one with a `const`. The
+`linters` job ends with a list of these places in the public functions, and passes with them:
+
+```text
+src/paths.c:73: file_join_path(): folder ... name
+```
+
+That is no mistake in itself. The list says where a wrong call is silent, so it has one question for
+each line: who would find it? It can be a refusal, such as the one for two blocks that share memory,
+or the order that all functions of a library have. When a wrong call gives a wrong result that looks
+right, a struct with a name for each value is the better form.
+
+### What a new version promises
+
+Two versions with the same main version are a promise: a program that was built with the first one
+goes on with the second, also when nobody builds it again. So the `linters` job fetches the last
+release that isn't later than the version in `CITATION.cff`, and compares what the headers in
+`include/` say: functions, structs, enums and their numbers, types and macros. Comments, the names
+of parameters and the inside of a `static inline` function don't count.
+
+```text
+==> what is different for a program since v2.0.0:
+changed: word_count(): it was "size_t (const char *)", and it is "size_t (const char *, size_t)"
+gone: WORD_OLD_LIMIT
+new: word_join()
+```
+
+With the same main version, the job fails when something is gone or changed. Some changes break no
+program, and only a person can say so. Name them with the reason:
+
+```bash
+COMPATIBLE_CHANGES="word_count: only a const is new, and every call compiles"
+```
+
+With a new main version the list is what `UPGRADING.md` has to explain, and the job passes. While
+the version is still that of the release, it shows the list and passes too: the work for the next
+one has begun, and its number isn't chosen yet.
 
 ### The headers that a file includes
 
@@ -808,9 +855,10 @@ A line `#include` in a comment is no line of the file, and nobody looks for its 
 
 The job looks at the [examples of the README](#the-readmes-examples) in the same way.
 
-The check may miss a line without a use, because a word of the file can be a name of the header by
-accident. It stops with the reason when a header can't be read, or when a file doesn't compile as it
-is.
+A header's names are its macros, types, functions and variables, and the constants of its enums. A
+field of a struct and a parameter are none. The check may still miss a line without a use, because a
+word of the file can be a name of the header by accident. It stops with the reason when a header
+can't be read, or when a file doesn't compile as it is.
 
 ### The coverage: `.github/coverage.txt`
 
@@ -936,6 +984,7 @@ A library with [pins](#libraries-it-needs-githubdepstxt) needs their folder in f
 .github/build.sh                 # the unit tests; the library is in bin/ afterwards
 .github/build.sh sanitizers      # or thread-sanitizer, valgrind, analyzer, linters or coverage
 .github/build.sh coverage write  # writes the list of the places that no test runs, and the badges
+.github/build.sh run <script>    # runs a script of the library, as below
 .github/build.sh install         # copies the library, its headers and its license into /usr/local, or into $PREFIX
 gdb bin/lib<name>.app            # debugs the tests
 ```
@@ -967,12 +1016,67 @@ that it started, and names it and the last line that it printed. `TEST_SECONDS=1
 minutes. The programs get no input, and the job shows what they printed when they have ended: first
 the output, then the messages.
 
+When a check of the tests fails, the job shows the lines of the failed checks first, and then the
+last 100 lines of the output. It also names the file that has all of it, in your `build/` folder.
+
+The scripts that read the code and the README run one after the other, also when one of them finds
+something. So one run of `unit-tests` shows the mistakes in the names, the layout, the statements,
+the spelling and the calls together, each with its rule. Nothing is compiled until they are gone.
+
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
+
+### A script of the library
+
+Some libraries have a check of their own, such as programs with a mistake that a tool has to find.
+Its script stands in `.github/checks/`, and one command runs it on your machine and on GitHub:
+
+```bash
+.github/build.sh run .github/checks/planted_mistakes.sh
+```
+
+The script begins in the library's folder, and has what the shared jobs have. So it needs no lines
+of its own to find the library, the compiler and the pins:
+
+| Name | What it is |
+|---|---|
+| `COMPILER` | gcc, or the compiler in `CC` |
+| `COMPILE_FLAGS`, `LINK_FLAGS` | the arrays with the flags of the unit tests, with the folders of the pins |
+| `TEST_COMPILE_FLAGS`, `TEST_LINK_FLAGS` | what a program gets on top when it uses a pin that only the tests need |
+| `PINS_PATH`, `TEST_PINS_PATH` | the folders of the pins, each with `include/` and `lib/` |
+| `BUILD_PATH` | an empty folder in `build/`, for the files of the script |
+| `fail "<what failed>"` | ends the job with the message. So does a last command that fails |
+
+The library itself is in `bin/` after `.github/build.sh`. Run that one first when the script links
+it.
 
 ### Move to a new version
 
-Replace the commit in the three files, and the version beside it. `build.sh` stops when the
-workflows name another commit than it does.
+Replace the commit in the two files in `.github/workflows/`, and the version beside it. `build.sh`
+reads it there, and stops when the two name different commits. The one of a library from before
+v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
+
+**From v2.0.0 to v2.1.0,** nothing changes that a program sees. The jobs find more, and the log
+names each place:
+
+| What | Where |
+|---|---|
+| [build.sh](example/.github/build.sh) is a new file, which reads the version from the workflow | `.github/` |
+| the answer of a function of the library is looked at, and not thrown away with a `(void)`: `own-answer` | `include/`, `src/` and `tests/`, where a public function may be called so |
+| the size of a block names the variable, as in `sizeof(*values)`, and no type: `size-of-type` | `include/` and `src/` |
+| no `true` or `false` becomes a status: `enum-from-bool` | `include/`, `src/` and `tests/` |
+| what `realloc()` gives goes into another variable first | `include/` and `src/` |
+| [the risky functions](#the-risky-functions) are also those of POSIX and Linux, and those that start threads, with `THREAD_CALLS` for the reason | `library.conf` |
+| [an `#include` without a use](#the-headers-that-a-file-includes), also when a field or a variable of the file has the same name as something in the header | `include/`, `src/` and `tests/` |
+| [nothing of `include/` is gone or changed](#what-a-new-version-promises) in a version with the same main version | `CITATION.cff`, or `COMPATIBLE_CHANGES` in `library.conf` |
+
+These are new, and a library without them changes nothing:
+
+- **`.github/build.sh run <script>`:** [a check of the library itself](#a-script-of-the-library)
+  gets the compiler, the flags and the pins from here
+- **A list of arguments** [that can change places](#arguments-that-can-change-places), and of what
+  is different for a program since the last release, at the end of the `linters` job
+- **All mistakes at once:** the scripts of `unit-tests` run to the end, also when one finds
+  something, and the failed checks of the tests stand above the log
 
 **From v1.33.0 to v2.0.0,** a library gets a new main version itself, because most of these change
 what its programs see. The log names each place:
@@ -1131,10 +1235,37 @@ can get a warning that it didn't have before, such as `-Werror=format-truncation
 into a text that has no room left. Don't cast the result away. Take the smaller one of the length
 and the room, and copy that many bytes with `memcpy()`: then a reader sees where the text is cut.
 
+## The newest releases together
+
+A library is tested with the releases that its `deps.txt` names. A program often takes later ones,
+because two libraries need a third one and the newer of its two releases has to do for both. Each
+night, the workflow [Nightly](.github/workflows/nightly.yml) looks whether that works:
+[family.sh](scripts/family.sh) takes each library of [libraries.txt](.github/libraries.txt) at its
+newest release, raises its pins to the newest releases of the same main version, and runs its tests.
+
+```text
+- libword v2.3.0: passes, also with libnum v2.1.0.
+- libtext v1.4.0: FAILS with libword v2.3.0, and passes with v2.1.0.
+- libpage v3.0.0: passes. It can take a new main version: libword v3.0.0.
+```
+
+A line that fails names the pin that doesn't fit. Then libword broke the promise of its main
+version, and its next release repairs that. The third line is no failure: libpage takes libword 3
+with a version of its own.
+
+On your own machine, name the libraries that you want to look at:
+
+```bash
+scripts/family.sh .github/libraries.txt libjson libcsv
+```
+
+GitHub turns a nightly workflow off when nothing happened in the repository for 60 days. Its page
+under "Actions" has the button that turns it on again.
+
 ## What the checks find
 
-The self-test holds 274 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 241 of 274 planted mistakes. Found means that a message is about
+The self-test holds 277 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 244 of 277 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

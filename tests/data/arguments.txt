@@ -1,0 +1,5 @@
+include/places.h:14: places_smaller(): first ... second
+src/places.c:8: places_join(): folder ... name
+src/places.c:18: places_cut(): from ... to
+src/places.c:23: places_copy_all(): values ... copies_out
+src/places.c:23: places_copy_all(): count ... step

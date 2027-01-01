@@ -15,8 +15,8 @@ src/planted.c:66: rand() has one place: take libprng. If this library is that pl
 src/planted.c:67: srand() has one place: take libprng. If this library is that place, write the reason into RANDOM_CALLS, in library.conf.
 src/planted.c:69: time() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
 src/planted.c:70: clock() has one place: take libdatetime, or let the program give the time. If this library is that place, write the reason into CLOCK_CALLS, in library.conf.
-src/planted.c:72: setlocale() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
-src/planted.c:73: getenv() has one place: let the program give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/planted.c:72: setlocale() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
+src/planted.c:73: getenv() has one place: leave that to the program, or let it give the value. If this library is that place, write the reason into SURROUNDINGS_CALLS, in library.conf.
 src/planted.c:75: leave sscanf() out: it says nothing about a number that is too large. Take libstr.
 src/planted.c:76: leave atoi() out: it gives 0 for a text that is no number. Take libstr.
 src/planted.c:79: only main() may call exit(). Return an error.

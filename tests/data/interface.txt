@@ -1,0 +1,12 @@
+changed: WORD_LONG: it was "= 2", and it is "= 3"
+changed: WORD_TEXT_SIZE: it was "16", and it is "32"
+changed: WORD_VERB: it was "the value after WORD_NOUN", and it is "the value after WORD_NAME"
+changed: struct word_list: it was "const char * * words ; size_t count ;", and it is "const char * * words ; size_t count ; size_t room ;"
+changed: word_count(): it was "size_t (const struct word_list *)", and it is "int (const struct word_list *)"
+changed: word_place: it was "typedef size_t", and it is "typedef unsigned int"
+changed: word_visit(): it was "int (const struct word_list *, word_visit_function, void *)", and it is "int (const struct word_list *, void *, word_visit_function)"
+gone: WORD_OLD_LIMIT
+gone: word_copy()
+new: WORD_EMPTY
+new: WORD_NAME
+new: word_join()

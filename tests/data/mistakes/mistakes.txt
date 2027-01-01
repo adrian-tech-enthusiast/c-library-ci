@@ -61,6 +61,7 @@ compared-bool.c | bool compared with 0 | queries.sh | [answer-compared]
 status-as-bool.c | status that becomes a bool | queries.sh | [bool-from-value]
 number-as-bool.c | 1 in place of true | queries.sh | [bool-from-number]
 bool-as-status.c | bool that becomes a status | queries.sh | [enum-from-bool]
+true-as-status.c | true that becomes a status | queries.sh | [enum-from-bool]
 number-as-status.c | status compared with 1 | queries.sh | [enum-from-number]
 int-as-status.c | int that becomes a status | queries.sh | [enum-from-int]
 status-as-int.c | status that becomes an int | queries.sh | [int-from-enum]
@@ -236,6 +237,8 @@ internal-in-a-static-name.c | _internal_ in a static name | names.sh | example_i
 same-function-pointer-twice.c | same pointer to a function twice | signatures.sh | give its type a name that ends in _function.
 bool.c | _Bool | forms.sh | leave _Bool out: <stdbool.h> calls it bool.
 dropped-without-a-reason.c | result dropped without a reason | forms.sh | write a comment on this line or above it: why nobody needs the result of this call.
+own-answer-dropped.c | result of the library's own function dropped | queries.sh | [own-answer]
+size-of-another-type.c | size that names a type | queries.sh | [size-of-type]
 early-prototype.c | prototype of a static function | statements.sh | leave the prototype out, and write add_one() above the functions that call it.
 question-that-changes.c | question that changes a value | statements.sh | example_has_value() answers yes or no, and changes nothing: make what values points to const.
 question-with-a-place.c | question that gives a place back | nobody | allowed: a parameter whose name ends in _out takes it

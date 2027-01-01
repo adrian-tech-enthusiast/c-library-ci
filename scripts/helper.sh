@@ -125,6 +125,10 @@ KILL_SECONDS=10;           # What a program that is stopped has left to end by i
 STOPPED_CODE=124;          # The exit code of a program that was stopped, and then of the job.
 TEST_FILE_SIZE=2097152;    # How many KB a program of the tests may print, or write into a file.
 SHOWN_SIZE=10485760;       # How many bytes of its output the job shows: the last ones.
+SHOWN_LINES=100;           # How many of its failed checks the job shows, and how many of its last lines.
+SHOWN_WIDTH=1000;          # How much of the line of a failed check the job shows.
+FAILED_PATTERN='^(\[Failed\]|FAIL:)';   # How the line of a check that failed begins.
+FINDING_COUNT=0;           # How many checks found something so far (see note_finding()).
 
 # Where the pins are cloned from; the self-test clones from a local folder.
 PINS_URL=${PINS_URL:-https://github.com/adrian-tech-enthusiast};
@@ -144,8 +148,10 @@ INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 STATUS_HEADER_PATTERN='^[a-z][a-z0-9_]*_status_codes\.h$';
 # What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
-# The line of CITATION.cff with the version of the next release. It gives its first number.
+# The line of CITATION.cff with the version of the next release. It gives its first number, and
+# the next one the whole version.
 CITED_VERSION='s/^version: ([0-9]+)\.[0-9]+\.[0-9]+$/\1/p';
+WHOLE_CITED_VERSION='s/^version: ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p';
 # What a shared library is called. Pins that an earlier version of these scripts built have
 # another name inside, so they are built again.
 SHARED_NAME_FORM='lib<name>.so.<main version>';
@@ -183,13 +189,15 @@ RULE_EXCEPTIONS='';        # The functions that break a rule on purpose; see exc
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
 STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
 STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each with the reason.
+COMPATIBLE_CHANGES='';      # What changed since the last release without breaking a program, each with its reason.
 ENUMS_WITHOUT_OK='';       # Their names, as statements.sh wants them.
+COMPATIBLE_NAMES='';       # The names of COMPATIBLE_CHANGES.
 REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
 CALL_SETTINGS=(
   MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS
-  CLOCK_CALLS SURROUNDINGS_CALLS
+  CLOCK_CALLS SURROUNDINGS_CALLS THREAD_CALLS
 );
 MEMORY_CALLS='';
 FILE_CALLS='';
@@ -199,6 +207,7 @@ NUMBER_CALLS='';
 RANDOM_CALLS='';
 CLOCK_CALLS='';
 SURROUNDINGS_CALLS='';
+THREAD_CALLS='';
 
 # Function to end the script with a message.
 #
@@ -211,6 +220,33 @@ fail() {
   local message=$1;
   echo "Error: $message" >&2;
   exit 1;
+}
+
+# Function to say that a check found something, and to go on, so that one run shows what each of
+# the checks finds. end_after_findings() ends the job.
+#
+# Arguments:
+#   $1 - What to do about the lines that the check printed.
+#
+# Usage:
+#   note_finding 'the words above need the American spelling.';
+note_finding() {
+  local message=$1;
+  echo "Error: $message" >&2;
+  FINDING_COUNT=$((FINDING_COUNT + 1));
+}
+
+# Function to end the job when a check before it found something.
+#
+# Usage:
+#   end_after_findings;
+end_after_findings() {
+  if [ "$FINDING_COUNT" -eq 1 ]; then
+    exit 1;
+  fi;
+  if [ "$FINDING_COUNT" -gt 1 ]; then
+    fail "$FINDING_COUNT checks found something. Each one has its own message above, behind what it found.";
+  fi;
 }
 
 # Function to find the end of a shared library's name, and to set SHARED_SUFFIX to it. It holds
@@ -302,7 +338,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | COMPATIBLE_CHANGES | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -358,6 +394,8 @@ read_settings() {
   fi;
   read_reasons STATUS_WITHOUT_OK 'csv_record_status: a record and the end are both good answers' 'has no _OK';
   ENUMS_WITHOUT_OK=${REASON_NAMES[*]};
+  read_reasons COMPATIBLE_CHANGES 'csv_read: only a const is new, and every call compiles' 'breaks no program';
+  COMPATIBLE_NAMES=${REASON_NAMES[*]};
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
@@ -415,8 +453,9 @@ read_int_reasons() {
   done;
 }
 
-# Function to check that a library's workflows name the commit its build.sh
-# names, so that CI and a local run use the same version.
+# Function to check that all workflows of a library name one commit of c-library-ci, so that the
+# checks, the release and a local run use the same version. build.sh reads it from the workflow
+# with the checks. An older build.sh names the commit itself, and it has to be the same one.
 #
 # Arguments:
 #   $1 - Path to the library's .github folder.
@@ -425,20 +464,22 @@ read_int_reasons() {
 #   check_versions "$PROJECT_PATH/.github";
 check_versions() {
   local github_path=$1;
-  local build_commit='';
+  local wanted_commit='';
+  local wanted_place='.github/build.sh';
   local references='';
   local reference='';
-  build_commit=$(sed -n "s/^COMMIT='\([0-9a-f]*\)'.*/\1/p" "$github_path/build.sh");
-  if [ -z "$build_commit" ]; then
-    fail ".github/build.sh names no commit of c-library-ci.";
-  fi;
   references=$(grep -rhoE 'c-library-ci/\.github/workflows/[a-z-]+\.yml@[^ ]+' "$github_path/workflows");
   if [ -z "$references" ]; then
     fail "no workflow in .github/workflows calls c-library-ci.";
   fi;
+  wanted_commit=$(sed -n "s/^COMMIT='\([0-9a-f]*\)'.*/\1/p" "$github_path/build.sh");
+  if [ -z "$wanted_commit" ]; then
+    wanted_place='the workflow with the checks';
+    wanted_commit=$(grep -F '/checks.yml@' <<< "$references" | head -n 1 | cut -d '@' -f 2);
+  fi;
   for reference in $references; do
-    if [ "${reference##*@}" != "$build_commit" ]; then
-      fail ".github/build.sh names commit $build_commit, but a workflow calls $reference.";
+    if [ "${reference##*@}" != "$wanted_commit" ]; then
+      fail "$wanted_place names commit $wanted_commit, but a workflow calls $reference.";
     fi;
   done;
 }
@@ -685,6 +726,37 @@ ask_for_next() {
     return 1;
   fi;
   NEXT_COMMIT=${answer%%[[:blank:]]*};
+}
+
+# Function to list the releases of a library, from the first one to the newest. It fills
+# RELEASE_TAGS. A token in GH_TOKEN is used, because the library can be private.
+#
+# It returns 1 when GitHub gives no answer, or has no such library.
+#
+# Arguments:
+#   $1 - The library's name.
+#
+# Usage:
+#   list_releases libstr;
+list_releases() {
+  local library=$1;
+  local visibility='public';
+  local answer='';
+  local tag='';
+  RELEASE_TAGS=();
+  if [ -n "${GH_TOKEN:-}" ]; then
+    visibility='private';
+  fi;
+  set_credential_options "$library" "$visibility";
+  answer=$(GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" ls-remote --tags --refs "$PINS_URL/$library.git" 'v*' 2> /dev/null);
+  if [ $? -ne 0 ]; then
+    return 1;
+  fi;
+  while IFS= read -r tag; do
+    if [[ "$tag" =~ $RELEASE_PATTERN ]]; then
+      RELEASE_TAGS+=("$tag");
+    fi;
+  done < <(sed 's|.*refs/tags/||' <<< "$answer" | sort -V);
 }
 
 # Function to fetch one version of a pinned library into a new folder.
@@ -942,6 +1014,7 @@ prepare_pins() {
   local pin_tag='';
   local commit='';
   local pin_path='';
+  local pins_job='';
   PINS_PATH='';
   TEST_PINS_PATH='';
   if [ ! -f "$pins_file" ]; then
@@ -955,7 +1028,12 @@ prepare_pins() {
 
   # Keep the ones an earlier run built, when nothing they depend on changed. A branch moves while
   # the text of deps.txt stays the same, so its commit counts too.
-  PINS_PATH="$PROJECT_PATH/build/deps/$JOB";
+  # A script of the library runs after the unit tests, and takes their pins.
+  pins_job=$JOB;
+  if [ "$JOB" = 'run' ]; then
+    pins_job='unit-tests';
+  fi;
+  PINS_PATH="$PROJECT_PATH/build/deps/$pins_job";
   TEST_PINS_PATH="$PINS_PATH/tests";
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
@@ -1365,6 +1443,26 @@ check_test_end() {
   exit "$STOPPED_CODE";
 }
 
+# Function to print a run of the tests that failed: the checks that failed first, and then the last
+# lines, which say how far the program came. The whole output can have 10 MB.
+#
+# Arguments:
+#   $1 - The file with its output.
+#
+# Usage:
+#   print_failed_run "$build_path/tests.txt";
+print_failed_run() {
+  local output_file=$1;
+  local failed_count=0;
+  failed_count=$(grep -acE "$FAILED_PATTERN" "$output_file");
+  if [ "$failed_count" -gt 0 ]; then
+    echo "==> the checks of the tests that failed, $failed_count in all:";
+    grep -aE -m "$SHOWN_LINES" "$FAILED_PATTERN" "$output_file" | cut -c "1-$SHOWN_WIDTH";
+  fi;
+  echo "==> the last lines of the tests. $output_file has all of them:";
+  tail -c "$SHOWN_SIZE" "$output_file" | tail -n "$SHOWN_LINES";
+}
+
 # Function to run the test programs from the library's folder.
 #
 # Arguments:
@@ -1392,7 +1490,11 @@ run_tests() {
   fi;
   run_test_program "$output_file" "$@" "$programs_path/$NAME.app";
   exit_code=$?;
-  tail -c "$SHOWN_SIZE" "$output_file";
+  if [ "$exit_code" -eq 0 ]; then
+    tail -c "$SHOWN_SIZE" "$output_file";
+  else
+    print_failed_run "$output_file";
+  fi;
   print_test_errors "$output_file";
   check_test_end "$exit_code" "$NAME.app" "$output_file";
   if [ "$exit_code" -ne 0 ]; then
@@ -1425,7 +1527,7 @@ run_tests() {
 #   print_failures "$build_path/run_1.txt";
 print_failures() {
   local output_file=$1;
-  if ! grep -a -m 20 '^\[Failed\]' "$output_file" >&2; then
+  if ! grep -aE -m 20 "$FAILED_PATTERN" "$output_file" >&2; then
     tail -n 20 "$output_file" >&2;
   fi;
 }
@@ -1548,38 +1650,61 @@ check_headers() {
   cd "$PROJECT_PATH" || exit 1;
 }
 
-# Function to check that no risky function is called outside the one place for it
-# (see calls.sh): in the source, and in the compiled files, which are made for
-# this. The headers have been compiled alone before.
+# Function to list the jobs of the library that library.conf names, such as FILE_CALLS: each one
+# allows the calls that belong to it. The calling function has the array.
+#
+# Arguments:
+#   $1 - The name of the array.
+#
+# Usage:
+#   list_jobs jobs;
+list_jobs() {
+  local -n jobs_list=$1;
+  local setting='';
+  for setting in "${CALL_SETTINGS[@]}"; do
+    if [ -n "${!setting}" ]; then
+      jobs_list+=("$setting");
+    fi;
+  done;
+}
+
+# Function to check that the source calls no risky function outside the one place for it
+# (see calls.sh). It goes on after a finding.
+#
+# Usage:
+#   check_source_calls;
+#   end_after_findings;
+check_source_calls() {
+  local jobs=();
+  local code_files=();
+  list_jobs jobs;
+  list_files code_files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
+  "$SCRIPTS_PATH/calls.sh" source "${jobs[*]}" "${code_files[@]#"$PROJECT_PATH/"}" >&2;
+  if [ $? -ne 0 ]; then
+    note_finding "the calls above are risky. README.md of c-library-ci lists the functions, and says where each one belongs.";
+  fi;
+}
+
+# Function to check the same in the compiled files, which are made for this: a macro or a pointer
+# can hide a call from check_source_calls(). The headers have been compiled alone before.
 #
 # Arguments:
 #   $1 - The folder for the compiled files.
 #   $2 - The folder of check_headers().
 #
 # Usage:
-#   check_calls "$build_path/calls" "$build_path/headers";
-check_calls() {
+#   check_compiled_calls "$build_path/calls" "$build_path/headers";
+check_compiled_calls() {
   local build_path=$1;
   local headers_path=$2;
-  local setting='';
   local jobs=();
-  local code_files=();
   local sources=();
   local source_file='';
   local object='';
   local test_flags=();
   local extra_flags=();
   local word='';
-  for setting in "${CALL_SETTINGS[@]}"; do
-    if [ -n "${!setting}" ]; then
-      jobs+=("$setting");
-    fi;
-  done;
-  list_files code_files '*.[ch]' "$PROJECT_PATH/include" "$PROJECT_PATH/src" "$PROJECT_PATH/tests";
-  "$SCRIPTS_PATH/calls.sh" source "${jobs[*]}" "${code_files[@]#"$PROJECT_PATH/"}" >&2;
-  if [ $? -ne 0 ]; then
-    fail "the calls above are risky. README.md of c-library-ci lists the functions, and says where each one belongs.";
-  fi;
+  list_jobs jobs;
 
   # Without -fno-builtin gcc turns a printf() into a puts(). The functions of a
   # header are compiled too when nobody calls them. Two files can have one name, so
@@ -1732,8 +1857,11 @@ build_library() {
 # standard and paper of the library's own code (see sources.sh), each source, and each
 # header in the steps that download them (see readme.sh).
 #
+# It goes on after a finding, so a library sees the mistakes of all these scripts in one run.
+#
 # Usage:
 #   check_code_style;
+#   end_after_findings;
 check_code_style() {
   local code_files=();
   local code_file='';
@@ -1762,50 +1890,50 @@ check_code_style() {
   fi;
   "$SCRIPTS_PATH/names.sh" "$ALLOWED_NAMES" "$FUNCTION_PREFIXES" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
+    note_finding "the names above don't follow the rule. A name that can't goes into ALLOWED_NAMES, in library.conf.";
   fi;
   "$SCRIPTS_PATH/style.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
+    note_finding "the places above are not written the way the code style asks. README.md of c-library-ci lists the rules.";
   fi;
   LONGEST_FUNCTION="$LONGEST_FUNCTION" STATUS_HEADER="$STATUS_HEADER" ENUMS_WITHOUT_OK="$ENUMS_WITHOUT_OK" "$SCRIPTS_PATH/statements.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
+    note_finding "the statements above do too much, or use what the rules leave out. README.md of c-library-ci lists the rules.";
   fi;
   # An entry for a status that is gone would stay for ever.
   for status_name in $ENUMS_WITHOUT_OK; do
     if [[ "$status_name" != *_status ]] || ! grep -qsE "enum $status_name \{" "include/$STATUS_HEADER"; then
-      fail "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
+      note_finding "library.conf: STATUS_WITHOUT_OK holds $status_name, which is no status of include/$STATUS_HEADER.";
     fi;
   done;
   "$SCRIPTS_PATH/exceptions.sh" "$RULE_EXCEPTIONS" "$exceptions_header" "${header_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
+    note_finding "the functions above don't fit RULE_EXCEPTIONS, in library.conf. README.md of c-library-ci says what belongs there.";
   fi;
   RULE_EXCEPTIONS="$RULE_EXCEPTIONS" EXCEPTIONS_HEADER="$exceptions_header" "$SCRIPTS_PATH/forms.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
+    note_finding "the forms above have a plainer one. README.md of c-library-ci lists the rules.";
   fi;
   "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+    note_finding "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
   fi;
   "$SCRIPTS_PATH/types.sh" .github/types.txt "${header_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "a function has to do the same for double, float and long double. README.md of c-library-ci says how a difference is listed.";
+    note_finding "a function has to do the same for double, float and long double. README.md of c-library-ci says how a difference is listed.";
   fi;
   "$SCRIPTS_PATH/spelling.sh" "${named_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the words above need the American spelling, so that each word has one in all files.";
+    note_finding "the words above need the American spelling, so that each word has one in all files.";
   fi;
   "$SCRIPTS_PATH/sources.sh" README.md "${library_files[@]}" >&2;
   if [ $? -ne 0 ]; then
-    fail "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
+    note_finding "the README leaves out the sources above. README.md of c-library-ci says where they stand.";
   fi;
   if [ -f README.md ]; then
     LIBRARY_NAME="$NAME" "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" "${header_files[@]}" >&2;
     if [ $? -ne 0 ]; then
-      fail "the README needs the changes above. README.md of c-library-ci lists the rules.";
+      note_finding "the README needs the changes above. README.md of c-library-ci lists the rules.";
     fi;
   fi;
 }
@@ -2153,8 +2281,10 @@ run_unit_tests() {
   clean_folder "$PROJECT_PATH/bin";
   check_threads_setting;
   check_code_style;
+  check_source_calls;
+  end_after_findings;
   check_headers "$build_path/headers";
-  check_calls "$build_path/calls" "$build_path/headers";
+  check_compiled_calls "$build_path/calls" "$build_path/headers";
   build_tests "$PROJECT_PATH/bin" "$build_path";
   # A library without src/ is header-only.
   if [ -d "$PROJECT_PATH/src" ]; then
@@ -2172,6 +2302,33 @@ run_unit_tests() {
   check_readme "$build_path/readme";
   # This is last, so that the tests run for a new file that doesn't name its author yet.
   check_license '';
+}
+
+# Function to run a script of the library with the settings of the shared jobs. The script is read
+# into this one, so it has the compiler, the flags, the folders of the pins and the functions of
+# this file. It starts in the library's folder, and BUILD_PATH is an empty folder for its files.
+#
+# Arguments:
+#   $1    - The script, from the library's folder. It is in .github/.
+#   $2... - What the script gets.
+#
+# Usage:
+#   run_library_script .github/checks/planted_mistakes.sh;
+run_library_script() {
+  local script_file=$1;
+  local script_name='';
+  if [[ "$script_file" != .github/*.sh || "$script_file" == *..* || ! -f "$PROJECT_PATH/$script_file" ]]; then
+    fail "run needs a script of the library, such as .github/build.sh run .github/checks/example.sh. There is no script \"$script_file\" in .github/.";
+  fi;
+  shift;
+  script_name=$(basename "$script_file" .sh);
+  BUILD_PATH="$PROJECT_PATH/build/run/$script_name";
+  prepare_flags;
+  clean_folder "$BUILD_PATH";
+  source "$PROJECT_PATH/$script_file" "$@";
+  if [ $? -ne 0 ]; then
+    fail "$script_file failed.";
+  fi;
 }
 
 # Function to run the tests with clang's check for undefined behavior. A program that it stops
@@ -2442,6 +2599,108 @@ ask_about_files() {
   return "$status";
 }
 
+# Function to show the arguments of public functions that can change places while the compiler
+# says nothing (see arguments.sh). They are no mistakes, so the job passes with them.
+#
+# Arguments:
+#   $1... - The headers and the sources, then "--", and the compiler's flags that say how to
+#           read a file.
+#
+# Usage:
+#   show_arguments include/csv.h src/csv.c -- "${library_flags[@]}";
+show_arguments() {
+  local places='';
+  places=$("$SCRIPTS_PATH/arguments.sh" "$@");
+  if [ $? -ne 0 ]; then
+    fail "the list of the arguments that can change places is not complete.";
+  fi;
+  if [ -n "$places" ]; then
+    echo "==> arguments that can change places without a word of the compiler. This is a list, and no mistake:";
+    echo "$places";
+  fi;
+}
+
+# Function to find the newest release that isn't later than a version. It sets EARLIER_TAG, which
+# is empty when there is none.
+#
+# Arguments:
+#   $1 - The version, such as 2.1.0. RELEASE_TAGS holds the releases.
+#
+# Usage:
+#   find_earlier_release 2.1.0;
+find_earlier_release() {
+  local version=$1;
+  local tag='';
+  local later_tag='';
+  EARLIER_TAG='';
+  for tag in "${RELEASE_TAGS[@]}"; do
+    later_tag=$(printf '%s\n' "$tag" "v$version" | sort -V | tail -n 1);
+    if [ "$later_tag" != "v$version" ]; then
+      return;
+    fi;
+    EARLIER_TAG=$tag;
+  done;
+}
+
+# Function to compare the public headers with those of the last release (see interface.sh), and to
+# show what is different for a program.
+#
+# A new version with the same main version is a promise: a program that was built with the release
+# goes on with it. So nothing may be gone or changed then, but for the names of
+# COMPATIBLE_CHANGES. Without that, a program that is already installed would call a function that
+# has other parameters, or read the wrong field of a struct.
+#
+# Usage:
+#   compare_with_release;
+compare_with_release() {
+  local release_path="$PROJECT_PATH/build/release";
+  local version='';
+  local changes='';
+  local change='';
+  local name='';
+  local broken_count=0;
+  version=$(sed -nE "$WHOLE_CITED_VERSION" "$PROJECT_PATH/CITATION.cff" 2> /dev/null);
+  if [[ -z "$version" || -n "${DEV_PREFIX:-}" ]]; then
+    return 0;
+  fi;
+  if ! list_releases "$NAME"; then
+    echo "Warning: the releases of $NAME can't be read, so its headers are compared with none." >&2;
+    return 0;
+  fi;
+  find_earlier_release "$version";
+  if [ -z "$EARLIER_TAG" ]; then
+    return 0;
+  fi;
+  try_again "cannot fetch $NAME $EARLIER_TAG" fetch_pin "$NAME" "refs/tags/$EARLIER_TAG" "$release_path";
+  changes=$("$SCRIPTS_PATH/interface.sh" "$release_path/include" "$PROJECT_PATH/include");
+  if [ $? -ne 0 ]; then
+    fail "the headers can't be compared with those of $EARLIER_TAG.";
+  fi;
+  if [ -z "$changes" ]; then
+    echo "==> the public headers promise the same as those of $EARLIER_TAG.";
+    return 0;
+  fi;
+  echo "==> what is different for a program since $EARLIER_TAG:";
+  echo "$changes";
+
+  # A new main version may change everything, and the work after a release says nothing yet.
+  if [[ "$EARLIER_TAG" == "v$version" || "${EARLIER_TAG%%.*}" != "v${version%%.*}" ]]; then
+    return 0;
+  fi;
+  while IFS= read -r change; do
+    name=${change#*: };
+    name=${name%%: *};
+    name=${name%'()'};
+    name=${name#struct };
+    if [[ "$change" != 'new: '* && " $COMPATIBLE_NAMES " != *" $name "* ]]; then
+      broken_count=$((broken_count + 1));
+    fi;
+  done <<< "$changes";
+  if [ "$broken_count" -gt 0 ]; then
+    fail "$version has the same main version as $EARLIER_TAG, so a program that was built with that one has to go on with it. What is gone or changed above needs a new main version. When a change breaks no program, name it in COMPATIBLE_CHANGES of library.conf, with the reason.";
+  fi;
+}
+
 # Function to let clang-query, clang-tidy and cppcheck look at the library and its tests
 # (see queries.sh and linters.sh), and to look for headers without a use.
 #
@@ -2503,6 +2762,9 @@ run_linters() {
   if [ "$include_status" -ne 0 ]; then
     fail "a line #include has no use, stands too far down, or can't be read. The lines above say which one.";
   fi;
+  # A header of TEST_LIBRARY may include one of a pin that only the tests have.
+  show_arguments "${public_headers[@]#"$PROJECT_PATH/"}" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}";
+  compare_with_release;
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:

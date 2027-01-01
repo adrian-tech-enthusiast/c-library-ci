@@ -14,14 +14,16 @@
 # +----------------------------------------------------------------------+
 
 # @file side_by_side.sh
-# @brief Runs a check for many files, as many at once as the machine has cores, and shortens the
-# paths that a tool gives for them.
+# @brief Runs a check for many files, as many at once as the machine has cores, shortens the
+# paths that a tool gives for them, and finds clang-tidy.
 #
 # @usage
 #   source side_by_side.sh;
 #   check_side_by_side check_file src/*.c;
 #   print_results || exit 1;
 
+TIDY_VERSION='21.1';   # Another version knows other checks, or finds more with the same ones.
+TIDY_COMMAND='';       # clang-tidy, or the name that Ubuntu gives it. find_tidy() sets it.
 # A folder in a path that is left again, as in src/../include/reader.h. ".." itself is none.
 PARENT_PATTERN='^(.*/|)[^/]*[^/.][^/]*/\.\./(.*)$';
 
@@ -36,6 +38,23 @@ fail() {
   local message=$1;
   echo "Error: $message" >&2;
   exit 1;
+}
+
+# Function to find clang-tidy in its version. It sets TIDY_COMMAND.
+#
+# Usage:
+#   find_tidy;
+find_tidy() {
+  local command='';
+  local version='';
+  for command in clang-tidy-21 clang-tidy; do
+    version=$("$command" --version 2> /dev/null);
+    if [[ "$version" == *"version $TIDY_VERSION."* ]]; then
+      TIDY_COMMAND=$command;
+      return 0;
+    fi;
+  done;
+  fail "clang-tidy $TIDY_VERSION is not installed.";
 }
 
 # Function to leave out each folder of a path that is left again: a tool names a header with the

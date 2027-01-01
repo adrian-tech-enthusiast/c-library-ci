@@ -1,0 +1,6 @@
+src/sizes.c:12: sizeof(double) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]
+src/sizes.c:13: sizeof(int) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]
+src/sizes.c:14: sizeof(struct sized_list) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]
+src/sizes.c:15: sizeof(double) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]
+src/sizes.c:16: sizeof (struct sized_list) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]
+src/sizes.c:17: sizeof(float) names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type. [size-of-type]

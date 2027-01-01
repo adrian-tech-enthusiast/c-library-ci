@@ -58,7 +58,7 @@ unset DEV_PREFIX GH_TOKEN MEMORY_LIMIT EXAMPLE_SECONDS LOCPATH GITHUB_BASE_REF G
 export TEST_SECONDS=120;
 
 # The settings that allow the risky functions of a job.
-EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS';
+EVERY_JOB='MEMORY_CALLS FILE_CALLS STREAM_CALLS MESSAGE_CALLS NUMBER_CALLS RANDOM_CALLS CLOCK_CALLS SURROUNDINGS_CALLS THREAD_CALLS';
 
 # The files that the repository has. A new kind is added here when it is no script.
 KNOWN_FILE_PATTERN='(\.(c|h|sh|md|yml|txt|svg|conf|cff)|^\.gitignore|^LICENSE|^NOTICE)$';
@@ -850,7 +850,9 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.';
   expect fails unit-tests 'include/wrong_style.h:1: start the file with a block that has @file';
   expect fails unit-tests 'include/wrong_style.h:6: put an empty line above this comment, as between two fields.';
-  expect_lines unit-tests 'wrong_style' 43;
+  expect fails unit-tests 'src/wrong_style.c:35: write the whole statement on one line.';
+  expect fails unit-tests 'README.md: name src/wrong_style.c in the section "## How it is built", and say what it does.';
+  expect_lines unit-tests 'wrong_style' 45;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -1696,6 +1698,156 @@ case_a_header_that_a_file_includes_twice() {
   expect_report includes.sh "$data_path/includes-twice.txt" src/example.c src/passed_on.c src/right.c src/wrong.c src/wrong_branch.c src/wrong.h -- -std=c11;
 }
 
+# A function is public when a header declares it, and "shared" is only a part of such a name.
+case_arguments_that_can_change_places() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local output_file="$CASE_PATH/arguments.txt";
+  expect passes linters '==> arguments that can change places without a word of the compiler. This is a list, and no mistake:';
+  expect passes linters 'src/example.c:';
+  cd "$data_path/arguments" || return 1;
+  "$REPOSITORY_PATH/scripts/arguments.sh" include/places.h src/places.c -- -std=c11 > "$output_file" 2>&1 || report 'arguments.sh fails with a list, and the list is no mistake.';
+  if ! diff "$data_path/arguments.txt" "$output_file" > "$CASE_PATH/difference.txt"; then
+    report "the list of arguments.sh is another one: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+
+  # A file that clang-tidy can't read would leave the list short.
+  cd "$CASE_PATH" || return 1;
+  echo 'void broken(unknown_type first);' > broken.c;
+  if "$REPOSITORY_PATH/scripts/arguments.sh" broken.c -- -std=c11 > "$output_file" 2>&1; then
+    report "arguments.sh passes with a file that clang-tidy can't read.";
+  fi;
+}
+
+# The two headers say what each name shows.
+case_the_headers_of_two_versions() {
+  local data_path="$REPOSITORY_PATH/tests/data/interface";
+  local output_file="$CASE_PATH/interface.txt";
+  "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" "$data_path/new" > "$output_file" 2>&1 || report 'interface.sh fails with a list, and the list is no mistake.';
+  if ! diff "$REPOSITORY_PATH/tests/data/interface.txt" "$output_file" > "$CASE_PATH/difference.txt"; then
+    report "the list of interface.sh is another one: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+  "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" "$data_path/old" > "$output_file" 2>&1 || report 'interface.sh fails with the same headers.';
+  if [ -s "$output_file" ]; then
+    report "interface.sh finds a difference between a header and itself: $(cat "$output_file")";
+  fi;
+  mkdir broken;
+  echo 'int word_count(int first;' > broken/word.h;
+  if "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" broken > "$output_file" 2>&1; then
+    report "interface.sh passes with a header that it can't read.";
+  fi;
+}
+
+# Function to make a repository of the example with a release, where the jobs look for it.
+#
+# Arguments:
+#   $1    - The tag.
+#   $2... - Further tags on the same files.
+#
+# Usage:
+#   release_example v1.9.0;
+release_example() {
+  local release_path="$CASE_PATH/pins/libexample.git";
+  local tag='';
+  mkdir -p "$release_path";
+  cp -R .github CITATION.cff LICENSE NOTICE README.md include src tests "$release_path/";
+  git -C "$release_path" init --quiet;
+  git -C "$release_path" add .;
+  git -C "$release_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --allow-empty -m "Release $1";
+  for tag in "$@"; do
+    git -C "$release_path" tag "$tag";
+  done;
+  export PINS_URL="file://$CASE_PATH/pins";
+}
+
+# The release before 2.0.0 is 1.10.0 and not 1.9.0, and 3.0.0 is a later one.
+case_a_new_version_that_breaks_a_program() {
+  replace CITATION.cff 'version: 1.2.3' 'version: 2.0.0';
+  release_example v1.9.0;
+  echo 'size_t example_old(int number);' >> include/example.h;
+  release_example v1.10.0 v3.0.0;
+  replace include/example.h $'\n''size_t example_old(int number);' '';
+  expect passes linters '==> what is different for a program since v1.10.0:';
+  expect passes linters 'gone: example_old()';
+
+  # The release is this version, so the work after it says nothing yet.
+  echo 'size_t example_new(int number);' >> include/example.h;
+  release_example v2.0.0;
+  expect passes linters '==> the public headers promise the same as those of v2.0.0.';
+  replace include/example.h 'example_new(int number)' 'example_new(long number)';
+  expect passes linters 'changed: example_new(): it was "size_t (int)", and it is "size_t (long)"';
+  replace CITATION.cff 'version: 2.0.0' 'version: 2.0.1';
+  expect fails linters 'Error: 2.0.1 has the same main version as v2.0.0, so a program that was built with that one has to go on with it.';
+  echo 'COMPATIBLE_CHANGES="example_new: a long takes each int, and nobody calls it"' >> .github/library.conf;
+  expect passes linters 'changed: example_new(): it was "size_t (int)", and it is "size_t (long)"';
+  replace include/example.h $'\n''size_t example_new(long number);' '';
+  sed -i '/^COMPATIBLE_CHANGES=/d' .github/library.conf;
+  expect fails linters 'gone: example_new()';
+}
+
+# Nobody has to have a release, and a repository that nobody can read stops no job.
+case_a_library_without_a_release() {
+  export PINS_URL="file://$CASE_PATH/pins";
+  expect passes linters "Warning: the releases of libexample can't be read, so its headers are compared with none.";
+  release_example next;
+  expect passes linters 'libexample: linters passed.';
+}
+
+# Function to make a library of family.sh, whose checks are one line of bash.
+#
+# Arguments:
+#   $1    - The name.
+#   $2    - The command that build.sh runs.
+#   $3    - The lines of its deps.txt.
+#   $4... - The tags.
+#
+# Usage:
+#   release_family_library libthird 'true' 'libfirst v1.0.0 public' v1.0.0;
+release_family_library() {
+  local library=$1;
+  local command=$2;
+  local pins=$3;
+  local library_path="$CASE_PATH/pins/$library.git";
+  local tag='';
+  shift 3;
+  mkdir -p "$library_path/.github";
+  printf '#!/bin/bash\n%s;\n' "$command" > "$library_path/.github/build.sh";
+  chmod +x "$library_path/.github/build.sh";
+  printf '# The pins.\n%s\n' "$pins" > "$library_path/.github/deps.txt";
+  printf '%s\n' 'It needs libfirst 1.0.0 (v1.0.0), and not 110.0.' 'Another one needs 1.0.0.' > "$library_path/README.md";
+  git -C "$library_path" init --quiet;
+  git -C "$library_path" add .;
+  git -C "$library_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
+  for tag in "$@"; do
+    git -C "$library_path" tag "$tag";
+  done;
+}
+
+# The newest release is found by its numbers, each pin goes to the newest one of its main version,
+# and the line of a failure names the pin that doesn't fit.
+case_the_newest_releases_together() {
+  local pins=$'libfirst v1.0.0 public\nlibsecond v1.0.0 public tests';
+  export PINS_URL="file://$CASE_PATH/pins";
+  release_family_library libfirst 'true' '' v1.0.0 v1.9.0 v1.10.0 v2.0.0;
+  release_family_library libsecond 'true' '' v1.0.0 v1.2.0;
+  release_family_library libthird '! grep -q "^libsecond v1.2.0 public tests$" .github/deps.txt' "$pins" v1.0.0;
+  release_family_library libfourth 'grep -q "^libfirst v1.10.0 public$" .github/deps.txt && grep -qxF "It needs libfirst 1.10.0 (v1.10.0), and not 110.0." README.md && grep -qxF "Another one needs 1.0.0." README.md' "$pins" v1.0.0;
+  release_family_library libfifth 'false' "$pins" v0.1.0;
+  release_family_library libsixth 'true' "$pins" next;
+  printf '%s\n' '# The libraries.' libfirst libsecond libthird libfourth libfifth libsixth > names.txt;
+  GITHUB_STEP_SUMMARY="$CASE_PATH/summary.txt" "$REPOSITORY_PATH/scripts/family.sh" names.txt > "$CASE_PATH/family.txt" 2>&1 && report 'family.sh passes with two libraries that fail.';
+  if ! diff "$REPOSITORY_PATH/tests/data/family.txt" "$CASE_PATH/summary.txt" > "$CASE_PATH/difference.txt"; then
+    report "the lines of family.sh are others: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+  if ! grep -qF 'Error: 2 of 6 libraries failed.' "$CASE_PATH/family.txt"; then
+    report "family.sh doesn't count the failures: $(tail -n 3 "$CASE_PATH/family.txt")";
+  fi;
+  "$REPOSITORY_PATH/scripts/family.sh" names.txt libfirst libfourth > "$CASE_PATH/family.txt" 2>&1 || report "family.sh fails with two good libraries: $(tail -n 3 "$CASE_PATH/family.txt")";
+  if grep -qF 'libsecond v1.2.0: passes' "$CASE_PATH/family.txt"; then
+    report 'family.sh tests a library that nobody named.';
+  fi;
+  CLONE_PAUSES='' "$REPOSITORY_PATH/scripts/family.sh" missing.txt > "$CASE_PATH/family.txt" 2>&1 && report 'family.sh passes without a list.';
+}
+
 # The first header of another library stands before one of the system, and after the own one
 # stand one of each kind. The lines of the other file are in their order.
 case_headers_out_of_their_order() {
@@ -1769,7 +1921,8 @@ case_a_file_whose_headers_nobody_can_judge() {
   expect_reason "src/planted.c doesn't compile" includes.sh src/planted.c -- "${flags[@]}";
   start_file src/planted.c;
   printf '%s\n' '#include <float.h>' 'extern int planted;' >> src/planted.c;
-  printf '%s\n' '#!/bin/bash' 'exit 1;' > programs/clang-tidy-21;
+  # This one has the right version, and can't read a file.
+  printf '%s\n' '#!/bin/bash' '[ "$1" = --version ] && echo "LLVM version 21.1.0" && exit 0;' 'exit 1;' > programs/clang-tidy-21;
   chmod +x programs/clang-tidy-21;
   PATH="$PWD/programs:$PATH" expect_reason "so nobody knows whether it needs <float.h>" includes.sh src/planted.c -- "${flags[@]}";
 }
@@ -1901,6 +2054,45 @@ case_what_clang_query_finds() {
   expect_report queries.sh "$CASE_PATH/expected.txt" '' 'public-int question_gone' tests/more/questions.c -- -std=c11;
 }
 
+# An answer with a (void) in front of it is a mistake when the library can change the function. In a test, that holds for
+# the functions of the tests. A true is a number in C11 and a bool in C23, and both become a value of an enum.
+case_an_answer_that_the_library_throws_away() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local standard='';
+  cp "$data_path/own-answers.h" include/own_answers.h;
+  cp "$data_path/own-answers.c" src/own_answers.c;
+  mkdir -p other tests/more;
+  printf '%s\n' 'int other_save(const char *text);' 'int __real_own_save(const char *text);' > other/other.h;
+  for standard in c11 c23; do
+    expect_report queries.sh "$data_path/own-answers.txt" public-int '' include/own_answers.h src/own_answers.c -- -std="$standard" -Iother;
+  done;
+  echo 'int save_all(void);' > tests/more/save_all.h;
+  printf '%s\n' '#include "../../include/own_answers.h"' '#include "save_all.h"' 'void check_all(void) {' '  (void)own_open("a");' '  (void)save_all();' '}' > tests/more/check_all.c;
+  echo 'tests/more/check_all.c:5: the answer of save_all() is thrown away, and the function belongs to this library: look at the answer, or let the function give none. [own-answer]' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/check_all.c -- -std=c11;
+}
+
+# A sizeof with a type is a mistake where the result goes into a variable.
+case_a_size_that_names_a_type() {
+  cp "$REPOSITORY_PATH/tests/data/sizes.c" src/sizes.c;
+  mkdir -p other;
+  printf '%s\n' '#include <stddef.h>' 'void* allocator_allocate(size_t count, size_t size);' 'void* allocator_allocate_zeroed(size_t count, size_t size);' 'void* allocator_resize(void *block, size_t count, size_t size);' 'void keep(double *first, char *text, size_t size);' > other/allocator.h;
+  expect_report queries.sh "$REPOSITORY_PATH/tests/data/sizes.txt" '' '' src/sizes.c -- -std=c11 -Iother;
+}
+
+# The block that a call makes larger is lost when its result goes where the block was.
+case_a_block_that_a_failed_call_loses() {
+  local name='';
+  for name in realloc reallocarray allocator_resize allocator_make_room; do
+    printf '%s\n' '/** Make a text longer. */' 'char* make_longer(const char *word, size_t length) {' '  char *text = copy_word(word);' "  text = $name(text, length, 1);" '  return text;' '}' > src/longer.c;
+    echo "src/longer.c:4: keep the old pointer until $name() has worked: give the result another name." > "$CASE_PATH/expected.txt";
+    expect_report statements.sh "$CASE_PATH/expected.txt" src/longer.c;
+    replace src/longer.c "  text = $name" "  char *longer_text = $name";
+    replace src/longer.c '  return text;' '  return longer_text;';
+    expect_no_report statements.sh src/longer.c;
+  done;
+}
+
 # clang-query ends well when a file has a mistake, or when it doesn't know a flag.
 case_a_file_that_clang_query_cannot_read() {
   local line='';
@@ -2018,7 +2210,7 @@ case_what_the_linters_need_to_read_a_file() {
   sed -i 's/^libword v1.0.0 public$/& tests/' .github/deps.txt;
   echo 'TEST_DEFINES="EXAMPLE_TEST_FUNCTION=static"' >> .github/library.conf;
   echo 'C_STANDARD="gnu17"' >> .github/library.conf;
-  replace tests/main.c 'int main(void) {' $'/**\n * Get a number.\n *\n * @return int\n *   Always 1.\n */\nEXAMPLE_TEST_FUNCTION int get_one(void) {\n  return 1;\n}\n\nint main(void) {\n  (void)get_one();';
+  replace tests/main.c 'int main(void) {' $'/**\n * Get a number.\n *\n * @return int\n *   Always 1.\n */\nEXAMPLE_TEST_FUNCTION int get_one(void) {\n  return 1;\n}\n\nint main(void) {\n  if (get_one() != 1) {\n    return EXIT_FAILURE;\n  }';
   expect passes linters;
 }
 
@@ -2347,6 +2539,16 @@ case_the_risky_functions() {
     grep -v "into $job," "$REPOSITORY_PATH/tests/data/risky-calls.txt" > "$CASE_PATH/expected.txt";
     expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/risky_calls.c;
   done;
+  # The same for those that C11 does not have, and for those of a thread.
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" src/system_calls.c;
+  cp "$REPOSITORY_PATH/tests/data/system-calls.c" tests/system_calls.c;
+  expect_report calls.sh "$REPOSITORY_PATH/tests/data/system-calls.txt" source '' src/system_calls.c;
+  expect_no_report calls.sh source "$EVERY_JOB" src/system_calls.c;
+  expect_no_report calls.sh source '' tests/system_calls.c;
+  for job in $EVERY_JOB; do
+    grep -v "into $job," "$REPOSITORY_PATH/tests/data/system-calls.txt" > "$CASE_PATH/expected.txt";
+    expect_report calls.sh "$CASE_PATH/expected.txt" source "$job" src/system_calls.c;
+  done;
 }
 
 # Function to compare the calls that the unit tests job finds in the compiled
@@ -2610,7 +2812,8 @@ case_the_memory_limit() {
   export MEMORY_LIMIT=1;
   expect_failures 'unit-tests sanitizers valgrind coverage' 'It had at most 1 GB of memory.';
   expect_lines sanitizers 'PASS: 2 GB of memory' 1;
-  expect_lines sanitizers 'FAIL: 2 GB of memory' 1;
+  # Once among the failed checks, and once among the last lines of the tests.
+  expect_lines sanitizers 'FAIL: 2 GB of memory' 2;
   export MEMORY_LIMIT=1.5;
   expect_failures "$CHECKS" 'MEMORY_LIMIT must be';
 }
@@ -2735,9 +2938,38 @@ case_a_test_that_prints_for_ever() {
   ulimit -f 20480;
   expect fails unit-tests 'Error: the tests failed.';
   log_size=$(wc -c < "$CASE_PATH/unit-tests.log");
-  if [ "$log_size" -lt 10000000 ] || [ "$log_size" -gt 11000000 ]; then
-    report "the log has $log_size bytes, and 10 MB of the program's output belong into it.";
+  if [ "$log_size" -gt 100000 ]; then
+    report "the log has $log_size bytes, and only the last 100 lines of the program belong into it.";
   fi;
+}
+
+# The first check fails, and many lines come after it. The log has the failed one in front of the
+# last lines, and the file that it names has all of them.
+case_a_failure_far_from_the_end() {
+  local first_line='';
+  replace tests/main.c 'sum == 5' 'sum == 6';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += test_example_add();\n  for (int i = 0; i < 300; i++) {\n    printf("PASS: line %d\\n", i);\n  }';
+  expect fails unit-tests 'the checks of the tests that failed, ';
+  first_line=$(grep -nF 'FAIL: two numbers are added' "$CASE_PATH/unit-tests.log" | head -n 1 | cut -d: -f1);
+  if [ "${first_line:-0}" -eq 0 ] || [ "$first_line" -gt "$(grep -nm 1 '^PASS: line ' "$CASE_PATH/unit-tests.log" | cut -d: -f1)" ]; then
+    report 'the failed check does not stand in front of the last lines of the tests.';
+  fi;
+  expect_lines unit-tests 'PASS: line 150' 0;
+  expect_lines unit-tests 'PASS: line 299' 1;
+  if [ "$(grep -c '^PASS: line ' build/unit-tests/tests.txt)" -ne 300 ]; then
+    report 'build/unit-tests/tests.txt does not have all lines of the tests.';
+  fi;
+}
+
+# A name, the layout, a word and a risky call: each belongs to another script.
+case_mistakes_for_four_scripts() {
+  sed -i '/_CALLS=/d' .github/library.conf;
+  add_file mistakes-for-four-scripts.c src/planted.c;
+  expect fails unit-tests 'Error: 4 checks found something.';
+  expect_lines unit-tests "Error: the names above don't follow the rule." 1;
+  expect_lines unit-tests 'Error: the places above are not written the way the code style asks.' 1;
+  expect_lines unit-tests 'Error: the words above need the American spelling' 1;
+  expect_lines unit-tests 'Error: the calls above are risky.' 1;
 }
 
 # In a copy of this repository, with a case that stands still.
@@ -3366,7 +3598,42 @@ case_wrong_settings() {
 
 case_a_workflow_with_another_commit() {
   sed -i 's/release\.yml@0/release.yml@1/' .github/workflows/release.yml;
-  expect_failures "$CHECKS" 'but a workflow calls';
+  expect_failures "$CHECKS" 'the workflow with the checks names commit 0000000000000000000000000000000000000000, but a workflow calls';
+}
+
+# The build.sh of a library from before v2.1.0 names the commit itself.
+case_an_older_build_script() {
+  sed -i "s/^COMMIT=.*/COMMIT='0000000000000000000000000000000000000000';/" .github/build.sh;
+  expect passes unit-tests;
+  sed -i "s/^COMMIT='0/COMMIT='1/" .github/build.sh;
+  expect fails unit-tests '.github/build.sh names commit 1000000000000000000000000000000000000000, but a workflow calls';
+}
+
+case_no_workflow_with_the_checks() {
+  sed -i 's/@0000000000000000000000000000000000000000/@v2/' .github/workflows/unit-tests.yml;
+  expect fails unit-tests 'no workflow in .github/workflows calls checks.yml of c-library-ci at a commit.';
+}
+
+# A script of the library has the compiler, the flags, the folders and the functions of the jobs.
+case_a_script_of_the_library() {
+  expect passes unit-tests;
+  mkdir .github/checks;
+  printf '%s\n' 'printf "%s\n" "#include <example.h>" "int main(void) { int sum = 0; return example_add(2, 3, &sum) != 0 || sum != 5; }" > "$BUILD_PATH/small.c";' \
+    '"$COMPILER" "${COMPILE_FLAGS[@]}" -Iinclude -o "$BUILD_PATH/small.app" "$BUILD_PATH/small.c" -Lbin -lexample "${LINK_FLAGS[@]}" || fail "small.c did not compile.";' \
+    'LD_LIBRARY_PATH=bin "$BUILD_PATH/small.app" && echo "It got $# words: $*.";' > .github/checks/small.sh;
+  expect passes 'run .github/checks/small.sh one two' 'It got 2 words: one two.';
+  expect passes 'run .github/checks/small.sh' 'libexample: run passed.';
+
+  # Its message ends the job, and so does a last command that fails.
+  echo 'fail "the small check found something.";' > .github/checks/small.sh;
+  expect fails 'run .github/checks/small.sh' 'Error: the small check found something.';
+  echo 'false;' > .github/checks/small.sh;
+  expect fails 'run .github/checks/small.sh' 'Error: .github/checks/small.sh failed.';
+
+  # Nothing but a script of the library.
+  expect fails run 'There is no script "" in .github/.';
+  expect fails 'run .github/checks/other.sh' 'There is no script ".github/checks/other.sh" in .github/.';
+  expect fails 'run .github/../src/example.c' 'run needs a script of the library';
 }
 
 case_an_unknown_job() {
