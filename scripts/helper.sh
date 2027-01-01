@@ -144,6 +144,11 @@ INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 STATUS_HEADER_PATTERN='^[a-z][a-z0-9_]*_status_codes\.h$';
 # What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
+# The line of CITATION.cff with the version of the next release. It gives its first number.
+CITED_VERSION='s/^version: ([0-9]+)\.[0-9]+\.[0-9]+$/\1/p';
+# What a shared library is called. Pins that an earlier version of these scripts built have
+# another name inside, so they are built again.
+SHARED_NAME_FORM='lib<name>.so.<main version>';
 # A line of deps.txt that asks for the branch next of a library.
 NEXT_PIN_PATTERN='^[[:blank:]]*[^#[:blank:]][^[:blank:]]*[[:blank:]]+next([[:blank:]]|$)';
 # The tag of a release: its main version, and the two numbers behind it. None begins with a 0
@@ -205,6 +210,68 @@ fail() {
   local message=$1;
   echo "Error: $message" >&2;
   exit 1;
+}
+
+# Function to find the end of a shared library's name, and to set SHARED_SUFFIX to it. It holds
+# the main version of the library, the first number of its version: .so.5 for libjson.so.5. A
+# release has its version in its tag. Everything else has it in CITATION.cff, which names the
+# version of the next release. A library without one has no version that a script can read, and
+# its name ends in .so.
+#
+# Arguments:
+#   $1 - The folder of the library.
+#   $2 - Its tag in deps.txt; empty for the library that is built here.
+#
+# Usage:
+#   find_shared_suffix "$PINS_PATH/src/libstr" v2.1.0;
+find_shared_suffix() {
+  local library_path=$1;
+  local tag=$2;
+  local main_version='';
+  if [[ "$tag" =~ $RELEASE_PATTERN ]]; then
+    main_version=${BASH_REMATCH[1]};
+  else
+    main_version=$(sed -nE "$CITED_VERSION" "$library_path/CITATION.cff" 2> /dev/null);
+  fi;
+  SHARED_SUFFIX=".so${main_version:+.$main_version}";
+}
+
+# Function to link a shared library. Its file has the main version in its name and inside, as
+# libjson.so.5. So a program that was built with another main version doesn't start with this
+# one, and two main versions can stand in one folder. Beside it stands a link without the
+# version, libjson.so, which the build of a program takes.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The folder it goes into.
+#   $3... - What the compiler gets: the flags, the objects and what they link.
+#
+# Usage:
+#   link_shared_library libjson "$PROJECT_PATH/bin" "${SHARED_LINK_FLAGS[@]}" "${objects[@]}" -lm;
+link_shared_library() {
+  local library_name=$1;
+  local library_path=$2;
+  local shared_name="$1$SHARED_SUFFIX";
+  shift 2;
+  "$COMPILER" -shared "$@" -Wl,-soname,"$shared_name" -o "$library_path/$shared_name" || return 1;
+  add_plain_name "$library_name" "$library_path";
+}
+
+# Function to make the link without the version beside a shared library, as libjson.so for
+# libjson.so.5. A library without a version has that name itself.
+#
+# Arguments:
+#   $1 - The library's name.
+#   $2 - The folder with its file.
+#
+# Usage:
+#   add_plain_name libjson "$install_path/lib";
+add_plain_name() {
+  local library_name=$1;
+  local library_path=$2;
+  if [ "$SHARED_SUFFIX" != '.so' ]; then
+    ln -sf "$library_name$SHARED_SUFFIX" "$library_path/$library_name.so";
+  fi;
 }
 
 # Function to read a library's settings into the variables above.
@@ -687,6 +754,7 @@ build_pin() {
 build_pinned_library() {
   local pin_name=$1;
   local pin_tag=$2;
+  local clone_path=$3;
   local objects_path="$3/objects/$1";
   local pins_path=$4;
   local -n pin_headers=$5;
@@ -710,6 +778,7 @@ build_pinned_library() {
   if [ "${#pin_sources[@]}" -eq 0 ]; then
     return 0;
   fi;
+  find_shared_suffix "$clone_path" "$pin_tag";
 
   # Compile its sources.
   for usable_path in "${usable_paths[@]}"; do
@@ -730,7 +799,7 @@ build_pinned_library() {
       fi;
     done;
   done;
-  "$COMPILER" -shared "$@" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$pin_name.so" -o "$pins_path/lib/$pin_name.so" "${pin_objects[@]}" "${earlier_pins[@]}" -lm;
+  link_shared_library "$pin_name" "$pins_path/lib" "$@" "${SHARED_LINK_FLAGS[@]}" "${pin_objects[@]}" "${earlier_pins[@]}" -lm;
   if [ $? -ne 0 ]; then
     fail "$pin_name did not link.";
   fi;
@@ -886,7 +955,7 @@ prepare_pins() {
   compiler_version=$("$COMPILER" --version);
   pins_text=$(cat "$pins_file");
   read_pins "$pins_file";
-  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $TEST_LINK $* $pins_text ${PIN_COMMITS[*]}";
+  wanted_state="$compiler_version ${BASE_FLAGS[*]} ${SHARED_LINK_FLAGS[*]} -std=$C_STANDARD $TEST_LINK $* $pins_text ${PIN_COMMITS[*]} $SHARED_NAME_FORM";
   if [ -f "$PINS_PATH/state.txt" ]; then
     built_state=$(cat "$PINS_PATH/state.txt");
     if [ "$built_state" = "$wanted_state" ]; then
@@ -1025,7 +1094,8 @@ check_thread_functions() {
   local kind='';
   local name='';
   if [ -n "$PINS_PATH" ]; then
-    list_files pins '*.so' "$PINS_PATH/lib" "$TEST_PINS_PATH/lib";
+    # The files, and not the links beside them.
+    list_files pins '*.so*' "$PINS_PATH/lib" "$TEST_PINS_PATH/lib";
   fi;
   while read -r address kind name; do
     known_functions+="$name ";
@@ -1626,6 +1696,7 @@ build_library() {
     stack_flags=("$STACK_FLAG");
   fi;
   shift 5;
+  find_shared_suffix "$PROJECT_PATH" '';
   clean_folder "$build_path";
   cd "$build_path" || exit 1;
   "$COMPILER" "${COMPILE_FLAGS[@]}" "${stack_flags[@]}" "${HARDENING_FLAGS[@]}" -c "${library_sources[@]}";
@@ -1633,7 +1704,7 @@ build_library() {
     fail "the library did not compile.";
   fi;
   list_files library_objects '*.o' "$build_path";
-  "$COMPILER" -shared "${HARDENING_LINK_FLAGS[@]}" "${SHARED_LINK_FLAGS[@]}" -Wl,-soname,"$library_name.so" -o "$library_path/$library_name.so" "${library_objects[@]}" "$@" "${LINK_FLAGS[@]}";
+  link_shared_library "$library_name" "$library_path" "${HARDENING_LINK_FLAGS[@]}" "${SHARED_LINK_FLAGS[@]}" "${library_objects[@]}" "$@" "${LINK_FLAGS[@]}";
   if [ $? -ne 0 ]; then
     fail "the shared library did not link.";
   fi;
@@ -2529,9 +2600,10 @@ install_library() {
   local library_name='';
   list_files public_headers '*.h' "$PROJECT_PATH/include";
   if [ -d "$PROJECT_PATH/src" ]; then
+    find_shared_suffix "$PROJECT_PATH" '';
     for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
-      if [ ! -f "$PROJECT_PATH/bin/$library_name.so" ]; then
-        fail "there is no bin/$library_name.so: run .github/build.sh first.";
+      if [ ! -f "$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" ]; then
+        fail "there is no bin/$library_name$SHARED_SUFFIX: run .github/build.sh first.";
       fi;
     done;
   fi;
@@ -2539,11 +2611,16 @@ install_library() {
   if [ $? -ne 0 ]; then
     fail "cannot copy the headers into $install_path.";
   fi;
+  # The file with the main version, the static library, and the link for the build of a program.
+  # A main version that was there before stays beside the new one.
   if [ -d "$PROJECT_PATH/src" ]; then
-    cp "$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a" ${TEST_LIBRARY:+"$PROJECT_PATH/bin/${NAME}_test.so" "$PROJECT_PATH/bin/${NAME}_test.a"} "$install_path/lib/";
-    if [ $? -ne 0 ]; then
-      fail "cannot copy the library into $install_path.";
-    fi;
+    for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+      cp "$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" "$PROJECT_PATH/bin/$library_name.a" "$install_path/lib/" \
+        && add_plain_name "$library_name" "$install_path/lib";
+      if [ $? -ne 0 ]; then
+        fail "cannot copy the library into $install_path.";
+      fi;
+    done;
   fi;
   for license_file in LICENSE NOTICE; do
     if [ -f "$PROJECT_PATH/$license_file" ]; then
@@ -2556,7 +2633,8 @@ install_library() {
 }
 
 # Function to attach the built files to a GitHub release: the two libraries,
-# or the headers of a header-only library, and the license.
+# or the headers of a header-only library, and the license. The shared one has its main version
+# in its name. A release can hold no link, so the README of the library makes it.
 #
 # Arguments:
 #   $1 - The release's tag.
@@ -2565,12 +2643,18 @@ install_library() {
 #   attach_release_files v1.0.0;
 attach_release_files() {
   local release_tag=$1;
-  local release_files=("$PROJECT_PATH/bin/$NAME.so" "$PROJECT_PATH/bin/$NAME.a" ${TEST_LIBRARY:+"$PROJECT_PATH/bin/${NAME}_test.so" "$PROJECT_PATH/bin/${NAME}_test.a"});
+  local release_files=();
   local release_file='';
+  local library_name='';
   if [ -z "$release_tag" ]; then
     fail "attach needs the release's tag.";
   fi;
-  if [ ! -d "$PROJECT_PATH/src" ]; then
+  if [ -d "$PROJECT_PATH/src" ]; then
+    find_shared_suffix "$PROJECT_PATH" '';
+    for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+      release_files+=("$PROJECT_PATH/bin/$library_name$SHARED_SUFFIX" "$PROJECT_PATH/bin/$library_name.a");
+    done;
+  else
     list_files release_files '*.h' "$PROJECT_PATH/include";
   fi;
   for release_file in "${release_files[@]}"; do

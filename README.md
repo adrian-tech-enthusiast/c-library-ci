@@ -17,10 +17,10 @@ small files; everything they do is here, at a version the library chooses.
 
 The first four compile with the same strict warnings, and a warning is an error. In `src/`, that
 includes a function that takes more than 8,192 bytes of the stack. CI runs all
-seven on every pull request. When a release is published, its workflow builds `lib<name>.so` and
-`lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit PC has, and attaches
-them. For a header-only library, one without `src/`, it attaches the headers. `LICENSE` and `NOTICE`
-are attached too.
+seven on every pull request. When a release is published, its workflow builds
+`lib<name>.so.<main version>` and `lib<name>.a` for `x86-64-v2`, a CPU type that nearly every 64-bit
+PC has, and attaches them. For a header-only library, one without `src/`, it attaches the headers.
+`LICENSE` and `NOTICE` are attached too.
 
 ### The hardening
 
@@ -38,6 +38,40 @@ Ubuntu's gcc adds the first three by itself. The flags stand here so that every 
 same. They cost no more than the noise of a measurement
 ([#29](https://github.com/adrian-tech-enthusiast/c-library-ci/issues/29)). `unit-tests` fails
 when `LINK` undoes the last one.
+
+### The name of the shared library
+
+A shared library has its main version in its name, the first number of its version: `libjson.so.5`
+for 5.3.0. The file holds that name inside, so a program asks for `libjson.so.5` when it starts.
+Beside the file stands a link without the version, `libjson.so`, which the build of a program takes.
+
+- **A program that was built with version 4 doesn't start with version 5 alone.** The system names
+  the file that is missing: `libjson.so.4: cannot open shared object file`. Without the number it
+  started, and called functions that had changed.
+- **Two main versions can stand side by side** in one folder. The link leads to the one that was
+  installed last.
+- **A program that was built before the files had a number has to be built again.** It asks for the
+  plain name, which is the link now, and so it starts with whatever main version was installed
+  last.
+- **The version comes from `CITATION.cff`,** which names the next release. A pin has it in its tag,
+  and a pin on the branch `next` in its own `CITATION.cff`. A library without a version that the
+  scripts can read keeps the name without a number. A library under another license has no
+  `CITATION.cff`, and gets the number by having one.
+- **`.github/build.sh install` copies the file and makes the link.** A release holds the file only,
+  because it can hold no link.
+
+So the installation steps in the README of a library download the file with its number, and make the
+link:
+
+```bash
+sudo curl -fL https://github.com/<owner>/libjson/releases/download/$VERSION/libjson.so.5 -o /usr/local/lib/libjson.so.5
+sudo ln -sf libjson.so.5 /usr/local/lib/libjson.so
+```
+
+In a library under Apache-2.0, the unit tests job reads these lines. It refuses a download of
+`libjson.so` without the number, a number that isn't the first one of the line `VERSION=v5.3.0`
+above them, and steps without the link. The line of the link ends with the plain name of the same
+library.
 
 ### The calls inside a library
 

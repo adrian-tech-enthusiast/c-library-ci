@@ -103,7 +103,8 @@ keep_needed_files() {
   fi;
   while IFS= read -r line; do
     if [[ "$line" =~ $LOADED_PATTERN ]]; then
-      keep_file "$PINS_PATH/lib/${BASH_REMATCH[1]}";
+      # The file has its main version behind its name, as libstr.so.5. The link of the pin has none.
+      keep_file "$PINS_PATH/lib/${BASH_REMATCH[1]%%.so*}.so";
     fi;
   done <<< "$dynamic_section";
 }
