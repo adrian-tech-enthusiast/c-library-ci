@@ -213,6 +213,18 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**A link to a release names one version.** Its text and its address each have one, and a new release
+changes two places. So the job looks at every link of the README to `…/releases/tag/v…`:
+
+```markdown
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | only the build needs it |
+```
+
+- **A version in the text is the one of the address.** This holds for every repository. A text
+  without a version, such as `the first release`, has nothing to compare.
+- **A library of `deps.txt` has the version of `deps.txt`,** also when a program doesn't need it,
+  because only the build or the tests do. With the branch `next` as its tag, any version will do.
+
 **The pins of a pin are checked.** A pin has a `deps.txt` of its own, and was tested with the
 releases that stand there. So each of them has to stand in this `deps.txt` too, with that release or
 a later one of the same main version. Otherwise the job stops before it builds anything, and names

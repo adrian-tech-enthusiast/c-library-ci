@@ -4166,6 +4166,54 @@ case_the_requirements_of_a_library() {
   expect passes unit-tests;
 }
 
+# A link to a release names its version twice. The row of a library that only the build needs has such
+# a link too, and no program asks for it.
+case_the_links_to_releases() {
+  local place='It repeats a text and adds two numbers.';
+  local text='README.md:10: the text of a link says 3.0.0, and the link goes to 1.0.0 of libword: write one version in both.';
+  local pinned='README.md:10: write 1.0.0 for libword, and not 0.9.0: .github/deps.txt names this one.';
+  drop_license;
+  add_pin public;
+  replace README.md "$place" "$place"$'\n\n''| libword | [1.0.0](https://example.invalid/libword/releases/tag/v1.0.0) or later |';
+  expect passes unit-tests;
+  replace README.md '[1.0.0]' '[3.0.0]';
+  expect fails unit-tests "$text";
+  expect_lines unit-tests 'README.md:10:' 1;
+  # Both places are old.
+  replace README.md '[3.0.0](https://example.invalid/libword/releases/tag/v1.0.0)' '[0.9.0](https://example.invalid/libword/releases/tag/v0.9.0)';
+  expect fails unit-tests "$pinned";
+  # A text without a version has nothing to compare, but the address has.
+  replace README.md '[0.9.0]' '[an early release]';
+  expect fails unit-tests "$pinned";
+  replace README.md 'v0.9.0' 'v1.0.0';
+  expect passes unit-tests;
+  # The branch next has no version, and the two places still have to be the same.
+  git -C "$CASE_PATH/pins/libword.git" branch next;
+  replace .github/deps.txt 'libword v1.0.0 public' 'libword next public';
+  replace README.md '[an early release](https://example.invalid/libword/releases/tag/v1.0.0)' '[0.9.0](https://example.invalid/libword/releases/tag/v0.9.0)';
+  expect passes unit-tests;
+  replace README.md '[0.9.0]' '[3.0.0]';
+  expect fails unit-tests 'README.md:10: the text of a link says 3.0.0, and the link goes to 0.9.0 of libword';
+  # A line with two links, of which the second one is wrong, to a library that nobody pins.
+  replace README.md '[3.0.0](https://example.invalid/libword/releases/tag/v0.9.0)' '[v0.9.0](https://example.invalid/libword/releases/tag/v0.9.0), [libgone 2.0.1](https://example.invalid/libgone/releases/tag/v2.0.0)';
+  expect fails unit-tests 'README.md:10: the text of a link says 2.0.1, and the link goes to 2.0.0 of libgone';
+  expect_lines unit-tests 'README.md:10:' 1;
+  replace README.md 'libgone 2.0.1' 'libgone 2.0.0';
+  expect passes unit-tests;
+}
+
+# A line that is wrong for a program is said once, and not again because of its link.
+case_a_requirement_with_a_wrong_link() {
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | [3.0.0](https://example.invalid/libword/releases/tag/v1.0.0) |';
+  expect fails unit-tests 'README.md:10: write 1.0.0 for libword, and no other version on this line: .github/deps.txt names this one.';
+  expect_lines unit-tests 'README.md:10:' 1;
+  replace README.md '[3.0.0]' '[1.0.0]';
+  expect passes unit-tests;
+}
+
 # Function to run requirements.sh alone, and to check that it says what it cannot read.
 #
 # Arguments:
