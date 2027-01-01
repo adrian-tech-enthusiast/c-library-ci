@@ -1,0 +1,6 @@
+- libfirst v2.0.0: passes.
+- libsecond v1.2.0: passes.
+- libthird v1.0.0: FAILS with libsecond v1.2.0, and passes with v1.0.0.
+- libfourth v1.0.0: passes, also with libfirst v1.10.0, libsecond v1.2.0. It can take a new main version: libfirst v2.0.0.
+- libfifth v0.1.0: FAILS, and with the pins of its release too.
+- libsixth: has no release yet.

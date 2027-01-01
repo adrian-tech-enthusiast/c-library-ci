@@ -147,6 +147,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `LONGEST_FUNCTION` | the most lines of code that a function in `src/` and `include/` may have, from `"1"` to `"50"`, which it is without the setting. A library whose longest function has 18 lines sets `"18"`, so a longer one needs a decision. A [function that is only a list](#the-statements) doesn't count for it. When one function needs more than the others, a comment above the setting names it, with the reason |
 | `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
 | `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
+| `COMPATIBLE_CHANGES` | what is gone or changed in `include/` since the last release and breaks no program, each name with the reason: `"word_count: only a const is new, and every call compiles"`. See [What a new version promises](#what-a-new-version-promises) |
 | `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and eight more | why the library may call [risky functions](#the-risky-functions) of this kind |
@@ -793,6 +794,32 @@ each line: who would find it? It can be a refusal, such as the one for two block
 or the order that all functions of a library have. When a wrong call gives a wrong result that looks
 right, a struct with a name for each value is the better form.
 
+### What a new version promises
+
+Two versions with the same main version are a promise: a program that was built with the first one
+goes on with the second, also when nobody builds it again. So the `linters` job fetches the last
+release that isn't later than the version in `CITATION.cff`, and compares what the headers in
+`include/` say: functions, structs, enums and their numbers, types and macros. Comments, the names
+of parameters and the inside of a `static inline` function don't count.
+
+```text
+==> what is different for a program since v2.0.0:
+changed: word_count(): it was "size_t (const char *)", and it is "size_t (const char *, size_t)"
+gone: WORD_OLD_LIMIT
+new: word_join()
+```
+
+With the same main version, the job fails when something is gone or changed. Some changes break no
+program, and only a person can say so. Name them with the reason:
+
+```bash
+COMPATIBLE_CHANGES="word_count: only a const is new, and every call compiles"
+```
+
+With a new main version the list is what `UPGRADING.md` has to explain, and the job passes. While
+the version is still that of the release, it shows the list and passes too: the work for the next
+one has begun, and its number isn't chosen yet.
+
 ### The headers that a file includes
 
 A line `#include` that a file doesn't need tells a reader about a dependency that isn't there, and
@@ -1184,6 +1211,33 @@ nothing in the compiled code:
 can get a warning that it didn't have before, such as `-Werror=format-truncation` for a `snprintf()`
 into a text that has no room left. Don't cast the result away. Take the smaller one of the length
 and the room, and copy that many bytes with `memcpy()`: then a reader sees where the text is cut.
+
+## The newest releases together
+
+A library is tested with the releases that its `deps.txt` names. A program often takes later ones,
+because two libraries need a third one and the newer of its two releases has to do for both. Each
+night, the workflow [Nightly](.github/workflows/nightly.yml) looks whether that works:
+[family.sh](scripts/family.sh) takes each library of [libraries.txt](.github/libraries.txt) at its
+newest release, raises its pins to the newest releases of the same main version, and runs its tests.
+
+```text
+- libword v2.3.0: passes, also with libnum v2.1.0.
+- libtext v1.4.0: FAILS with libword v2.3.0, and passes with v2.1.0.
+- libpage v3.0.0: passes. It can take a new main version: libword v3.0.0.
+```
+
+A line that fails names the pin that doesn't fit. Then libword broke the promise of its main
+version, and its next release repairs that. The third line is no failure: libpage takes libword 3
+with a version of its own.
+
+On your own machine, name the libraries that you want to look at:
+
+```bash
+scripts/family.sh .github/libraries.txt libjson libcsv
+```
+
+GitHub turns a nightly workflow off when nothing happened in the repository for 60 days. Its page
+under "Actions" has the button that turns it on again.
 
 ## What the checks find
 

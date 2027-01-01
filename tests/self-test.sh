@@ -1718,6 +1718,136 @@ case_arguments_that_can_change_places() {
   fi;
 }
 
+# The two headers say what each name shows.
+case_the_headers_of_two_versions() {
+  local data_path="$REPOSITORY_PATH/tests/data/interface";
+  local output_file="$CASE_PATH/interface.txt";
+  "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" "$data_path/new" > "$output_file" 2>&1 || report 'interface.sh fails with a list, and the list is no mistake.';
+  if ! diff "$REPOSITORY_PATH/tests/data/interface.txt" "$output_file" > "$CASE_PATH/difference.txt"; then
+    report "the list of interface.sh is another one: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+  "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" "$data_path/old" > "$output_file" 2>&1 || report 'interface.sh fails with the same headers.';
+  if [ -s "$output_file" ]; then
+    report "interface.sh finds a difference between a header and itself: $(cat "$output_file")";
+  fi;
+  mkdir broken;
+  echo 'int word_count(int first;' > broken/word.h;
+  if "$REPOSITORY_PATH/scripts/interface.sh" "$data_path/old" broken > "$output_file" 2>&1; then
+    report "interface.sh passes with a header that it can't read.";
+  fi;
+}
+
+# Function to make a repository of the example with a release, where the jobs look for it.
+#
+# Arguments:
+#   $1    - The tag.
+#   $2... - Further tags on the same files.
+#
+# Usage:
+#   release_example v1.9.0;
+release_example() {
+  local release_path="$CASE_PATH/pins/libexample.git";
+  local tag='';
+  mkdir -p "$release_path";
+  cp -R .github CITATION.cff LICENSE NOTICE README.md include src tests "$release_path/";
+  git -C "$release_path" init --quiet;
+  git -C "$release_path" add .;
+  git -C "$release_path" -c user.name=test -c user.email=test@example.invalid commit --quiet --allow-empty -m "Release $1";
+  for tag in "$@"; do
+    git -C "$release_path" tag "$tag";
+  done;
+  export PINS_URL="file://$CASE_PATH/pins";
+}
+
+# The release before 2.0.0 is 1.10.0 and not 1.9.0, and 3.0.0 is a later one.
+case_a_new_version_that_breaks_a_program() {
+  replace CITATION.cff 'version: 1.2.3' 'version: 2.0.0';
+  release_example v1.9.0;
+  echo 'size_t example_old(int number);' >> include/example.h;
+  release_example v1.10.0 v3.0.0;
+  replace include/example.h $'\n''size_t example_old(int number);' '';
+  expect passes linters '==> what is different for a program since v1.10.0:';
+  expect passes linters 'gone: example_old()';
+
+  # The release is this version, so the work after it says nothing yet.
+  echo 'size_t example_new(int number);' >> include/example.h;
+  release_example v2.0.0;
+  expect passes linters '==> the public headers promise the same as those of v2.0.0.';
+  replace include/example.h 'example_new(int number)' 'example_new(long number)';
+  expect passes linters 'changed: example_new(): it was "size_t (int)", and it is "size_t (long)"';
+  replace CITATION.cff 'version: 2.0.0' 'version: 2.0.1';
+  expect fails linters 'Error: 2.0.1 has the same main version as v2.0.0, so a program that was built with that one has to go on with it.';
+  echo 'COMPATIBLE_CHANGES="example_new: a long takes each int, and nobody calls it"' >> .github/library.conf;
+  expect passes linters 'changed: example_new(): it was "size_t (int)", and it is "size_t (long)"';
+  replace include/example.h $'\n''size_t example_new(long number);' '';
+  sed -i '/^COMPATIBLE_CHANGES=/d' .github/library.conf;
+  expect fails linters 'gone: example_new()';
+}
+
+# Nobody has to have a release, and a repository that nobody can read stops no job.
+case_a_library_without_a_release() {
+  export PINS_URL="file://$CASE_PATH/pins";
+  expect passes linters "Warning: the releases of libexample can't be read, so its headers are compared with none.";
+  release_example next;
+  expect passes linters 'libexample: linters passed.';
+}
+
+# Function to make a library of family.sh, whose checks are one line of bash.
+#
+# Arguments:
+#   $1    - The name.
+#   $2    - The command that build.sh runs.
+#   $3    - The lines of its deps.txt.
+#   $4... - The tags.
+#
+# Usage:
+#   release_family_library libthird 'true' 'libfirst v1.0.0 public' v1.0.0;
+release_family_library() {
+  local library=$1;
+  local command=$2;
+  local pins=$3;
+  local library_path="$CASE_PATH/pins/$library.git";
+  local tag='';
+  shift 3;
+  mkdir -p "$library_path/.github";
+  printf '#!/bin/bash\n%s;\n' "$command" > "$library_path/.github/build.sh";
+  chmod +x "$library_path/.github/build.sh";
+  printf '# The pins.\n%s\n' "$pins" > "$library_path/.github/deps.txt";
+  printf '%s\n' 'It needs libfirst 1.0.0 (v1.0.0), and not 110.0.' 'Another one needs 1.0.0.' > "$library_path/README.md";
+  git -C "$library_path" init --quiet;
+  git -C "$library_path" add .;
+  git -C "$library_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Add the library';
+  for tag in "$@"; do
+    git -C "$library_path" tag "$tag";
+  done;
+}
+
+# The newest release is found by its numbers, each pin goes to the newest one of its main version,
+# and the line of a failure names the pin that doesn't fit.
+case_the_newest_releases_together() {
+  local pins=$'libfirst v1.0.0 public\nlibsecond v1.0.0 public tests';
+  export PINS_URL="file://$CASE_PATH/pins";
+  release_family_library libfirst 'true' '' v1.0.0 v1.9.0 v1.10.0 v2.0.0;
+  release_family_library libsecond 'true' '' v1.0.0 v1.2.0;
+  release_family_library libthird '! grep -q "^libsecond v1.2.0 public tests$" .github/deps.txt' "$pins" v1.0.0;
+  release_family_library libfourth 'grep -q "^libfirst v1.10.0 public$" .github/deps.txt && grep -qxF "It needs libfirst 1.10.0 (v1.10.0), and not 110.0." README.md && grep -qxF "Another one needs 1.0.0." README.md' "$pins" v1.0.0;
+  release_family_library libfifth 'false' "$pins" v0.1.0;
+  release_family_library libsixth 'true' "$pins" next;
+  printf '%s\n' '# The libraries.' libfirst libsecond libthird libfourth libfifth libsixth > names.txt;
+  GITHUB_STEP_SUMMARY="$CASE_PATH/summary.txt" "$REPOSITORY_PATH/scripts/family.sh" names.txt > "$CASE_PATH/family.txt" 2>&1 && report 'family.sh passes with two libraries that fail.';
+  if ! diff "$REPOSITORY_PATH/tests/data/family.txt" "$CASE_PATH/summary.txt" > "$CASE_PATH/difference.txt"; then
+    report "the lines of family.sh are others: $(cat "$CASE_PATH/difference.txt")";
+  fi;
+  if ! grep -qF 'Error: 2 of 6 libraries failed.' "$CASE_PATH/family.txt"; then
+    report "family.sh doesn't count the failures: $(tail -n 3 "$CASE_PATH/family.txt")";
+  fi;
+  "$REPOSITORY_PATH/scripts/family.sh" names.txt libfirst libfourth > "$CASE_PATH/family.txt" 2>&1 || report "family.sh fails with two good libraries: $(tail -n 3 "$CASE_PATH/family.txt")";
+  if grep -qF 'libsecond v1.2.0: passes' "$CASE_PATH/family.txt"; then
+    report 'family.sh tests a library that nobody named.';
+  fi;
+  CLONE_PAUSES='' "$REPOSITORY_PATH/scripts/family.sh" missing.txt > "$CASE_PATH/family.txt" 2>&1 && report 'family.sh passes without a list.';
+}
+
 # The first header of another library stands before one of the system, and after the own one
 # stand one of each kind. The lines of the other file are in their order.
 case_headers_out_of_their_order() {

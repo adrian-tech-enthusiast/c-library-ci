@@ -148,8 +148,10 @@ INT_REASON_PATTERN='^([a-z][A-Za-z0-9_.]*): ([^;]+)$';
 STATUS_HEADER_PATTERN='^[a-z][a-z0-9_]*_status_codes\.h$';
 # What TEST_LIBRARY holds: files of include/ and src/, where a * stands for any letters.
 FILE_LIST_PATTERN='^[a-z0-9_*]+\.[ch]( [a-z0-9_*]+\.[ch])*$';
-# The line of CITATION.cff with the version of the next release. It gives its first number.
+# The line of CITATION.cff with the version of the next release. It gives its first number, and
+# the next one the whole version.
 CITED_VERSION='s/^version: ([0-9]+)\.[0-9]+\.[0-9]+$/\1/p';
+WHOLE_CITED_VERSION='s/^version: ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p';
 # What a shared library is called. Pins that an earlier version of these scripts built have
 # another name inside, so they are built again.
 SHARED_NAME_FORM='lib<name>.so.<main version>';
@@ -187,7 +189,9 @@ RULE_EXCEPTIONS='';        # The functions that break a rule on purpose; see exc
 LONGEST_FUNCTION='50';     # The code lines that a function of src/ and include/ may have.
 STATUS_HEADER='';          # The header with the enums of the statuses; without it, the name and _status_codes.h.
 STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each with the reason.
+COMPATIBLE_CHANGES='';      # What changed since the last release without breaking a program, each with its reason.
 ENUMS_WITHOUT_OK='';       # Their names, as statements.sh wants them.
+COMPATIBLE_NAMES='';       # The names of COMPATIBLE_CHANGES.
 REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
@@ -334,7 +338,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | COMPATIBLE_CHANGES | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -390,6 +394,8 @@ read_settings() {
   fi;
   read_reasons STATUS_WITHOUT_OK 'csv_record_status: a record and the end are both good answers' 'has no _OK';
   ENUMS_WITHOUT_OK=${REASON_NAMES[*]};
+  read_reasons COMPATIBLE_CHANGES 'csv_read: only a const is new, and every call compiles' 'breaks no program';
+  COMPATIBLE_NAMES=${REASON_NAMES[*]};
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
@@ -720,6 +726,37 @@ ask_for_next() {
     return 1;
   fi;
   NEXT_COMMIT=${answer%%[[:blank:]]*};
+}
+
+# Function to list the releases of a library, from the first one to the newest. It fills
+# RELEASE_TAGS. A token in GH_TOKEN is used, because the library can be private.
+#
+# It returns 1 when GitHub gives no answer, or has no such library.
+#
+# Arguments:
+#   $1 - The library's name.
+#
+# Usage:
+#   list_releases libstr;
+list_releases() {
+  local library=$1;
+  local visibility='public';
+  local answer='';
+  local tag='';
+  RELEASE_TAGS=();
+  if [ -n "${GH_TOKEN:-}" ]; then
+    visibility='private';
+  fi;
+  set_credential_options "$library" "$visibility";
+  answer=$(GIT_TERMINAL_PROMPT=0 git "${CREDENTIAL_OPTIONS[@]}" ls-remote --tags --refs "$PINS_URL/$library.git" 'v*' 2> /dev/null);
+  if [ $? -ne 0 ]; then
+    return 1;
+  fi;
+  while IFS= read -r tag; do
+    if [[ "$tag" =~ $RELEASE_PATTERN ]]; then
+      RELEASE_TAGS+=("$tag");
+    fi;
+  done < <(sed 's|.*refs/tags/||' <<< "$answer" | sort -V);
 }
 
 # Function to fetch one version of a pinned library into a new folder.
@@ -2583,6 +2620,87 @@ show_arguments() {
   fi;
 }
 
+# Function to find the newest release that isn't later than a version. It sets EARLIER_TAG, which
+# is empty when there is none.
+#
+# Arguments:
+#   $1 - The version, such as 2.1.0. RELEASE_TAGS holds the releases.
+#
+# Usage:
+#   find_earlier_release 2.1.0;
+find_earlier_release() {
+  local version=$1;
+  local tag='';
+  local later_tag='';
+  EARLIER_TAG='';
+  for tag in "${RELEASE_TAGS[@]}"; do
+    later_tag=$(printf '%s\n' "$tag" "v$version" | sort -V | tail -n 1);
+    if [ "$later_tag" != "v$version" ]; then
+      return;
+    fi;
+    EARLIER_TAG=$tag;
+  done;
+}
+
+# Function to compare the public headers with those of the last release (see interface.sh), and to
+# show what is different for a program.
+#
+# A new version with the same main version is a promise: a program that was built with the release
+# goes on with it. So nothing may be gone or changed then, but for the names of
+# COMPATIBLE_CHANGES. Without that, a program that is already installed would call a function that
+# has other parameters, or read the wrong field of a struct.
+#
+# Usage:
+#   compare_with_release;
+compare_with_release() {
+  local release_path="$PROJECT_PATH/build/release";
+  local version='';
+  local changes='';
+  local change='';
+  local name='';
+  local broken_count=0;
+  version=$(sed -nE "$WHOLE_CITED_VERSION" "$PROJECT_PATH/CITATION.cff" 2> /dev/null);
+  if [[ -z "$version" || -n "${DEV_PREFIX:-}" ]]; then
+    return 0;
+  fi;
+  if ! list_releases "$NAME"; then
+    echo "Warning: the releases of $NAME can't be read, so its headers are compared with none." >&2;
+    return 0;
+  fi;
+  find_earlier_release "$version";
+  if [ -z "$EARLIER_TAG" ]; then
+    return 0;
+  fi;
+  try_again "cannot fetch $NAME $EARLIER_TAG" fetch_pin "$NAME" "refs/tags/$EARLIER_TAG" "$release_path";
+  changes=$("$SCRIPTS_PATH/interface.sh" "$release_path/include" "$PROJECT_PATH/include");
+  if [ $? -ne 0 ]; then
+    fail "the headers can't be compared with those of $EARLIER_TAG.";
+  fi;
+  if [ -z "$changes" ]; then
+    echo "==> the public headers promise the same as those of $EARLIER_TAG.";
+    return 0;
+  fi;
+  echo "==> what is different for a program since $EARLIER_TAG:";
+  echo "$changes";
+
+  # A new main version may change everything, and the work after a release says nothing yet.
+  if [[ "$EARLIER_TAG" == "v$version" || "${EARLIER_TAG%%.*}" != "v${version%%.*}" ]]; then
+    return 0;
+  fi;
+  while IFS= read -r change; do
+    name=${change#*: };
+    name=${name%%: *};
+    name=${name%'()'};
+    name=${name#struct };
+    if [[ "$change" != 'new: '* && " $COMPATIBLE_NAMES " != *" $name "* ]]; then
+      broken_count=$((broken_count + 1));
+    fi;
+  done <<< "$changes";
+  if [ "$broken_count" -gt 0 ]; then
+    fail "$version has the same main version as $EARLIER_TAG, so a program that was built with that one has to go on with it. What is gone or changed above needs a new main version. When a change breaks no program, name it in COMPATIBLE_CHANGES of library.conf, with the reason.";
+  fi;
+}
+
 # Function to let clang-query, clang-tidy and cppcheck look at the library and its tests
 # (see queries.sh and linters.sh), and to look for headers without a use.
 #
@@ -2646,6 +2764,7 @@ run_linters() {
   fi;
   # A header of TEST_LIBRARY may include one of a pin that only the tests have.
   show_arguments "${public_headers[@]#"$PROJECT_PATH/"}" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}";
+  compare_with_release;
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:
