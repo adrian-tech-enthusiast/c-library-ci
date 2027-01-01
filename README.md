@@ -972,6 +972,13 @@ that it started, and names it and the last line that it printed. `TEST_SECONDS=1
 minutes. The programs get no input, and the job shows what they printed when they have ended: first
 the output, then the messages.
 
+When a check of the tests fails, the job shows the lines of the failed checks first, and then the
+last 100 lines of the output. It also names the file that has all of it, in your `build/` folder.
+
+The scripts that read the code and the README run one after the other, also when one of them finds
+something. So one run of `unit-tests` shows the mistakes in the names, the layout, the statements,
+the spelling and the calls together, each with its rule. Nothing is compiled until they are gone.
+
 Every job but the last step of `unit-tests` runs the tests in the library's folder.
 
 ### Move to a new version

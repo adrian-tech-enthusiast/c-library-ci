@@ -850,7 +850,9 @@ case_code_written_another_way() {
   expect fails unit-tests 'src/wrong_style.c:1: start the file with a block that has @file, its name, and @brief, a sentence about what stands in it.';
   expect fails unit-tests 'include/wrong_style.h:1: start the file with a block that has @file';
   expect fails unit-tests 'include/wrong_style.h:6: put an empty line above this comment, as between two fields.';
-  expect_lines unit-tests 'wrong_style' 43;
+  expect fails unit-tests 'src/wrong_style.c:35: write the whole statement on one line.';
+  expect fails unit-tests 'README.md: name src/wrong_style.c in the section "## How it is built", and say what it does.';
+  expect_lines unit-tests 'wrong_style' 45;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -2659,7 +2661,8 @@ case_the_memory_limit() {
   export MEMORY_LIMIT=1;
   expect_failures 'unit-tests sanitizers valgrind coverage' 'It had at most 1 GB of memory.';
   expect_lines sanitizers 'PASS: 2 GB of memory' 1;
-  expect_lines sanitizers 'FAIL: 2 GB of memory' 1;
+  # Once among the failed checks, and once among the last lines of the tests.
+  expect_lines sanitizers 'FAIL: 2 GB of memory' 2;
   export MEMORY_LIMIT=1.5;
   expect_failures "$CHECKS" 'MEMORY_LIMIT must be';
 }
@@ -2784,9 +2787,38 @@ case_a_test_that_prints_for_ever() {
   ulimit -f 20480;
   expect fails unit-tests 'Error: the tests failed.';
   log_size=$(wc -c < "$CASE_PATH/unit-tests.log");
-  if [ "$log_size" -lt 10000000 ] || [ "$log_size" -gt 11000000 ]; then
-    report "the log has $log_size bytes, and 10 MB of the program's output belong into it.";
+  if [ "$log_size" -gt 100000 ]; then
+    report "the log has $log_size bytes, and only the last 100 lines of the program belong into it.";
   fi;
+}
+
+# The first check fails, and many lines come after it. The log has the failed one in front of the
+# last lines, and the file that it names has all of them.
+case_a_failure_far_from_the_end() {
+  local first_line='';
+  replace tests/main.c 'sum == 5' 'sum == 6';
+  replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  failures += test_example_add();\n  for (int i = 0; i < 300; i++) {\n    printf("PASS: line %d\\n", i);\n  }';
+  expect fails unit-tests 'the checks of the tests that failed, ';
+  first_line=$(grep -nF 'FAIL: two numbers are added' "$CASE_PATH/unit-tests.log" | head -n 1 | cut -d: -f1);
+  if [ "${first_line:-0}" -eq 0 ] || [ "$first_line" -gt "$(grep -nm 1 '^PASS: line ' "$CASE_PATH/unit-tests.log" | cut -d: -f1)" ]; then
+    report 'the failed check does not stand in front of the last lines of the tests.';
+  fi;
+  expect_lines unit-tests 'PASS: line 150' 0;
+  expect_lines unit-tests 'PASS: line 299' 1;
+  if [ "$(grep -c '^PASS: line ' build/unit-tests/tests.txt)" -ne 300 ]; then
+    report 'build/unit-tests/tests.txt does not have all lines of the tests.';
+  fi;
+}
+
+# A name, the layout, a word and a risky call: each belongs to another script.
+case_mistakes_for_four_scripts() {
+  sed -i '/_CALLS=/d' .github/library.conf;
+  add_file mistakes-for-four-scripts.c src/planted.c;
+  expect fails unit-tests 'Error: 4 checks found something.';
+  expect_lines unit-tests "Error: the names above don't follow the rule." 1;
+  expect_lines unit-tests 'Error: the places above are not written the way the code style asks.' 1;
+  expect_lines unit-tests 'Error: the words above need the American spelling' 1;
+  expect_lines unit-tests 'Error: the calls above are risky.' 1;
 }
 
 # In a copy of this repository, with a case that stands still.
