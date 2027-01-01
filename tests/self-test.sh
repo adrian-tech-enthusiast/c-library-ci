@@ -489,9 +489,14 @@ case_a_sound_library() {
   expect_file present bin/libexample.app;
   expect_file absent bin/libexample.app-main.o;
 
-  # Programs find the shared library by the name it holds.
-  if ! readelf -d bin/libexample.so | grep -qF 'soname: [libexample.so]'; then
-    report "bin/libexample.so does not hold its name.";
+  # Programs find the shared library by the name it holds, which has the main version. The build
+  # of a program takes the link beside it.
+  expect_file present bin/libexample.so.1;
+  if ! readelf -d bin/libexample.so.1 | grep -qF 'soname: [libexample.so.1]'; then
+    report "bin/libexample.so.1 does not hold its name.";
+  fi;
+  if [ "$(readlink bin/libexample.so)" != 'libexample.so.1' ]; then
+    report "bin/libexample.so is no link to libexample.so.1.";
   fi;
 }
 
@@ -3827,9 +3832,9 @@ case_a_library_for_tests_beside_the_library() {
   expect_file present ../prefix/lib/libexample_test.a;
   expect_file present ../prefix/include/example_counter.h;
   prepare_release;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a bin/libexample_test.so bin/libexample_test.a';
-  rm bin/libexample_test.so;
-  expect fails install 'there is no bin/libexample_test.so';
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a bin/libexample_test.so.1 bin/libexample_test.a';
+  rm bin/libexample_test.so.1;
+  expect fails install 'there is no bin/libexample_test.so.1: run';
 
   # An example of the README can use both.
   replace README.md 'if (text == NULL) {' 'if (text == NULL || example_counter_letters("hello ", 2) != 12) {';
@@ -4341,7 +4346,7 @@ case_an_installed_library_that_needs_another() {
   replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
   expect passes unit-tests;
   expect passes install;
-  cp build/deps/unit-tests/lib/libword.so "$PREFIX/lib/";
+  cp -P build/deps/unit-tests/lib/libword.so build/deps/unit-tests/lib/libword.so.1 "$PREFIX/lib/";
   mv "$PREFIX" "$CASE_PATH/moved";
   printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(2, 3, &sum) + sum;' '}' > "$program_path.c";
   gcc -std=c11 -I"$CASE_PATH/moved/include" -o "$program_path" "$program_path.c" -L"$CASE_PATH/moved/lib" -Wl,-rpath,"$CASE_PATH/moved/lib" -lexample > "$program_path.txt" 2>&1;
@@ -4375,7 +4380,7 @@ prepare_release() {
 #   $1 - The tag and the files, as gh must get them.
 #
 # Usage:
-#   expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+#   expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 expect_attached() {
   local expected=$1;
   local attached='';
@@ -4391,7 +4396,7 @@ case_the_release_files() {
   expect passes unit-tests;
   expect fails attach "attach needs the release's tag";
   prepare_release;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
 # The version of a release. With another one in CITATION.cff, nothing is attached.
@@ -4405,7 +4410,7 @@ case_a_release_with_another_version() {
   sed -i 's/Copyright 2026 \(.*\)     |$/Copyright 2024-2026 \1|/' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
   # Nobody wrote what a build made.
   touch bin/made.sh;
-  expect_attached 'v1.2.3 bin/libexample.so bin/libexample.a LICENSE NOTICE';
+  expect_attached 'v1.2.3 bin/libexample.so.1 bin/libexample.a LICENSE NOTICE';
 }
 
 # A library that somebody keeps under another license. Nothing is asked of it, and it has no NOTICE.
@@ -4450,6 +4455,200 @@ case_a_file_without_its_author() {
   touch build/made.c;
   expect fails unit-tests;
   expect_lines unit-tests 'start the file with the box' 11;
+}
+
+# Function to check a shared library in a folder: the file with the main version, the name
+# inside it, and the link without the version beside it.
+#
+# Arguments:
+#   $1 - The folder.
+#   $2 - The library's name.
+#   $3 - The main version; empty for a library that has none, and so no link.
+#
+# Usage:
+#   expect_shared_library "$PREFIX/lib" libexample 1;
+expect_shared_library() {
+  local folder=$1;
+  local name=$2;
+  local file="$2.so${3:+.$3}";
+  if [[ ! -f "$folder/$file" || -L "$folder/$file" ]]; then
+    report "$folder has no file $file.";
+    return;
+  fi;
+  if ! readelf -d "$folder/$file" | grep -qF "soname: [$file]"; then
+    report "$folder/$file does not hold its name.";
+  fi;
+  if [[ "$file" != "$name.so" && "$(readlink "$folder/$name.so")" != "$file" ]]; then
+    report "$folder/$name.so is no link to $file.";
+  fi;
+}
+
+# Function to check which file a shared library or a program asks for when it starts.
+#
+# Arguments:
+#   $1 - The library or the program.
+#   $2 - The file that it has to ask for.
+#
+# Usage:
+#   expect_loaded bin/libexample.so.1 libword.so.1;
+expect_loaded() {
+  if ! readelf -d "$1" | grep -qF "(NEEDED)             Shared library: [$2]"; then
+    report "$1 does not ask for $2.";
+  fi;
+}
+
+# Function to start the program of a case with the shared libraries of one folder.
+#
+# Arguments:
+#   $1 - The folder.
+#   $2 - How it has to end: 5 is the sum, and 127 is what the system gives when a file is missing.
+#   $3 - A text that it has to print; may be empty.
+#
+# Usage:
+#   expect_start "$PREFIX/lib" 127 'libexample.so.1: cannot open shared object file';
+expect_start() {
+  local folder=$1;
+  local wanted_status=$2;
+  local text=$3;
+  LD_LIBRARY_PATH="$folder" "$CASE_PATH/program" > "$CASE_PATH/program.txt" 2>&1;
+  if [[ $? -ne "$wanted_status" || "$(< "$CASE_PATH/program.txt")" != *"$text"* ]]; then
+    report "the program with $folder doesn't end with $wanted_status and \"$text\": $(< "$CASE_PATH/program.txt")";
+  fi;
+}
+
+# A shared library has its main version in its name and inside. A program that was built with one
+# main version doesn't start with another one alone, and both can stand in one folder.
+case_the_main_version_of_a_shared_library() {
+  local first="$CASE_PATH/first";
+  local second="$CASE_PATH/second";
+  local third="$CASE_PATH/third";
+  export PREFIX="$first";
+  expect passes unit-tests;
+  expect passes install;
+  expect_shared_library "$first/lib" libexample 1;
+  printf '%s\n' '#include <example.h>' 'int main(void) {' '  int sum = 0;' '  return example_add(2, 3, &sum) + sum;' '}' > "$CASE_PATH/program.c";
+  if ! gcc -std=c11 -I"$first/include" -o "$CASE_PATH/program" "$CASE_PATH/program.c" -L"$first/lib" -lexample > "$CASE_PATH/program.txt" 2>&1; then
+    report "the program doesn't link: $(< "$CASE_PATH/program.txt")";
+  fi;
+  expect_loaded "$CASE_PATH/program" libexample.so.1;
+  expect_start "$first/lib" 5 '';
+
+  # The next main version. What is built has the one before, and nothing of it stays in bin/.
+  sed -i 's/^version: .*/version: 12.0.0/' CITATION.cff;
+  expect fails install 'there is no bin/libexample.so.12: run .github/build.sh first.';
+  expect passes unit-tests;
+  expect_shared_library bin libexample 12;
+  expect_file absent bin/libexample.so.1;
+  export PREFIX="$second";
+  expect passes install;
+  expect_shared_library "$second/lib" libexample 12;
+  # The program doesn't start with it alone, and the system names the file that is missing.
+  expect_start "$second/lib" 127 'libexample.so.1: cannot open shared object file';
+
+  # Both side by side. The link leads to the one that came last, and the program finds its own.
+  export PREFIX="$first";
+  expect passes install;
+  expect_shared_library "$first/lib" libexample 12;
+  if [ ! -f "$first/lib/libexample.so.1" ]; then
+    report "$first/lib has lost libexample.so.1.";
+  fi;
+  expect_start "$first/lib" 5 '';
+
+  # A file without the number, as an earlier version of these scripts installed it, becomes the link.
+  export PREFIX="$third";
+  mkdir -p "$third/lib";
+  echo 'An old library.' > "$third/lib/libexample.so";
+  expect passes install;
+  expect_shared_library "$third/lib" libexample 12;
+  rm bin/libexample.so.12;
+  expect fails install 'there is no bin/libexample.so.12: run .github/build.sh first.';
+
+  # Without a version that the scripts can read, the name has no number, and nothing links to it.
+  echo 'You may do what you want.' > LICENSE;
+  rm NOTICE CITATION.cff;
+  sed -i '/SPDX-License-Identifier/d' src/*.c include/*.h tests/*.[ch] .github/build.sh .github/workflows/*.yml;
+  export PREFIX="$CASE_PATH/fourth";
+  expect passes unit-tests;
+  expect passes install;
+  expect_shared_library bin libexample '';
+  expect_shared_library "$CASE_PATH/fourth/lib" libexample '';
+}
+
+# A pin has the main version of its tag in the name of its shared library, and the library asks
+# for that file. On the branch next, the version stands in the pin's CITATION.cff.
+case_the_main_version_of_a_pin() {
+  local pins=build/deps/unit-tests;
+  local pin_path="$CASE_PATH/pins/libword.git";
+  drop_license;
+  add_pin public;
+  use_pin word;
+  replace README.md 'It repeats a text and adds two numbers.' $'It repeats a text and adds two numbers.\n\n| [libword](https://example.invalid/libword#installation) | 1.0.0 |';
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 1;
+  expect_loaded bin/libexample.so.1 libword.so.1;
+
+  # Pins that an earlier version of these scripts built have no number in their names. They are
+  # built again.
+  sed -i 's/ lib<name>\.so\.<main version>$//' "$pins/state.txt";
+  rm "$pins/lib/libword.so.1";
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 1;
+
+  # Another main version of the pin.
+  pin_libword v13.2.1;
+  sed -i 's/libword#installation) | 1.0.0 |/libword#installation) | 13.2.1 |/' README.md;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 13;
+  expect_file absent "$pins/lib/libword.so.1";
+  expect_loaded bin/libexample.so.1 libword.so.13;
+
+  # The branch next without a version, and with one.
+  git -C "$pin_path" checkout --quiet -B next;
+  sed -i 's/^libword v13.2.1/libword next/' .github/deps.txt;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword '';
+  expect_loaded bin/libexample.so.1 libword.so;
+  printf '%s\n' 'cff-version: 1.2.0' 'title: libword' 'version: 4.0.0' 'license: Apache-2.0' > "$pin_path/CITATION.cff";
+  git -C "$pin_path" add CITATION.cff;
+  git -C "$pin_path" -c user.name=test -c user.email=test@example.invalid commit --quiet -m 'Name the next release';
+  git -C "$pin_path" checkout --quiet --detach v1.0.0;
+  expect passes unit-tests;
+  expect_shared_library "$pins/lib" libword 4;
+  expect_loaded bin/libexample.so.1 libword.so.4;
+}
+
+# The README of a library under Apache-2.0 downloads the shared library with its main version, and
+# makes the link that the build of a program takes.
+case_the_download_of_a_shared_library() {
+  local fence='```';
+  local address='https://example.invalid/libexample/releases/download/$VERSION';
+  local link='sudo ln -sf libexample.so.3 /usr/local/lib/libexample.so';
+  local wanted="the release has the file libexample.so.3: download that one, under that name, and make the link for the build of a program: \"$link\".";
+  local download='';
+  sed -i 's/^version: .*/version: 3.1.0/' CITATION.cff;
+  printf '%s\n' '' '## Installation' '' '1. Download the library:' '' "   ${fence}bash" '   VERSION=v3.1.0' \
+    "   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3" "   $link" \
+    "   sudo curl -fL $address/libexample.a -o /usr/local/lib/libexample.a" "   $fence" >> README.md;
+  expect passes unit-tests;
+  # The file without its number, with another number, and under another name.
+  for download in "$address/libexample.so -o /usr/local/lib/libexample.so" "$address/libexample.so.2 -o /usr/local/lib/libexample.so.2" \
+    "$address/libexample.so.31 -o /usr/local/lib/libexample.so.31" "$address/libexample.so.3 -o /usr/local/lib/libexample.so" "$address/libexample.so"; do
+    sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $download|" README.md;
+    expect fails unit-tests "README.md:74: $wanted";
+  done;
+  sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3|" README.md;
+  expect passes unit-tests;
+  # The link: none, and one to another number.
+  sed -i "s|^   $link\$|   sudo ldconfig|" README.md;
+  expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  sed -i "s|^   sudo ldconfig\$|   sudo ln -sf libexample.so.31 /usr/local/lib/libexample.so|" README.md;
+  expect fails unit-tests "README.md:74: make the link for the build of a program behind the download: \"$link\".";
+  # A library for tests is a file of its own, and a README without a version is left alone.
+  sed -i "s|^   sudo ln -sf libexample.so.31 .*|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
+  expect fails unit-tests 'README.md:76: the release has the file libexample_test.so.3: download that one';
+  expect_lines unit-tests 'the release has the file' 1;
+  sed -i '/^   VERSION=v3.1.0$/d' README.md;
+  expect passes unit-tests;
 }
 
 # The README names the version that it installs, and CITATION.cff names the same one. So the pull

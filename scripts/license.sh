@@ -59,6 +59,8 @@ COPYRIGHT_PATTERN='^Copyright ([0-9]{4}-)?[0-9]{4} ([^[:blank:]].*)$';
 PAGE_PATTERN='^https://[^[:blank:]]+$';
 VERSION_PATTERN=$'\nversion: ([0-9]+\\.[0-9]+\\.[0-9]+)\n';
 # The line of the README's installation that names the version.
+# A line of the README that downloads a shared library from a release. It gives the library's name.
+DOWNLOAD_PATTERN='/releases/download/[^[:space:]]*/(lib[a-z0-9_]+)\.so';
 INSTALLED_PATTERN='^[[:blank:]]*VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$';
 NOTICE_LINE_COUNT=4;
 
@@ -265,7 +267,53 @@ check_section() {
   done;
 }
 
-# Function to check what the README says about the license, and to keep the version that it installs.
+# Function to tell whether a line names a shared library only with one ending, such as .so.5.
+#
+# Arguments:
+#   $1 - The line.
+#   $2 - The library's name.
+#   $3 - The ending.
+#
+# Usage:
+#   if names_only "$line" libjson .so.5; then
+names_only() {
+  local rest=$1;
+  local name_pattern="$2(\\.so[.0-9]*)(.*)\$";
+  while [[ "$rest" =~ $name_pattern ]]; do
+    if [ "${BASH_REMATCH[1]}" != "$3" ]; then
+      return 1;
+    fi;
+    rest=${BASH_REMATCH[2]};
+  done;
+}
+
+# Function to check the lines of the README that download a shared library from a release. The
+# file there has the main version behind its name, as libjson.so.5, and a release can hold no
+# link. So the README names that file, and makes the link that the build of a program takes.
+#
+# Usage:
+#   check_downloads;
+check_downloads() {
+  local suffix=".so.${INSTALLED_VERSION%%.*}";
+  local name='';
+  local link='';
+  local index=0;
+  if [ -z "$INSTALLED_VERSION" ]; then
+    return;
+  fi;
+  for index in "${!DOWNLOAD_LINES[@]}"; do
+    name=${DOWNLOADED_NAMES[index]};
+    link="sudo ln -sf $name$suffix /usr/local/lib/$name.so";
+    if ! names_only "${DOWNLOAD_TEXTS[index]}" "$name" "$suffix"; then
+      report "$README:${DOWNLOAD_LINES[index]}" "the release has the file $name$suffix: download that one, under that name, and make the link for the build of a program: \"$link\".";
+    elif [[ "$README_TEXT" != *"ln -sf $name$suffix "* ]]; then
+      report "$README:${DOWNLOAD_LINES[index]}" "make the link for the build of a program behind the download: \"$link\".";
+    fi;
+  done;
+}
+
+# Function to check what the README says about the license, and to keep the version that it installs
+# and the lines that download a shared library.
 #
 # Usage:
 #   check_readme;
@@ -273,12 +321,20 @@ check_readme() {
   local line='';
   local section='';
   local is_code=0;
+  local number=0;
   while IFS= read -r line || [ -n "$line" ]; do
+    number=$((number + 1));
+    README_TEXT+="$line"$'\n';
     if [[ "$line" =~ $FENCE_PATTERN ]]; then
       is_code=$((1 - is_code));
     fi;
     if [[ "$line" =~ $INSTALLED_PATTERN ]]; then
       INSTALLED_VERSION=${BASH_REMATCH[1]};
+    fi;
+    if [[ "$line" =~ $DOWNLOAD_PATTERN ]]; then
+      DOWNLOAD_LINES+=("$number");
+      DOWNLOAD_TEXTS+=("$line");
+      DOWNLOADED_NAMES+=("${BASH_REMATCH[1]}");
     fi;
     if [[ "$is_code" -eq 0 && "$line" =~ $HEADING_PATTERN ]]; then
       section=$line;
@@ -292,6 +348,7 @@ check_readme() {
     check_section "$CONTRIBUTING_SECTION" "a contribution comes in under $LICENSE_NAME, as section 5 of the license says" "$LICENSE_NAME";
   fi;
   check_section "$LICENSE_SECTION" 'what somebody may do with the library, what has to stay, and how to credit it' '[Apache License 2.0](LICENSE)' '[NOTICE](NOTICE)' '[CITATION.cff](CITATION.cff)';
+  check_downloads;
 }
 
 # Function to check CITATION.cff: the form 1.2.0 of https://citation-file-format.github.io.
@@ -339,6 +396,10 @@ AUTHOR='';
 AUTHOR_PAGE='';
 LIBRARY_PAGE='';
 INSTALLED_VERSION='';
+README_TEXT='';
+DOWNLOAD_LINES=();
+DOWNLOAD_TEXTS=();
+DOWNLOADED_NAMES=();
 BOX=();
 declare -A SECTIONS=();
 
