@@ -682,7 +682,7 @@ check_field() {
     names=${names/"${BASH_REMATCH[0]}"/};
   done;
   if [[ -n "$DOC_FIELD" && "$DOC_FIELD" != *'.' ]]; then
-    DOC_FIELD+=" ${DOC_TEXTS[-1]}";
+    DOC_FIELD+="${DOC_TEXTS[-1]:+ ${DOC_TEXTS[-1]}}";
   fi;
   if [[ "$DOC_FIELD" != "$field." && "$names" != *','* ]]; then
     report "the doc comment of the field says \"@var $DOC_FIELD\": write \"@var $field.\".";
