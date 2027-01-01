@@ -162,6 +162,23 @@ only the tests use, is no requirement. With `DEV_PREFIX`, the job can't look at 
 can't read one of the files, or the folder of the built libraries is missing, the job fails and
 names it.
 
+**The pins of a pin are checked.** A pin has a `deps.txt` of its own, and was tested with the
+releases that stand there. So each of them has to stand in this `deps.txt` too, with that release or
+a later one of the same main version. Otherwise the job stops before it builds anything, and names
+both libraries:
+
+```text
+Error: deps.txt: liballocator v3.3.1 needs libnum v1.10.0 or later, and this library pins libnum v1.9.0.
+```
+
+- **A library that is missing** is named in the same way: `this library pins no libnum`.
+- **Another main version** is refused too, also a later one: `needs libnum v1.10.0 or a later
+  release of version 1`.
+- **A line that the pin has for its `tests`** doesn't count. The pin needs that library for its own
+  tests only.
+- **The branch `next`** has no version, so it is compared with nothing: as the tag of the pin, in
+  the pin's file, and in this one. The same holds for any tag that isn't of the form `v1.2.3`.
+
 **The branch `next` of a library** may stand in the place of a tag, while a new major version of
 both is prepared:
 
