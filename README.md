@@ -432,7 +432,7 @@ the code does:
 | `struct size size = {3, 4};` in `include/`, `src/` and the README's examples | `{.width = 3, .height = 4}`. Two values that change places, or a new field between them, stay unseen without the names. `{0}` stays, and so do the rows of a table |
 | `is_open == 1`, `is_open != 0`, `more == true` | `is_open`, `!is_open`, `more`: a yes or no is a `bool` of `<stdbool.h>`, and a `bool` stands alone |
 | `_Bool` | `bool`, the name that `<stdbool.h>` gives it |
-| `(void)close_file(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. One comment is enough for the lines under it, and for the other calls of this function in the same body |
+| `(void)fclose(file);` in `src/` and `include/`, without a comment | the reason, on the same line or above it. For a function of the library itself, no reason is enough: see `own-answer` in [What the linters look for](#what-the-linters-look-for). One comment is enough for the lines under it, and for the other calls of this function in the same body |
 | a `long double` with 19 to 35 digits | 36 digits or more, because it was cut off. One like `0.5L` is short on purpose |
 | `if (0)`, and every other condition that is only a number | the code that runs, without the condition |
 | `isnan(value) != 0`, `is_ready(list) == 1` | `isnan(value)`, `!is_ready(list)`: a function that answers yes or no stands alone, so the same question has one form |
@@ -761,10 +761,11 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `flag-int` | an `int` that says yes or no, by its name: `is_open`, `has_rows`, `use_decay`. Make it a `bool`. It looks at functions, parameters, fields and variables |
 | `bool-from-value` | `bool done = save();` with a status, a count or a pointer. Every value but 0 becomes `true`, so a good answer that is 0 says no, and no compiler warns. Compare it: `save() == JSON_OK` |
 | `bool-from-number` | `bool more = 1;`. Write `true` or `false` |
-| `enum-from-bool` | `status = is_open;`. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
+| `enum-from-bool` | `status = is_open;`, and `return true;` in a function that returns an enum. A `true` becomes the value 1 of the enum. Choose the value: `is_open ? JSON_OK : JSON_CLOSED` |
 | `enum-from-int` | `return count;` and `return strcmp(a, b);` in a function that returns an enum, and `status \|= save();`. The number may be none of the enum's values, or a wrong one. Choose a value by its name |
 | `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
 | `int-from-enum` | `int status = save();`, `return JSON_OK;` in a function that returns an `int`, and an `int` parameter that gets an enum. Nobody sees any more which values there are. Keep the enum's type, or write the cast, as for `printf()`. The name of a value may become a `size_t`, because a state or an event is an index for a library that can't know the program's enum. Only a name of an enum that ends in `_status` may not: `return JSON_BAD;` in a function that counts is a mistake. The name of a value is fine in a loop over all values and in a list, and an enum without a name only names numbers |
+| `own-answer` | `(void)save(file);` with a function of the library itself, also with a reason beside it. The cast says that the call can fail and that nobody looks. Look at the answer, or write a function that gives none: one for the work, and another one around it that tells how it went. In `tests/`, it looks at the functions of the tests only: a test may call one of the library for what it does |
 
 - **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
   clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
@@ -1133,8 +1134,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 274 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 241 of 274 planted mistakes. Found means that a message is about
+The self-test holds 276 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 243 of 276 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

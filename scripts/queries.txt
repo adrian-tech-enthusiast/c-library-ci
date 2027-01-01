@@ -7,6 +7,8 @@
 # "include" stands for the public headers, and "all" for these, src/ and tests/.
 # {name} becomes what was found. A parameter gets the name of its function too, from the one that is
 # bound as "function".
+# A question about a call binds the function that is called as "callee", and queries.sh looks where
+# that one stands: in this library, or in another one.
 #
 # clang reads the types, so a question needs no list of names and no pattern for the code. Ask here
 # for what a type says, and in linters.txt for what clang-tidy knows already.
@@ -77,8 +79,10 @@ let boolNumber ignoringParenImpCasts(integerLiteral().bind("bool-from-number"))
 let boolNumberChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(boolNumber), hasFalseExpression(boolNumber))))
 match castExpr(unless(isExpansionInSystemHeader()), isYesNo, hasSourceExpression(anyOf(boolNumber, boolNumberChoice)))
 
+# In C11, true and false are macros for the numbers 1 and 0.
 #: enum-from-bool | all | {name} says yes or no, and as an enum it is the value 0 or 1: choose the value by its name, with an if or a ?:.
-let enumFromBool ignoringParenImpCasts(expr(anyOf(isYesNo, isAnswer, isQuestion)).bind("enum-from-bool"))
+let yesNoWord integerLiteral(anyOf(isExpandedFromMacro("true"), isExpandedFromMacro("false")))
+let enumFromBool ignoringParenImpCasts(expr(anyOf(isYesNo, isAnswer, isQuestion, yesNoWord)).bind("enum-from-bool"))
 let enumFromBoolChoice ignoringParenImpCasts(conditionalOperator(eachOf(hasTrueExpression(enumFromBool), hasFalseExpression(enumFromBool))))
 match castExpr(unless(isExpansionInSystemHeader()), isEnum, hasSourceExpression(anyOf(enumFromBool, enumFromBoolChoice)))
 
@@ -134,3 +138,9 @@ match functionDecl(unless(isExpansionInSystemHeader()), returns(asString("int"))
 match varDecl(unless(parmVarDecl()), unless(isExpansionInSystemHeader()), isInt, flagName).bind("flag-int")
 match fieldDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName)).bind("flag-int")
 match parmVarDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, settingName), optionally(hasAncestor(functionDecl().bind("function")))).bind("flag-int")
+
+# A (void) in front of a call says: this can fail, and nobody looks. For a function of another library, a comment says why
+# that is right. A function of the library itself can be changed. A name that starts with __ belongs to the system, such as
+# the __real_... of the linker that a test calls in place of its own function.
+#: own-answer | all | the answer of {name}() is thrown away, and the function belongs to this library: look at the answer, or let the function give none.
+match cStyleCastExpr(unless(isExpansionInSystemHeader()), hasCastKind("CK_ToVoid"), hasSourceExpression(ignoringParens(callExpr(callee(functionDecl(unless(matchesName("^::__"))).bind("callee"))).bind("own-answer"))))
