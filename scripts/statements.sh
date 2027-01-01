@@ -56,6 +56,8 @@ CONSTANT_PATTERN='^([A-Z][A-Z0-9_]*|true|false)$';
 # A status of the library is an enum of include/ with such a name.
 STATUS_NAME_PATTERN='_status$';
 PUBLIC_PATH_PATTERN='(^|/)include/';
+# A function of include/ with such a name ends the life of an object.
+DESTROY_NAME_PATTERN='_destroy$';
 # UINT64_C(1) writes a number; it does nothing.
 NUMBER_MACRO_PATTERN='^U?INT(8|16|32|64|MAX)_C$';
 SYSTEM_MACRO_PATTERN='^[[:space:]]*#[[:space:]]*define[[:space:]]+(_GNU_SOURCE|_DEFAULT_SOURCE|_BSD_SOURCE|_XOPEN_SOURCE)([^A-Za-z0-9_]|$)';
@@ -1257,6 +1259,45 @@ find_statuses() {
   done;
 }
 
+# Function to find each function of include/ that ends the life of an object, and takes the
+# object itself: void matrix_destroy(struct matrix *matrix). The caller's variable still holds the
+# address afterwards, and a second call works on memory that is gone. With the address of that
+# variable, the function sets it to NULL. The name of the parameter stands right behind the two
+# stars, so "struct matrix **const matrix" is reported too.
+#
+# Arguments:
+#   $1 - The file.
+#
+# Usage:
+#   find_destroy_functions include/matrix.h;
+find_destroy_functions() {
+  local file=$1;
+  local index=0;
+  local end=0;
+  if [[ ! "$file" =~ $PUBLIC_PATH_PATTERN ]]; then
+    return;
+  fi;
+  for ((index = CODE_START; index < CODE_END; index++)); do
+    if [[ ! "${CODE_TEXTS[index]}" =~ $DESTROY_NAME_PATTERN || "${CODE_TEXTS[index + 1]}" != '(' ]]; then
+      continue;
+    fi;
+    # A declaration has its type before the name, which ends with a word or a star. A call has
+    # none, but for the one whose answer a function gives back.
+    if [[ "${CODE_KINDS[index - 1]}" != 'word' && "${CODE_TEXTS[index - 1]}" != '*' ]]; then
+      continue;
+    fi;
+    if [ "${CODE_TEXTS[index - 1]}" = 'return' ]; then
+      continue;
+    fi;
+    # The first parameter ends with two stars and its name.
+    split_at "$((index + 2))" "${PARTNERS[index + 1]}" ',';
+    end=${PART_ENDS[0]};
+    if [[ "${CODE_TEXTS[end - 2]}" != '*' || "${CODE_TEXTS[end - 3]}" != '*' ]]; then
+      report "${CODE_LINES[index]}" "${CODE_TEXTS[index]}() ends the life of an object: take the address of the caller's pointer first, as in \"void matrix_destroy(struct matrix **matrix)\", and set that pointer to NULL. Then a second call does nothing, and no variable keeps the address of memory that is gone.";
+    fi;
+  done;
+}
+
 # Function to find each extern in a source.
 #
 # Usage:
@@ -1372,6 +1413,7 @@ check_code() {
   find_prototypes;
   find_changing_questions "$FILE";
   find_statuses "$FILE";
+  find_destroy_functions "$FILE";
   if [[ "$FILE" == *.h ]]; then
     find_header_code;
   else

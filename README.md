@@ -359,6 +359,7 @@ code that is written another way:
 | A choice, `?:` | never inside another one |
 | A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another. A function that is only a list may have 50 lines there too: its body is one `switch`, and each case has nothing but one `return` with a text or a constant, as the sentences of the statuses have. With a call or an `if` in a case, it counts as any other function |
 | A status of the library | an enum of `include/` whose name ends in `_status` stands in the header of the statuses, `STATUS_HEADER`, so a caller finds every answer of the library in one place. Its first value says that it worked, and has its number: `CSV_OK = 0`. So the 0 of a status is a failure in no library. A status without such a value is named in `STATUS_WITHOUT_OK` |
+| A function that ends the life of an object | a function of `include/` whose name ends in `_destroy` takes the address of the caller's pointer first: `void matrix_destroy(struct matrix **matrix)`. [Below](#a-function-that-ends-the-life-of-an-object) is why, and how a library changes its calls |
 | `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
@@ -411,6 +412,35 @@ The log lists every place with its file and line, and what to write there. A que
 of `<math.h>` or `<ctype.h>` that answers yes or no, or one of the library's own with the word `is`,
 `are`, `has`, `have` or `can` in its name. The check can't see another one, such as
 `reader_goes_on()`.
+
+#### A function that ends the life of an object
+
+When such a function takes the object, the caller's variable still holds the address afterwards. A
+second call, or a use of the object, then works on memory that is gone. So a public function whose
+name ends in `_destroy` takes the address of the caller's pointer. It frees the object, and sets the
+pointer to NULL:
+
+```c
+void matrix_destroy(struct matrix **matrix);
+
+matrix_destroy(&matrix); // matrix is NULL afterwards
+matrix_destroy(&matrix); // does nothing
+```
+
+A NULL, and a pointer that is NULL already, are no mistakes: the function does nothing. The check
+looks at the declaration only, and leaves a function of another name alone, such as
+`allocator_free(block)`.
+
+To change the calls of a library, this line does the plain case, a call with a variable or with a
+field of a struct:
+
+```bash
+sed -i -E 's/\b([a-z0-9_]+_destroy)\(([A-Za-z_][A-Za-z0-9_]*((->|\.)[A-Za-z_][A-Za-z0-9_]*)*)\)/\1(\&\2)/g; s/_destroy\(&NULL\)/_destroy(NULL)/g' src/*.c tests/*.c README.md
+```
+
+The other calls change by hand: a call with an index or with another call inside, and each line
+of the function itself, where the object is `*matrix` now. The compiler names every call that was
+forgotten, because a `struct matrix *` is no `struct matrix **`.
 
 ### The functions for three types: `.github/types.txt`
 
