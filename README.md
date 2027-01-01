@@ -405,7 +405,7 @@ code that is written another way:
 | A function | at most 50 lines of code, or what `LONGEST_FUNCTION` says for `src/` and `include/`, and at most 3 blocks inside one another. A function that is only a list may have 50 lines there too: its body is one `switch`, and each case has nothing but one `return` with a text or a constant, as the sentences of the statuses have. With a call or an `if` in a case, it counts as any other function |
 | A status of the library | an enum of `include/` whose name ends in `_status` stands in the header of the statuses, `STATUS_HEADER`, so a caller finds every answer of the library in one place. Its first value says that it worked, and has its number: `CSV_OK = 0`. So the 0 of a status is a failure in no library. A status without such a value is named in `STATUS_WITHOUT_OK` |
 | A function that ends the life of an object | a function of `include/` whose name ends in `_destroy` takes the address of the caller's pointer first: `void matrix_destroy(struct matrix **matrix)`. [Below](#a-function-that-ends-the-life-of-an-object) is why, and how a library changes its calls |
-| `realloc()` | its result goes into another variable, so that the old block isn't lost when it fails |
+| `realloc()`, `reallocarray()`, `allocator_resize()`, `allocator_make_room()` | the result goes into another variable, so that the old block isn't lost when the call fails |
 | An error message of the library | starts with `Error: ` |
 | A parameter | keeps the value of the caller; a new value gets a name of its own |
 | The counter of a `for` | changes only in the head |
@@ -769,6 +769,7 @@ The others need the type of a name, and neither tool has them. clang-query asks 
 | `enum-from-number` | `return 1;` and `status == 0` with an enum. Write the name of the value. `{0}` for a whole struct may stay, and so may a cast that is written out, as in a test with a wrong value |
 | `int-from-enum` | `int status = save();`, `return JSON_OK;` in a function that returns an `int`, and an `int` parameter that gets an enum. Nobody sees any more which values there are. Keep the enum's type, or write the cast, as for `printf()`. The name of a value may become a `size_t`, because a state or an event is an index for a library that can't know the program's enum. Only a name of an enum that ends in `_status` may not: `return JSON_BAD;` in a function that counts is a mistake. The name of a value is fine in a loop over all values and in a list, and an enum without a name only names numbers |
 | `own-answer` | `(void)save(file);` with a function of the library itself, also with a reason beside it. The cast says that the call can fail and that nobody looks. Look at the answer, or write a function that gives none: one for the work, and another one around it that tells how it went. In `tests/`, it looks at the functions of the tests only: a test may call one of the library for what it does |
+| `size-of-type` | `values = malloc(count * sizeof(double));`, and the same for the functions of liballocator. When `values` gets another type, the block has the wrong size, and nobody sees it. Write `sizeof(*values)`, or take the function for this type, such as `allocator_allocate_double(count)`. A `sizeof` with a type stays where no variable takes the result |
 
 - **The versions count:** another one knows other checks. The job asks for clang-query 21.1,
   clang-tidy 21.1 and cppcheck 2.19, the ones of Ubuntu 26.04 (`clang-tools-21`, `clang-tidy-21` and
@@ -1137,8 +1138,8 @@ and the room, and copy that many bytes with `memcpy()`: then a reader sees where
 
 ## What the checks find
 
-The self-test holds 276 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 243 of 276 planted mistakes. Found means that a message is about
+The self-test holds 277 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 244 of 277 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

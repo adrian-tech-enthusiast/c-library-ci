@@ -144,3 +144,11 @@ match parmVarDecl(unless(isExpansionInSystemHeader()), isInt, anyOf(flagName, se
 # the __real_... of the linker that a test calls in place of its own function.
 #: own-answer | all | the answer of {name}() is thrown away, and the function belongs to this library: look at the answer, or let the function give none.
 match cStyleCastExpr(unless(isExpansionInSystemHeader()), hasCastKind("CK_ToVoid"), hasSourceExpression(ignoringParens(callExpr(callee(functionDecl(unless(matchesName("^::__"))).bind("callee"))).bind("own-answer"))))
+
+# malloc() and its like don't know for what the block is, so nothing else tells when the size is wrong.
+#: size-of-type | all | {name} names a type, and nobody sees when the variable has another one: write sizeof(*variable), or take the function of liballocator for this type.
+let isAllocation callee(functionDecl(hasAnyName("malloc", "calloc", "realloc", "aligned_alloc", "allocator_allocate", "allocator_allocate_zeroed", "allocator_resize", "allocator_make_room")))
+let sizeOfType unaryExprOrTypeTraitExpr(ofKind("UETT_SizeOf"), unless(has(expr()))).bind("size-of-type")
+let typedAllocation ignoringParenCasts(callExpr(isAllocation, hasAnyArgument(ignoringParenImpCasts(anyOf(sizeOfType, hasDescendant(sizeOfType))))))
+match varDecl(unless(isExpansionInSystemHeader()), hasInitializer(typedAllocation))
+match binaryOperator(unless(isExpansionInSystemHeader()), hasOperatorName("="), hasRHS(typedAllocation))
