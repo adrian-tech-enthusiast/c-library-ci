@@ -14,7 +14,8 @@
 # +----------------------------------------------------------------------+
 
 # @file requirements.sh
-# @brief Lists the libraries that a program needs too, and whose version the README leaves out.
+# @brief Lists what the README says wrongly about other libraries: one that a program needs too and
+#   that it leaves out, and a version that isn't the right one.
 #
 # Whoever installs a library installs its requirements first, with the versions that the README
 # names. The tests ran with the ones of deps.txt, so both have to be the same. A program needs a
@@ -24,9 +25,15 @@
 #
 # A library that is only compiled into this one is no requirement. For each requirement, one line
 # of the README has a link to it and its version, and no other version. A pin of the branch next has
-# no version yet: then any version on that line will do. The script prints what is
-# missing, and ends with 1 when there is something. When it can't read one of its files, it says
-# which one and ends with 2: then nobody knows what is missing.
+# no version yet: then any version on that line will do.
+#
+# A link to a release, such as [1.2.0](https://.../libstr/releases/tag/v1.2.0), names a version
+# twice. Each of these links is looked at, also in the row of a library that only the build needs:
+# - a version in its text is the one of its address;
+# - when deps.txt has the library, it is the version of deps.txt.
+#
+# The script prints what is wrong, and ends with 1 when there is something. When it can't read one
+# of its files, it says which one and ends with 2: then nobody knows what is wrong.
 #
 # @usage
 #   requirements.sh README.md .github/deps.txt build/deps/unit-tests bin/libjson.so include/*.h
@@ -43,6 +50,8 @@
 export LC_ALL=C;
 
 VERSION_PATTERN='[0-9]+\.[0-9]+\.[0-9]+';
+# The text of a link to a release, the address of its repository, and the release's version.
+RELEASE_LINK_PATTERN="\[([^]]*)\]\(([^)]*)/releases/tag/v?($VERSION_PATTERN)[^)]*\)";
 INCLUDE_PATTERN='^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]([^>"]+)[>"]';
 LOADED_PATTERN='\(NEEDED\).*\[(.*)\]';
 
@@ -130,7 +139,8 @@ is_needed() {
   return 1;
 }
 
-# Function to report a requirement, unless a line of the README has its link and its version.
+# Function to report a requirement, unless a line of the README has its link and its version. A line
+# that it reports isn't looked at again.
 #
 # Arguments:
 #   $1 - The pin's name.
@@ -144,7 +154,7 @@ check_requirement() {
   local line='';
   local number=0;
   local versions='';
-  local wrong_line='';
+  local wrong_number='';
   while IFS= read -r line || [ -n "$line" ]; do
     number=$((number + 1));
     if [[ ! "$line" =~ /$pin_name([^A-Za-z0-9_-]|$) ]]; then
@@ -155,17 +165,66 @@ check_requirement() {
       return;
     fi;
     if [ -n "$versions" ]; then
-      wrong_line="$README:$number";
+      wrong_number=$number;
     fi;
   done < "$README";
   if [ "$version" = 'next' ]; then
     echo "$README: name $pin_name on a line with a link to it and a version: a program that uses this library needs it too.";
-  elif [ -n "$wrong_line" ]; then
-    echo "$wrong_line: write $version for $pin_name, and no other version on this line: $PINS_FILE names this one.";
+  elif [ -n "$wrong_number" ]; then
+    IS_REPORTED[$wrong_number]=1;
+    echo "$README:$wrong_number: write $version for $pin_name, and no other version on this line: $PINS_FILE names this one.";
   else
     echo "$README: name $pin_name on a line with a link to it and its version, $version: a program that uses this library needs it too.";
   fi;
   STATUS=1;
+}
+
+# Function to check a link to a release: its text, and the version of deps.txt.
+#
+# Arguments:
+#   $1 - The number of its line in the README.
+#   $2 - Its text. One without a version has nothing to compare.
+#   $3 - The address of the repository.
+#   $4 - The version of the release.
+#
+# Usage:
+#   check_release_link 12 1.0.0 https://example.org/libword 1.0.0;
+check_release_link() {
+  local number=$1;
+  local text=$2;
+  local library_name=${3##*/};
+  local version=$4;
+  local pin_version=${PIN_VERSIONS[$library_name]:-};
+  local text_versions='';
+  text_versions=$(grep -oE "$VERSION_PATTERN" <<< "$text" | sort -u);
+  if [[ -n "$text_versions" && "$text_versions" != "$version" ]]; then
+    echo "$README:$number: the text of a link says ${text_versions//$'\n'/ and }, and the link goes to $version of $library_name: write one version in both.";
+    STATUS=1;
+  elif [[ "$pin_version" =~ ^$VERSION_PATTERN$ && "$version" != "$pin_version" ]]; then
+    echo "$README:$number: write $pin_version for $library_name, and not $version: $PINS_FILE names this one.";
+    STATUS=1;
+  fi;
+}
+
+# Function to check each link of the README to a release.
+#
+# Usage:
+#   check_release_links;
+check_release_links() {
+  local line='';
+  local number=0;
+  local link='';
+  while IFS= read -r line || [ -n "$line" ]; do
+    number=$((number + 1));
+    if [ -n "${IS_REPORTED[$number]:-}" ]; then
+      continue;
+    fi;
+    while [[ "$line" =~ $RELEASE_LINK_PATTERN ]]; do
+      link=${BASH_REMATCH[0]};
+      check_release_link "$number" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}";
+      line=${line#*"$link"};
+    done;
+  done < "$README";
 }
 
 README=$1;
@@ -183,13 +242,20 @@ if [ ! -d "$PINS_PATH" ]; then
 fi;
 FILES=("$@");
 declare -A IS_KEPT=();
+declare -A IS_REPORTED=();    # The lines of the README that were reported, by number.
+declare -A PIN_VERSIONS=();   # The version of each pin, by name.
 for ((i = 0; i < ${#FILES[@]}; i++)); do
   keep_needed_files "${FILES[i]}";
 done;
 # A library that only the tests use lies in another folder, so nothing here needs it.
 while read -r pin_name pin_tag rest || [ -n "$pin_name" ]; do
-  if [[ -n "$pin_name" && "$pin_name" != '#'* ]] && is_needed "$pin_name"; then
+  if [[ -z "$pin_name" || "$pin_name" = '#'* ]]; then
+    continue;
+  fi;
+  PIN_VERSIONS[$pin_name]=${pin_tag#v};
+  if is_needed "$pin_name"; then
     check_requirement "$pin_name" "${pin_tag#v}";
   fi;
 done < "$PINS_FILE";
+check_release_links;
 exit "$STATUS";

@@ -2245,7 +2245,7 @@ check_readme() {
 }
 
 # Function to check that the README names each library that a program needs too, with the
-# version of deps.txt (see requirements.sh).
+# version of deps.txt, and that its links to releases name the right ones (see requirements.sh).
 #
 # Usage:
 #   check_requirements;
@@ -2266,7 +2266,7 @@ check_requirements() {
     fail "cannot compare the README with $pins_file.";
   fi;
   if [ "$status" -ne 0 ]; then
-    fail "the README leaves out what a program needs, as the lines above say. The tests ran with the versions of $pins_file.";
+    fail "the README leaves out a library or names a wrong version, as the lines above say. The tests ran with the versions of $pins_file.";
   fi;
 }
 
