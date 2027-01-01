@@ -47,6 +47,11 @@ int sum = 0;
 int status = example_add(2, 3, &sum);
 ```
 
+## Installation
+
+Each release of c-library-ci has the built library too, as `libexample.so.2` and `libexample.a`. It
+shows what a release of a library gets, and nobody needs to install it.
+
 ## Contributing
 
 Bug reports and pull requests are welcome in [c-library-ci](../README.md#contributing). What you

@@ -253,7 +253,7 @@ end_after_findings() {
 # the main version of the library, the first number of its version: .so.5 for libjson.so.5. A
 # release has its version in its tag. Everything else has it in CITATION.cff, which names the
 # version of the next release. A library without one has no version that a script can read, and
-# its name ends in .so.
+# its name ends in .so. check_release_files() refuses it.
 #
 # Arguments:
 #   $1 - The folder of the library.
@@ -1089,8 +1089,8 @@ prepare_pins() {
 #   prepare_flags "${SANITIZER_FLAGS[@]}";
 prepare_flags() {
   prepare_pins "$@";
-  # The tests must not see the token the pins needed.
-  unset GH_TOKEN;
+  # The tests must not see the token the pins needed, and not the one of the library itself.
+  unset GH_TOKEN OWN_TOKEN;
 
   COMPILE_FLAGS=("${BASE_FLAGS[@]}" -std="$C_STANDARD");
   if [ "$JOB" = 'analyzer' ]; then
@@ -1959,6 +1959,35 @@ check_license() {
   fi;
 }
 
+# Function to check that the shared library has a version, and that the README and UPGRADING.md
+# name the files that a release gets (see release_files.sh). A library that has only headers makes
+# none.
+#
+# Arguments:
+#   $1 - The version of the release that gets its files now; empty when there is none.
+#
+# Usage:
+#   check_release_files '1.2.0';
+check_release_files() {
+  local release_version=$1;
+  local release_files=();
+  local library_name='';
+  if [ ! -d "$PROJECT_PATH/src" ]; then
+    return;
+  fi;
+  find_shared_suffix "$PROJECT_PATH" '';
+  if [ "$SHARED_SUFFIX" = '.so' ]; then
+    fail "the shared library has no version, so its file is $NAME.so, and not $NAME.so.<main version>. Write the line \"version: 1.0.0\" into CITATION.cff, with the version of the next release. README.md of c-library-ci says why the name needs it.";
+  fi;
+  for library_name in "$NAME" ${TEST_LIBRARY:+"${NAME}_test"}; do
+    release_files+=("$library_name$SHARED_SUFFIX" "$library_name.a");
+  done;
+  RELEASE_VERSION="$release_version" "$SCRIPTS_PATH/release_files.sh" "$NAME" "${SHARED_SUFFIX#.so.}" README.md UPGRADING.md "${release_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    fail "the places above don't name the files of the next release. README.md of c-library-ci lists the rules.";
+  fi;
+}
+
 # Function to write each C block of README.md to a file of its own,
 # block_<line>.c, where <line> is the block's first line in the README. A
 # #line at the top makes the compiler name the README's lines.
@@ -2650,6 +2679,10 @@ find_earlier_release() {
 # COMPATIBLE_CHANGES. Without that, a program that is already installed would call a function that
 # has other parameters, or read the wrong field of a struct.
 #
+# GitHub runs the job of a library in its own repository, and the token of the job reads that one.
+# So releases that nobody can read are an error there. Everywhere else the log says that nothing was
+# compared: a computer may have no network, and a private library no token.
+#
 # Usage:
 #   compare_with_release;
 compare_with_release() {
@@ -2659,11 +2692,17 @@ compare_with_release() {
   local change='';
   local name='';
   local broken_count=0;
-  version=$(sed -nE "$WHOLE_CITED_VERSION" "$PROJECT_PATH/CITATION.cff" 2> /dev/null);
-  if [[ -z "$version" || -n "${DEV_PREFIX:-}" ]]; then
+  if [ -n "${DEV_PREFIX:-}" ]; then
     return 0;
   fi;
-  if ! list_releases "$NAME"; then
+  version=$(sed -nE "$WHOLE_CITED_VERSION" "$PROJECT_PATH/CITATION.cff" 2> /dev/null);
+  if [ -z "$version" ]; then
+    echo "Warning: CITATION.cff has no version of $NAME, so its headers are compared with no release." >&2;
+    return 0;
+  fi;
+  if [[ "${GITHUB_REPOSITORY:-}" == */"$NAME" ]]; then
+    try_again "cannot read the releases of $NAME, to compare its headers with the last one" list_releases "$NAME";
+  elif ! list_releases "$NAME"; then
     echo "Warning: the releases of $NAME can't be read, so its headers are compared with none." >&2;
     return 0;
   fi;
@@ -2721,6 +2760,7 @@ run_linters() {
   local -A printed_findings=();
   local status=0;
   local include_status=0;
+  local token=${OWN_TOKEN:-${GH_TOKEN:-}};   # It reads the releases at the end, and prepare_flags() removes it.
   prepare_flags;
   cd "$PROJECT_PATH" || exit 1;
   for word in "${COMPILE_FLAGS[@]}"; do
@@ -2764,7 +2804,8 @@ run_linters() {
   fi;
   # A header of TEST_LIBRARY may include one of a pin that only the tests have.
   show_arguments "${public_headers[@]#"$PROJECT_PATH/"}" "${library_sources[@]#"$PROJECT_PATH/"}" -- "${library_flags[@]}" "${TEST_COMPILE_FLAGS[@]}";
-  compare_with_release;
+  check_release_files '';
+  GH_TOKEN=$token compare_with_release;
 }
 
 # Function to print the name of the gcov that reads what the compiler wrote:
@@ -2907,7 +2948,8 @@ install_library() {
 
 # Function to attach the built files to a GitHub release: the two libraries,
 # or the headers of a header-only library, and the license. The shared one has its main version
-# in its name. A release can hold no link, so the README of the library makes it.
+# in its name. A release can hold no link, so the README of the library makes it. A file that the
+# README doesn't name isn't attached, because the steps there install another one.
 #
 # Arguments:
 #   $1 - The release's tag.
@@ -2936,6 +2978,7 @@ attach_release_files() {
     fi;
   done;
   check_license "${release_tag#v}";
+  check_release_files "${release_tag#v}";
   for release_file in "$PROJECT_PATH/LICENSE" "$PROJECT_PATH/NOTICE"; do
     if [ -f "$release_file" ]; then
       release_files+=("$release_file");

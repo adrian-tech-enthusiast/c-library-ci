@@ -59,6 +59,8 @@
 #                   and include/; without it each pin is built from source
 #   GH_TOKEN        the token that reads the private pins, and that attaches
 #                   the release files
+#   OWN_TOKEN       a token that reads the library itself, to compare its headers with those of
+#                   the last release; without it, GH_TOKEN does it. GitHub's job has one
 #   PREFIX          where the install job copies to; /usr/local by default
 
 # The library's folder and the job.
