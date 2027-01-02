@@ -1,0 +1,32 @@
+README.md:14: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:29: print the reason before "return 1;": the program ends with a failure here, and nothing says why.
+README.md:45: print the reason before "return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:61: print the reason before "return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:75: print the reason before "return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:88: print the reason before "int exit_status = (word == NULL) ? EXIT_FAILURE : EXIT_SUCCESS;": the program ends with a failure here, and nothing says why.
+README.md:108: print the reason before "exit_status = EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:126: print the reason before "return (status == WORD_OK || status == WORD_LONG) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:144: print the reason before "return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:161: print the reason before "return (status == WORD_END) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:182: print the reason before "return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:203: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:229: print the reason before "return is_done ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:252: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:269: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:287: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:306: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:324: print the reason before "return (mistakes == 0) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:337: print the reason before "return status != WORD_OK;": the program ends with a failure here, and nothing says why.
+README.md:354: print the reason before "return run();": the program ends with a failure here, and nothing says why.
+README.md:367: print the reason before "exit(EXIT_FAILURE);": the program ends with a failure here, and nothing says why.
+README.md:388: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:403: print the reason before "return -1;": the program ends with a failure here, and nothing says why.
+README.md:423: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:442: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:460: print the reason before "return (mistakes > 0) ? EXIT_FAILURE : EXIT_SUCCESS;": the program ends with a failure here, and nothing says why.
+README.md:484: print the reason before "return is_done ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:505: print the reason before "return is_done ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:522: print the reason before "return (first == WORD_OK && second == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:539: print the reason before "return (status == WORD_OK && limit > 3) ? EXIT_SUCCESS : EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:552: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.
+README.md:567: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why.

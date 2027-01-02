@@ -1,0 +1,9 @@
+# The lines and branches that no test runs; c-library-ci's README explains the check.
+# <file> | <function> | <the line's text> | <the reason>
+
+src/example.c | has_one | if (first == 1 | second == 1) { | a line with a | in it
+src/example.c | has_one | static int has_one(int first, | the function's own line
+  src/example.c | has_one | return first > 9 || second > 9; | the other way of an #ifdef
+src/example.c | has_one | return first > 5 || second > 5;
+  include/coverage_entries.h | get_half | return number / 2; | a line of a header
+  include/coverage_entries.h | get_half | } | the function's last line
