@@ -156,6 +156,19 @@ name_source() {
   fi;
 }
 
+# Function to name functions in the README. Each one of a header has to stand there.
+#
+# Arguments:
+#   $@ - The names.
+#
+# Usage:
+#   name_functions example_double example_half;
+name_functions() {
+  local lines='';
+  lines=$(printf -- '- `%s()` is what this case adds.\\n' "$@");
+  sed -i "0,/^# .*/s//&\n\n${lines%\\n}/" README.md;
+}
+
 # Function to start a C file with the block that says what it is. Each file needs one,
 # and each source its place in the README.
 #
@@ -764,6 +777,7 @@ case_the_special_examples_of_a_library() {
 case_the_commands_of_a_readme() {
   add_pin public;
   remove_readme_code;
+  name_functions example_add;
   printf '%s\n' '## Example' '```bash' 'gcc -Ianalyzer -c my_program.c' 'gcc my_program.c -o my_program -lexample' 'gcc -o my_program my_program.c libexample.a libword.a' '```' '```c' \
     '#include <stdlib.h>' '#include <word.h>' 'int main(void) {' '  char *word = word_copy("hello");' '  free(word);' '  return 0;' '}' '```' >> README.md;
   expect fails unit-tests 'README.md: the command with "-lexample" links none of the examples.';
@@ -869,7 +883,7 @@ case_code_written_another_way() {
   expect fails unit-tests 'include/wrong_style.h:6: put an empty line above this comment, as between two fields.';
   expect fails unit-tests 'src/wrong_style.c:35: write the whole statement on one line.';
   expect fails unit-tests 'README.md: name src/wrong_style.c in the section "## How it is built", and say what it does.';
-  expect_lines unit-tests 'wrong_style' 45;
+  expect_lines unit-tests 'wrong_style' 47;
 }
 
 # The forms that wrong-names.c doesn't have: macros and what follows a #, enums,
@@ -1388,6 +1402,120 @@ case_a_pointer_to_a_function_in_two_places() {
   expect fails unit-tests 'has the same pointer to a function as';
 }
 
+# The context of a callback stands at its end, in a type, a field and a parameter.
+case_a_callback_whose_context_is_not_the_last() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local type=$'/**\n * Do a part of the work.\n */\ntypedef bool (*example_job_function)(void *context, size_t item);\n\n#endif // EXAMPLE_H';
+  cp "$data_path/callbacks.h" include/callbacks.h;
+  LIBRARY_NAME=libexample expect_report headers.sh "$data_path/callbacks.txt" none.md include/callbacks.h include/example.h;
+  rm include/callbacks.h;
+
+  # The job says it too.
+  replace include/example.h '#include <stddef.h>' $'#include <stdbool.h>\n#include <stddef.h>';
+  replace include/example.h '#endif // EXAMPLE_H' "$type";
+  expect fails unit-tests 'write context as the last parameter of example_job_function: it stands there in every callback.';
+  expect_lines unit-tests "a program doesn't find in the headers or in the README what is named above" 1;
+  replace include/example.h '(void *context, size_t item)' '(size_t item, void *context)';
+  expect passes unit-tests;
+}
+
+# Each function of a header stands in the README with its whole name, or under the start that it
+# shares with others. What is no function doesn't have to.
+case_a_function_that_the_readme_does_not_name() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  mv README.md example.md;
+  cp "$data_path/functions-in-the-readme.h" include/words.h;
+  cp "$data_path/functions-in-the-readme.md" README.md;
+  FUNCTION_PREFIXES='example word' HEADER_WITHOUT_THREADS='says nothing in this case' expect_report headers.sh "$data_path/functions-in-the-readme.txt" README.md include/words.h;
+  mv example.md README.md;
+
+  # A bracket without its partner is named by another script, and a file that isn't there by this one.
+  echo 'int word_open(int (*visit)(void *context, int first);' > include/words.h;
+  LIBRARY_NAME=libexample expect_no_report headers.sh README.md include/words.h include/example.h;
+  LIBRARY_NAME=libexample expect_reason 'cannot read include/none.h' headers.sh README.md include/none.h include/example.h;
+  LIBRARY_NAME=libnone expect_reason 'cannot read include/none.h' headers.sh README.md include/none.h include/example.h;
+  rm include/words.h;
+
+  # The job says it too. The start of every name is no group. Without a README, it has nothing to
+  # compare.
+  sed -i 's/`example_add()`/Its second function, with `example_` in its name too,/; s/example_add(2, 3, &sum)/0/' README.md;
+  expect fails unit-tests 'include/example.h:56: name example_add() in README.md, in full: nobody who searches there finds it.';
+  rm README.md;
+  expect passes unit-tests;
+}
+
+# Function to check what the script says about the headers of a case, when the main one or none has
+# a word about threads.
+#
+# Arguments:
+#   $1    - "said" or "missing".
+#   $2    - The first line of the comment that the message names; 0 without one.
+#   $3... - The headers, the one with that comment first.
+#
+# Usage:
+#   expect_threads missing 1 include/word.h;
+expect_threads() {
+  local expected=$1;
+  local line=$2;
+  shift 2;
+  if [ "$expected" = 'said' ]; then
+    expect_no_report headers.sh none.md "$@";
+    return;
+  fi;
+  echo "$1:$line: say in this comment what two threads may do at the same time, such as \"Several threads can call every function at the same time.\": nobody can see it in the code." > "$CASE_PATH/expected.txt";
+  expect_report headers.sh "$CASE_PATH/expected.txt" none.md "$@";
+}
+
+# The main header says what two threads may do, in the comment that says what the file is.
+case_a_main_header_without_a_word_about_threads() {
+  local sentence='';
+  local library='';
+  local setting='HEADER_WITHOUT_THREADS="it has no function, and each name in it is a number"';
+  export LIBRARY_NAME=libword;
+  for sentence in 'Two threads can use it.' 'Threads share nothing.' 'It is thread-safe.' 'One list for each thread' '(thread)'; do
+    printf '%s\n' '/*' ' * The license.' ' */' '' '/**' ' * @file word.h' ' *' " * $sentence" ' */' > include/word.h;
+    expect_threads said 0 include/word.h;
+  done;
+  for sentence in 'It is threadbare.' 'It calls word_threads().' 'It sews with a threads2.' 'It has 2threads.' 'It has no multithreads.'; do
+    printf '%s\n' '/*' ' * Two threads in the license.' ' */' '' '/**' ' * @file word.h' ' *' " * $sentence" ' */' '/** Two threads in another comment. */' > include/word.h;
+    expect_threads missing 5 include/word.h;
+  done;
+
+  # Without the comment itself, it is the first line. style.sh asks for the comment.
+  echo '/** Two threads. */' > include/word.h;
+  expect_threads missing 1 include/word.h;
+
+  # Another header can't say it for the main one, whose name can have a _ at another place. In a
+  # library without a main header, any header can.
+  printf '%s\n' '/**' ' * @file word_list.h' ' *' ' * Two threads can share a list.' ' */' > include/word_list.h;
+  expect_threads missing 1 include/word.h include/word_list.h;
+  mv include/word.h include/wor_d.h;
+  expect_threads missing 1 include/wor_d.h include/word_list.h;
+  printf '%s\n' '' '/**' ' * @file no_header.h' ' */' > include/no_header.h;
+  for library in libwords libwor; do
+    LIBRARY_NAME=$library expect_threads said 0 include/wor_d.h include/word_list.h;
+    LIBRARY_NAME=$library expect_threads said 0 include/word_list.h include/wor_d.h;
+    LIBRARY_NAME=$library expect_threads missing 1 include/wor_d.h include/no_header.h;
+  done;
+  LIBRARY_NAME=libw_ord expect_threads missing 1 include/wor_d.h include/word_list.h;
+  rm include/wor_d.h include/no_header.h;
+  expect_no_report headers.sh none.md;
+
+  # The job says it too, and a library can give a reason, as long as it needs one.
+  unset LIBRARY_NAME;
+  mv include/word_list.h "$CASE_PATH/word_list.h";
+  expect passes unit-tests;
+  echo "$setting" >> .github/library.conf;
+  expect fails unit-tests 'library.conf: remove HEADER_WITHOUT_THREADS: include/example.h says something about threads.';
+  replace include/example.h 'several threads can' 'everybody can';
+  expect passes unit-tests;
+  sed -i 's/^HEADER_WITHOUT_THREADS=.*/HEADER_WITHOUT_THREADS="no reason"/' .github/library.conf;
+  expect_failures "$CHECKS" 'library.conf: HEADER_WITHOUT_THREADS must hold the reason why the main header says nothing about threads.';
+  sed -i '/^HEADER_WITHOUT_THREADS=/d' .github/library.conf;
+  mv "$CASE_PATH/word_list.h" include/word_list.h;
+  expect fails unit-tests 'include/example.h:16: say in this comment what two threads may do at the same time';
+}
+
 # Function to copy the headers with functions for three types into the library, with the
 # list of what differs on purpose.
 #
@@ -1445,6 +1573,7 @@ case_the_functions_for_three_types() {
   );
   drop_license;
   add_three_types;
+  name_functions example_count example_curve{,f,l} example_half{,f,l} example_is_near{,f,l} example_shel{,f} example_sum{,f,l} example_tenth{,f};
   expect_no_report types.sh .github/types.txt include/bounds.h include/example.h include/three_types.h;
   expect passes unit-tests;
   rm .github/types.txt;
@@ -1552,6 +1681,7 @@ case_the_three_types_in_three_headers() {
   local long_header='include/parts_long_double.h';
   drop_license;
   add_three_headers;
+  name_functions example_{eighth,is_near,quarter,tenth}{,f,l};
   expect_no_report types.sh .github/types.txt include/*.h;
   expect passes unit-tests;
 
@@ -1671,7 +1801,7 @@ case_a_readme_that_leaves_something_out() {
   printf '%s\n' '                    GNU GENERAL PUBLIC LICENSE' > LICENSE;
   expect fails unit-tests 'write the section "## How it is built"';
   expect_lines unit-tests 'write the section "## Contributing"' 1;
-  printf '%s\n' '## How it is built' '`example.c` has both functions.' '## Contributing' 'Everybody can.' >> README.md;
+  printf '%s\n' '## How it is built' '`example.c` has `example_repeat()` and `example_add()`.' '## Contributing' 'Everybody can.' >> README.md;
   expect passes unit-tests;
 }
 
@@ -2268,7 +2398,7 @@ END
 case_an_int_with_a_reason() {
   local setting='INT_RESULTS="example_add: says 0 for a sum that fits"';
   sed -i '/^INT_RESULTS=/d' .github/library.conf;
-  expect fails linters 'include/example.h:54: example_add() returns an int';
+  expect fails linters 'include/example.h:56: example_add() returns an int';
   expect_lines linters '[public-int]' 1;
   echo "$setting" >> .github/library.conf;
   expect passes linters;
@@ -2698,6 +2828,7 @@ case_the_calls_that_the_source_hides() {
   echo 'FUNCTION_PREFIXES="example planted give"' >> .github/library.conf;
   replace src/example.c 'char *result = malloc(text_length * count + 1);' 'char *result = NULL;';
   add_file hidden-calls.h include/planted.h;
+  name_functions give_back;
   add_file hidden-calls.c src/planted.c;
   expect_hidden_calls hidden-calls.txt;
   name_every_job;
@@ -2860,7 +2991,7 @@ case_a_readme_that_leaves_a_header_out() {
   write_steps "sudo curl -fL $address/word.h -o $target/word.h" "sudo curl -fL ${address/libexample/libother}/other.h -o $target/other.h";
   printf '%s\n' "README.md:4: download include/word_copy.h in these steps too: $why" > "$CASE_PATH/expected.txt";
   LIBRARY_NAME=libexample expect_report readme.sh "$CASE_PATH/expected.txt" README.md LICENSE include/word.h include/word_copy.h;
-  printf '%s\n' '## How it is built' '`example.c` has both functions.' >> README.md;
+  printf '%s\n' '## How it is built' '`example.c` has `example_repeat()` and `example_add()`.' >> README.md;
   sed -i 's|/word\.h|/example.h|g' README.md;
   expect passes unit-tests;
   sed -i 's|/example\.h|/examples.h|g' README.md;
@@ -2887,7 +3018,7 @@ case_a_readme_that_installs_what_nobody_built() {
 
 case_a_readme_without_code() {
   drop_license;
-  printf '%s\n' '# libexample' '' '## How it is built' '' '`example.c` has both functions.' > README.md;
+  printf '%s\n' '# libexample' '' '## How it is built' '' '`example.c` has `example_repeat()` and `example_add()`.' > README.md;
   expect passes unit-tests 'README.md: there is no example that can run, because no C block has an int main(). 0 fragment(s) left out.';
   rm README.md;
   expect passes unit-tests;
@@ -2931,7 +3062,9 @@ case_a_header_only_library() {
   mkdir tests;
   echo 'NAME="libexample"' > .github/library.conf;
   allow_ints example_double;
+  name_functions example_double;
   start_file include/example.h;
+  sed -i 's/^ \* @brief .*/&\n *\n * Several threads can use it at the same time./' include/example.h;
   printf '%s\n' '#ifndef EXAMPLE_H' '#define EXAMPLE_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXAMPLE_H' >> include/example.h;
   start_file tests/main.c;
   printf '%s\n' '#include "../include/example.h"' '/**' ' * Check the double.' ' *' ' * @return int' ' *   0 when it is right, otherwise 1.' ' */' 'int main(void) {' '  return (example_double(2) == 4) ? 0 : 1;' '}' >> tests/main.c;
@@ -3472,8 +3605,9 @@ case_a_function_no_test_calls() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
   allow_ints example_add example_twice example_one;
+  name_functions example_twice example_one;
   expect_failures 'coverage' '  src/example.c:73: never run: return number;';
-  expect fails coverage '  include/example.h:51: never run: return 2 * number;';
+  expect fails coverage '  include/example.h:53: never run: return 2 * number;';
   expect fails coverage 'the tests leave out the places above';
   # The two ways out of a condition that never ran count, and aren't listed.
   expect fails coverage 'src/example.c: lines 85.7% of 28, branches 88.8% of 18';
@@ -3540,6 +3674,7 @@ case_the_list_written_by_the_check() {
   replace include/example.h 'static inline int example_twice(int number)' 'static inline int example_double(int number)';
   add_code src/example.c uncalled-function.c;
   allow_ints example_add example_double example_one;
+  name_functions example_double example_one;
   expect passes 'coverage write' '.github/coverage.txt has 6 place(s) now.';
   expect_content .github/coverage.txt 'include/example.h | example_double | static inline int example_double(int number) { | no test yet' 'include/example.h | example_double | return 2 * number; | no test yet' \
     'src/example.c | example_one | int example_one(int number) { | no test yet' 'src/example.c | example_one | if (number > 1) { | no test yet' \
@@ -3577,6 +3712,7 @@ case_a_header_in_two_sources() {
   add_code include/example.h uncalled-function.h;
   add_code src/example.c uncalled-function.c;
   allow_ints example_add example_twice example_one;
+  name_functions example_twice example_one;
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  int numbers = example_twice(1);\n  numbers += example_one(1);\n  failures += check("two numbers", numbers == 3);';
   replace tests/greeting_main.c '  free(greeting);' $'  free(greeting);\n  int number = example_one(2);\n  if (number != 2) {\n    return EXIT_FAILURE;\n  }';
   expect_failures '';
@@ -3599,6 +3735,7 @@ case_a_library_without_code() {
 case_a_header_that_nothing_includes() {
   drop_license;
   allow_ints example_add example_double;
+  name_functions example_double;
   start_file include/extra.h;
   printf '%s\n' '#ifndef EXTRA_H' '#define EXTRA_H' '/**' ' * Double a number.' ' *' ' * @param int number' ' *   The number.' ' *' ' * @return int' ' *   Twice the number.' ' */' 'static inline int example_double(int number) {' '  return 2 * number;' '}' '#endif // EXTRA_H' >> include/extra.h;
   expect_failures 'coverage' '  include/extra.h:18: never run: return 2 * number;';
@@ -4442,6 +4579,7 @@ add_test_library() {
     '  size_t letters = strlen(repeated);' '  free(repeated);' '  return letters;' '}' >> src/example_counter.c;
   echo 'TEST_LIBRARY="example_counter*.h example_counter.c"' >> .github/library.conf;
   echo 'Its tests can link `libexample_test.so.1` or `libexample_test.a`.' >> README.md;
+  name_functions example_counter_letters;
   replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_counter.h"';
   replace tests/main.c '  int failures = test_example_repeat();' $'  int failures = test_example_repeat();\n  size_t letters = example_counter_letters("ab", 3);\n  failures += check("the letters of a text", letters == 6);\n  letters = example_counter_letters(NULL, 3);\n  failures += check("no letters without a text", letters == 0);';
 }
@@ -4523,6 +4661,7 @@ case_a_library_for_tests_with_a_hidden_need() {
   replace src/label.c '#include "label.h"' $'#include "../include/example.h"\n#include "label.h"';
   replace include/example.h '#include <stddef.h>' $'#include <stddef.h>\n\n/**\n * Give a number.\n *\n * @return size_t\n *   The number.\n */\nsize_t example_number(void);';
   replace src/label.c 'size_t example_internal_number(void) {' $'size_t example_number(void) {\n  return example_internal_number();\n}\n\n/** {@inheritdoc} */\nsize_t example_internal_number(void) {';
+  name_functions example_number;
   expect fails unit-tests 'libexample_test.so: a program sees example_number, which no header of include/ declares for this library.';
 }
 
@@ -4548,6 +4687,7 @@ case_a_library_for_tests_that_needs_a_library_for_tests() {
   add_test_library;
   add_pin public;
   keep_pin_for_the_tests;
+  name_functions example_counter_word;
   start_file include/example_counter_words.h;
   printf '%s\n' '#ifndef EXAMPLE_COUNTER_WORDS_H' '#define EXAMPLE_COUNTER_WORDS_H' '' '#include <word.h>' '' '#endif // EXAMPLE_COUNTER_WORDS_H' >> include/example_counter_words.h;
   replace include/example_counter_words.h '#endif // EXAMPLE_COUNTER_WORDS_H' $'/**\n * Copy a word.\n *\n * @return char*\n *   The word, which the caller frees.\n */\nstatic inline char* example_counter_word(void) {\n  return word_copy("word");\n}\n\n#endif // EXAMPLE_COUNTER_WORDS_H';
@@ -4996,6 +5136,7 @@ case_a_function_that_breaks_a_rule_on_purpose() {
   local header='include/example_rule_exceptions.h';
   drop_license;
   add_file rule-exceptions.h "$header";
+  name_functions example_measure_text;
   add_file rule-exceptions.c src/measure.c;
   replace tests/main.c '#include "../include/example.h"' $'#include "../include/example.h"\n#include "../include/example_rule_exceptions.h"';
   replace tests/main.c '  // What it refuses.' $'  // A function that breaks a rule on purpose.\n  size_t length = example_measure_text("%d and %s", 12, "more");\n  failures += check("a text is measured", length == 11);\n\n  // What it refuses.';

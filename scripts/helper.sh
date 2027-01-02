@@ -192,6 +192,7 @@ STATUS_WITHOUT_OK='';      # The statuses whose answers are all good ones, each 
 COMPATIBLE_CHANGES='';      # What changed since the last release without breaking a program, each with its reason.
 ENUMS_WITHOUT_OK='';       # Their names, as statements.sh wants them.
 COMPATIBLE_NAMES='';       # The names of COMPATIBLE_CHANGES.
+HEADER_WITHOUT_THREADS=''; # Why the main header says nothing about threads; see headers.sh.
 REPEATED_TEST_LINES='0';   # The lines of passed checks that are there more than once.
 # The jobs whose risky functions the library may call. Each holds the reason. See
 # calls.sh for the functions.
@@ -338,7 +339,7 @@ read_settings() {
       fail "library.conf: cannot read the line: $line";
     fi;
     case "${BASH_REMATCH[1]}" in
-      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | COMPATIBLE_CHANGES | REPEATED_TEST_LINES)
+      NAME | LINK | TEST_LINK | TEST_LIBRARY | TEST_WRAPS | TEST_DEFINES | TEST_LANGUAGES | OUTPUT_TESTS | THREADS | STRICT_WARNINGS | C_STANDARD | ANALYZER_LEVEL | SKIPPED_CHECKS | CHECKS_OFF | INT_RESULTS | INT_COUNTS | FAILING_EXAMPLES | SPECIAL_EXAMPLES | FUNCTION_PREFIXES | ALLOWED_NAMES | RULE_EXCEPTIONS | LONGEST_FUNCTION | STATUS_HEADER | STATUS_WITHOUT_OK | COMPATIBLE_CHANGES | HEADER_WITHOUT_THREADS | REPEATED_TEST_LINES)
         printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}";
         ;;
       *)
@@ -396,6 +397,9 @@ read_settings() {
   ENUMS_WITHOUT_OK=${REASON_NAMES[*]};
   read_reasons COMPATIBLE_CHANGES 'csv_read: only a const is new, and every call compiles' 'breaks no program';
   COMPATIBLE_NAMES=${REASON_NAMES[*]};
+  if [[ -n "$HEADER_WITHOUT_THREADS" && "${#HEADER_WITHOUT_THREADS}" -lt "$MIN_REASON_LENGTH" ]]; then
+    fail "library.conf: HEADER_WITHOUT_THREADS must hold the reason why the main header says nothing about threads.";
+  fi;
   if [[ ! "$REPEATED_TEST_LINES" =~ ^(0|[1-9][0-9]{0,4})$ ]]; then
     fail "library.conf: REPEATED_TEST_LINES must hold a number, such as 12.";
   fi;
@@ -1850,7 +1854,8 @@ build_library() {
 # Function to check that the library's C code is written one way: its names
 # (see names.sh), its layout and comments (see style.sh), its statements (see
 # statements.sh), the forms inside them (see forms.sh), and the types of pointers to
-# functions (see signatures.sh). It reads every C file but those a build makes, and
+# functions (see signatures.sh), and what its headers say to a program (see
+# headers.sh). It reads every C file but those a build makes, and
 # the README's C code. Each word of both has the American spelling (see
 # spelling.sh). It compares the functions of the headers that are there for double,
 # float and long double (see types.sh). Then it checks that the README names each
@@ -1919,6 +1924,10 @@ check_code_style() {
   "$SCRIPTS_PATH/signatures.sh" "${code_files[@]}" >&2;
   if [ $? -ne 0 ]; then
     note_finding "the pointers to functions above need a type with a name. README.md of c-library-ci lists the rules.";
+  fi;
+  LIBRARY_NAME="$NAME" FUNCTION_PREFIXES="$FUNCTION_PREFIXES" HEADER_WITHOUT_THREADS="$HEADER_WITHOUT_THREADS" "$SCRIPTS_PATH/headers.sh" README.md "${header_files[@]}" >&2;
+  if [ $? -ne 0 ]; then
+    note_finding "a program doesn't find in the headers or in the README what is named above. README.md of c-library-ci says where it has to stand.";
   fi;
   "$SCRIPTS_PATH/types.sh" .github/types.txt "${header_files[@]}" >&2;
   if [ $? -ne 0 ]; then
