@@ -606,7 +606,7 @@ case_a_readme_example() {
   expect_failures '';
   expect passes unit-tests 'README.md: 1 example(s) compiled and run, 1 fragment(s) left out.';
   replace README.md '#include <stdlib.h>' '';
-  expect_failures 'unit-tests linters' 'README.md:32:3: error';
+  expect_failures 'unit-tests linters' 'README.md:33:3: error';
   expect fails unit-tests 'README.md: example 1, on line 22, does not compile.';
 }
 
@@ -689,22 +689,22 @@ case_a_readme_example_that_reads_a_file() {
   printf '%s\n' '' '## A file' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(void) {' '  FILE *file = fopen("words.txt", "r");' '  if (file == NULL) {' \
     '    fprintf(stderr, "Error: there is no words.txt.\n");' '    return EXIT_FAILURE;' '  }' '  int letter = getc(file);' '  printf("%c\n", letter);' '  fprintf(stderr, "Now the input:\n");' '  letter = getchar();' '  printf("%c\n", letter);' \
     '  fclose(file);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'With this file:' '' "${fence}text" 'word' "$fence" '' 'it prints:' '' "${fence}text" 'w' 'Now the input:' 'w' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 77, ended with exit code 1.';
   expect_lines unit-tests 'Error: there is no words.txt.' 1;
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
-  expect passes unit-tests "==> README.md: example 2, on line 76, isn't compared: it ends with an error here";
+  expect passes unit-tests "==> README.md: example 2, on line 77, isn't compared: it ends with an error here";
   replace .github/library.conf 'FAILING_EXAMPLES="2"' 'SPECIAL_EXAMPLES="2 reads words.txt: the reader has to bring the words."';
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
 
   # It is compared too when it ends with an error, because it has all that it needs.
   replace README.md $'  fclose(file);\n  return EXIT_SUCCESS;' $'  fclose(file);\n  return EXIT_FAILURE;';
-  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 77, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md $'Now the input:\nw' $'Now the input:\nx';
-  expect fails unit-tests "README.md: example 2, on line 76, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 77, doesn't print what the README shows.";
   sed -i '/^With this file:/,$d' README.md;
-  expect fails unit-tests 'README.md: example 2, on line 76, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
+  expect fails unit-tests 'README.md: example 2, on line 77, reads words.txt, says SPECIAL_EXAMPLES of library.conf, but no block';
 }
 
 # Each command of the block is a run of the program. One of them ends with an error.
@@ -713,11 +713,11 @@ case_a_readme_example_with_commands() {
   printf '%s\n' '' '## A program' '' "${fence}c" '#include <stdio.h>' '#include <stdlib.h>' '' 'int main(int argc, char *argv[]) {' '  if (argc < 2) {' '    fprintf(stderr, "Error: a word is missing.\n");' \
     '    return EXIT_FAILURE;' '  }' '  printf("%d: %s\n", argc, argv[argc - 1]);' '  return EXIT_SUCCESS;' '}' "$fence" '' 'It answers:' '' "${fence}console" '$ ./words one two' '3: two' '' \
     '$ ./words' 'Error: a word is missing.' "$fence" >> README.md;
-  expect fails unit-tests 'README.md: example 2, on line 76, ended with exit code 1.';
+  expect fails unit-tests 'README.md: example 2, on line 77, ended with exit code 1.';
   echo 'FAILING_EXAMPLES="2"' >> .github/library.conf;
   expect passes unit-tests 'README.md: 2 of 2 example(s) print what the README shows.';
   replace README.md '3: two' '2: two';
-  expect fails unit-tests "README.md: example 2, on line 76, doesn't print what the README shows.";
+  expect fails unit-tests "README.md: example 2, on line 77, doesn't print what the README shows.";
   replace README.md '$ ./words one two' '$ ./words "one two"';
   expect fails unit-tests 'the check starts the command "./words "one two"" without a shell';
 
@@ -728,7 +728,7 @@ case_a_readme_example_with_commands() {
   # Without a command the example can't run, and a reason doesn't change that.
   sed -i 's/^\$ \.\/words/% .\/words/' README.md;
   echo 'SPECIAL_EXAMPLES="2 differs: it changes each time."' >> .github/library.conf;
-  expect fails unit-tests 'README.md: example 2, on line 76, has a console block without a command';
+  expect fails unit-tests 'README.md: example 2, on line 77, has a console block without a command';
 }
 
 # A program that prints for ever fills no disk, and an endless line doesn't fill the log.
@@ -795,7 +795,7 @@ case_an_installed_header_in_quotes() {
 case_a_readme_example_in_a_list() {
   add_pin public;
   printf '%s\n' '1. Copy a word:' '' '    ```C' '    #include <stdio.h>' '    #include <stdlib.h>' '    #include <word.h>' '' '    int main() {' \
-    '      char *word = word_copy("hello");' '      FILE *file = fopen("word.txt", "wx");' '      if (word == NULL || file == NULL || getchar() != EOF) {' '        return 1;' '      }' \
+    '      char *word = word_copy("hello");' '      FILE *file = fopen("word.txt", "wx");' '      if (word == NULL || file == NULL || getchar() != EOF) {' '        perror("word.txt");' '        return 1;' '      }' \
     '      fputs(word, file);' '      fclose(file);' '      free(word);' '      printf("done\n  twice\n");' '      return 0;' '    }' '    ```' '' '    It prints:' '' '    ```text' '    done' '      twice' '    ```' >> README.md;
   expect passes unit-tests 'README.md: 2 example(s) compiled and run, 1 fragment(s) left out.' <<< 'an answer';
   expect_lines unit-tests 'README.md: 2 of 2 example(s) print what the README shows.' 1;
@@ -995,11 +995,11 @@ case_the_code_of_the_examples() {
 # The unit tests job lets each of the three scripts read the README.
 case_an_example_in_another_form() {
   replace README.md '  free(text);' '  free( text);  // The text goes.';
-  expect_failures 'unit-tests' 'README.md:32: write one space between the code and its note.';
+  expect_failures 'unit-tests' 'README.md:33: write one space between the code and its note.';
   replace README.md '  free( text);  // The text goes.' $'  int is_long = text[0] == 0;\n  free(text);';
-  expect fails unit-tests 'README.md:32: write parentheses around the comparison';
+  expect fails unit-tests 'README.md:33: write parentheses around the comparison';
   replace README.md $'  int is_long = text[0] == 0;\n  free(text);' '  free(text); text = NULL;';
-  expect fails unit-tests 'README.md:32: write one statement on each line.';
+  expect fails unit-tests 'README.md:33: write one statement on each line.';
 }
 
 # The headers of an example: one too far down, one without a use, and a missing one.
@@ -1010,7 +1010,7 @@ case_the_headers_of_an_example() {
   expect_lines linters 'README.md:' 3;
   expect_lines linters 'README.md:23: remove this line' 1;
   expect_lines linters 'README.md:25: move this line up' 1;
-  expect_lines linters 'README.md:33: include <stddef.h>' 1;
+  expect_lines linters 'README.md:34: include <stddef.h>' 1;
 }
 
 # A 1 or a 0 for a yes or no in a doc comment, beside the numbers that are right there, and the
@@ -2753,6 +2753,31 @@ case_a_word_with_two_spellings() {
 # The way to install a library from its clone: both steps in the one sentence of all libraries,
 # with any line breaks, or both in blocks of code of one section. A README without the way
 # passes too.
+# An example that ends with a failure says why. The examples of both files have each form once.
+case_an_example_that_gives_no_reason() {
+  local data_path="$REPOSITORY_PATH/tests/data";
+  local header='/** Give a status its text. */ const char* word_status_text(enum word_status status);';
+  cp "$data_path/reasons-said.md" README.md;
+  expect_no_report reasons.sh README.md;
+  cp "$data_path/reasons.md" README.md;
+  expect_report reasons.sh "$data_path/reasons.txt" README.md;
+
+  # A header of the library has the function that gives a status its text, and the message names it.
+  echo "$header" > include/word.h;
+  sed 's/$/ word_status_text() gives a status its text./' "$data_path/reasons.txt" > "$CASE_PATH/expected.txt";
+  expect_report reasons.sh "$CASE_PATH/expected.txt" README.md include/example.h include/word.h;
+  rm include/word.h;
+  expect_reason 'missing.md' reasons.sh missing.md;
+}
+
+# The job says it too, and goes on to the other rules.
+case_an_example_of_the_library_that_gives_no_reason() {
+  expect passes unit-tests;
+  sed -i '0,/^  return \(0\|EXIT_SUCCESS\);$/s//  if (argument_count > 9) {\n    return 1;\n  }\n&/; s/^int main(void) {$/int main(int argument_count, char **arguments) {\n  (void)arguments;/' README.md;
+  expect fails unit-tests 'print the reason before "return 1;"';
+  expect_lines unit-tests 'the examples above can end with a failure and say nothing' 1;
+}
+
 case_a_readme_with_the_way_to_build() {
   local fence='```';
   drop_license;
@@ -5313,18 +5338,18 @@ case_the_download_of_a_shared_library() {
   for download in "$address/libexample.so -o /usr/local/lib/libexample.so" "$address/libexample.so.2 -o /usr/local/lib/libexample.so.2" \
     "$address/libexample.so.31 -o /usr/local/lib/libexample.so.31" "$address/libexample.so.3 -o /usr/local/lib/libexample.so" "$address/libexample.so"; do
     sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $download|" README.md;
-    expect fails unit-tests "README.md:79: $wanted";
+    expect fails unit-tests "README.md:80: $wanted";
   done;
   sed -i "s|^   sudo curl -fL .*libexample\\.so.*|   sudo curl -fL $address/libexample.so.3 -o /usr/local/lib/libexample.so.3|" README.md;
   expect passes unit-tests;
   # The link: none, one to another number, and one under the name of another library or of
   # another version.
   sed -i "s|^   $link\$|   sudo ldconfig|" README.md;
-  expect fails unit-tests "README.md:79: make the link for the build of a program behind the download: \"$link\".";
+  expect fails unit-tests "README.md:80: make the link for the build of a program behind the download: \"$link\".";
   for download in 'libexample.so.31 /usr/local/lib/libexample.so' 'libexample.so.3 /usr/local/lib/libother.so' 'libexample.so.3 /usr/local/lib/libexample.so.4' \
     'libexample.so.3 /usr/local/lib/libexample_so' 'libexample.so.3 /usr/local/lib/otherlibexample.so' 'libexampleXso.3 /usr/local/lib/libexample.so'; do
     sed -i "s|^   sudo l[dn].*|   sudo ln -sf $download|" README.md;
-    expect fails unit-tests "README.md:79: make the link for the build of a program behind the download: \"$link\".";
+    expect fails unit-tests "README.md:80: make the link for the build of a program behind the download: \"$link\".";
   done;
   # The link may stand in another folder, or where the steps are.
   for download in 'libexample.so.3 /opt/lib/libexample.so' 'libexample.so.3 libexample.so'; do
@@ -5333,7 +5358,7 @@ case_the_download_of_a_shared_library() {
   done;
   # A library for tests is a file of its own, and a README without a version is left alone.
   sed -i "s|^   sudo ln -sf libexample.so.3 libexample.so\$|   $link\n   sudo curl -fL $address/libexample_test.so -o /usr/local/lib/libexample_test.so|" README.md;
-  expect fails unit-tests 'README.md:81: the release has the file libexample_test.so.3: download that one';
+  expect fails unit-tests 'README.md:82: the release has the file libexample_test.so.3: download that one';
   expect_lines unit-tests 'the release has the file' 1;
   sed -i '/^   VERSION=v3.1.0$/d' README.md;
   expect passes unit-tests;

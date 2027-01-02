@@ -253,6 +253,7 @@ comment-in-front-of-a-comment.c | a doc comment right in front of another one | 
 example-with-a-long-comment.md | long line of a comment in an example | style.sh | split this line of the comment: it has 104 characters, and 100 are the limit.
 example-without-its-parameters.md | @param missing in an example | style.sh | the doc comment has 0 @param, and the function 1 parameters.
 example-without-its-result.md | @return missing in an example | style.sh | the doc comment says "@return ": write "@return int".
+example-without-a-reason.md | a way out of an example that says nothing | reasons.sh | print the reason before "return EXIT_FAILURE;"
 example-with-a-number-for-a-yes.md | 1 and 0 for a bool in an example | style.sh | the text about "@return bool" has a 1 or a 0 for a yes or no
 # What license.sh says about a library whose license or author is missing somewhere. Each folder
 # of license/ has the file with the mistake, and the others are in license/clean/.
