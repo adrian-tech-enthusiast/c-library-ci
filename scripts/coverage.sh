@@ -30,15 +30,17 @@
 # A letter is a byte, and the files have the same order on every machine.
 export LC_ALL=C;
 
+script_path=$(readlink -f "$0");
+scripts_path=$(dirname "$script_path");
+source "$scripts_path/coverage_list.sh" || exit 1;
+
 LIBRARY_PATH=$1;
 LIBRARY_NAME=$2;
 LIBRARY_STANDARD=$3;
 COUNTS_FILE=$4;
 ACTION=${5:-};
 
-LIST_NAME='.github/coverage.txt';   # The known places, from the library's folder.
-FIRST_REASON='no test yet';         # The reason of a place that "write" adds.
-LINE_FORM="<file> | <function> | <the line's text> | <the reason>";
+FIRST_REASON='no test yet';             # The reason of a place that "write" adds.
 LIST_HEADER=(
   "# The lines and branches that no test runs; c-library-ci's README explains the check."
   "# $LINE_FORM"
@@ -72,59 +74,18 @@ declare -A LINE_RUNS;        # How often a line of code ran.
 declare -A WAY_COUNTS;       # How many ways go out of a line of code.
 declare -A WAY_RUNS;         # How often a way was taken.
 
-# The lines of code, one after the other. The same index means the same line.
-CODE_FILES=();
+# More about the lines of code, with the indexes of CODE_FILES in coverage_list.sh.
 CODE_NUMBERS=();
-CODE_FUNCTIONS=();
-CODE_TEXTS=();
 CODE_WAYS=();       # How many ways go out of it.
 CODE_WAYS_RUN=();   # How many of them were taken.
 CODE_PROBLEMS=();   # What did not run; empty when everything did.
 CODE_ENTRIES=();    # The index of its line in the list; empty when it has none.
-declare -A FIRST_INDEXES;   # Where the lines of a file start in the arrays above.
-declare -A END_INDEXES;     # Where they end: the index after the last one.
-
-# The lines of the library's list.
-LIST_LINES=();        # All of them, the comments too.
-ENTRY_NUMBERS=();     # From here on only those that name a place. This is the line's number.
-ENTRY_CONTENTS=();
-ENTRY_FILES=();
-ENTRY_FUNCTIONS=();
-ENTRY_TEXTS=();
-ENTRY_REASONS=();
-ENTRY_STATES=();      # "gone" without such a line of code, "used" with a place that did not run, "left" otherwise.
 
 # The badges.
 BADGE_NAMES=();
 BADGE_VALUES=();
 BADGE_IMAGES=();      # How the README shows each one.
 BADGE_PICTURES=();
-
-# Function to take the spaces around a text away.
-#
-# Arguments:
-#   $1 - The name of the variable with the text.
-#
-# Usage:
-#   trim content;
-trim() {
-  local -n trimmed_text=$1;
-  trimmed_text=${trimmed_text#"${trimmed_text%%[![:space:]]*}"};
-  trimmed_text=${trimmed_text%"${trimmed_text##*[![:space:]]}"};
-}
-
-# Function to say whether a line of the list is a comment.
-#
-# Arguments:
-#   $1 - The line.
-#
-# Usage:
-#   if is_comment "$line"; then
-is_comment() {
-  local content=$1;
-  trim content;
-  [[ "$content" == '#'* ]];
-}
 
 # Function to find the name of a source in the library, and to say whether it
 # is measured: only the files in src/ and include/ are.
@@ -318,102 +279,6 @@ list_code() {
       fi;
     done;
     END_INDEXES[$name]=${#CODE_FILES[@]};
-  done;
-}
-
-# Function to find the text that a line of the list names, among the function's
-# lines of code. A text can hold a | too, so the code says where it ends.
-#
-# Arguments:
-#   $1 - The file that the line names.
-#   $2 - The function that it names.
-#   $3 - The rest of the line: the text, and the reason after a |.
-#
-# Outputs:
-#   The text; nothing when the code has no such line.
-#
-# Usage:
-#   text=$(find_text src/example.c example_add 'return 1; | no test yet');
-find_text() {
-  local name=$1;
-  local function_name=$2;
-  local rest=$3;
-  local end_index=${END_INDEXES[$name]:-0};
-  local index=${FIRST_INDEXES[$name]:-0};
-  local text='';
-  local longest_text='';
-  for ((; index < end_index; index++)); do
-    text=${CODE_TEXTS[index]};
-    if [ "${CODE_FUNCTIONS[index]}" != "$function_name" ] || [ "${#text}" -le "${#longest_text}" ]; then
-      continue;
-    fi;
-    if [[ "$rest" == "$text" || "$rest" == "$text |"* ]]; then
-      longest_text=$text;
-    fi;
-  done;
-  printf '%s' "$longest_text";
-}
-
-# Function to add a line of the list to the arrays above.
-#
-# Arguments:
-#   $1 - The line's number.
-#   $2 - The line, without the spaces around it.
-#
-# Usage:
-#   add_entry 3 'src/example.c | example_add | return 1; | no test yet';
-add_entry() {
-  local number=$1;
-  local content=$2;
-  local name='';
-  local function_name='';
-  local rest='';
-  local text='';
-  local reason='';
-  local state='gone';
-  if [[ "$content" == *' | '*' | '* ]]; then
-    name=${content%%' | '*};
-    rest=${content#*' | '};
-    function_name=${rest%%' | '*};
-    rest=${rest#*' | '};
-    text=$(find_text "$name" "$function_name" "$rest");
-  fi;
-  if [ -n "$text" ]; then
-    state='left';
-    reason=${rest#"$text"};
-    reason=${reason#' |'};
-    trim reason;
-  fi;
-  ENTRY_NUMBERS+=("$number");
-  ENTRY_CONTENTS+=("$content");
-  ENTRY_FILES+=("$name");
-  ENTRY_FUNCTIONS+=("$function_name");
-  ENTRY_TEXTS+=("$text");
-  ENTRY_REASONS+=("$reason");
-  ENTRY_STATES+=("$state");
-}
-
-# Function to read the library's list, if it has one.
-#
-# Arguments:
-#   $1 - The file with the list.
-#
-# Usage:
-#   read_list .github/coverage.txt;
-read_list() {
-  local list_file=$1;
-  local index=0;
-  local content='';
-  if [ ! -f "$list_file" ]; then
-    return;
-  fi;
-  mapfile -t LIST_LINES < "$list_file";
-  for index in "${!LIST_LINES[@]}"; do
-    content=${LIST_LINES[index]};
-    trim content;
-    if [ -n "$content" ] && ! is_comment "$content"; then
-      add_entry "$((index + 1))" "$content";
-    fi;
   done;
 }
 

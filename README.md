@@ -923,6 +923,14 @@ is gone, and for one without a reason. So the list only gets shorter. Without th
 that didn't run is an error. A header that no test includes counts as not run. Code that an `#if`
 leaves out is not compiled, so the check can't see it.
 
+A change of the line itself, such as another name for a variable, leaves an entry behind that names
+nothing. The `unit-tests` job asks that first, from the text alone: it needs no build and no test.
+The log names the entry, and says whether the file, the function or the line is gone:
+
+```text
+.github/coverage.txt:3: example_repeat() has no line with this text. Write the line as it is now, or remove the entry: src/example.c | example_repeat | return NULL; | the reason
+```
+
 A library that starts to use the check writes its list with `.github/build.sh coverage write`. Each
 place gets the reason `no test yet`, and the library is done when no line has that reason any more.
 Written again, the list keeps its comments and the reasons that are there.
@@ -1109,7 +1117,9 @@ reads it there, and stops when the two name different commits. The one of a libr
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
 **From v2.3.1 to v2.4.0,** an [example of the README](#the-readmes-examples) has to say why it ends
-with a failure. The log names each place that says nothing.
+with a failure. The log names each place that says nothing. An entry of
+[coverage.txt](#the-coverage-githubcoveragetxt) whose line has changed is named by the `unit-tests`
+job already.
 
 **From v2.3.0 to v2.3.1,** nothing changes for a library. When its dependencies lie in a folder
 outside of its own, as with `DEV_PREFIX`, the log of the `linters` job has no line "bad array
