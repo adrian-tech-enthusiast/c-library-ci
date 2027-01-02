@@ -160,12 +160,13 @@ find_tool() {
 # Usage:
 #   if is_looked_at public-int include/reader.h; then
 is_looked_at() {
-  if [ -z "${IS_ASKED_ABOUT[${2%%/*}]:-}" ]; then
+  # A path from the root, as that of a header outside of the library's folder, has no first folder.
+  if [[ ! "$2" =~ $FOLDER_PATTERN || -z "${IS_ASKED_ABOUT[${2%%/*}]:-}" ]]; then
     return 1;
   fi;
   case "${CHECK_PLACES[$1]:-}" in
     include) [[ "$2" == include/* ]] ;;
-    all) [[ "$2" =~ $FOLDER_PATTERN ]] ;;
+    all) return 0 ;;
     *) return 1 ;;
   esac;
 }

@@ -1089,6 +1089,10 @@ Replace the commit in the two files in `.github/workflows/`, and the version bes
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
+**From v2.3.0 to v2.3.1,** nothing changes for a library. When its dependencies lie in a folder
+outside of its own, as with `DEV_PREFIX`, the log of the `linters` job has no line "bad array
+subscript" any more.
+
 **From v2.2.0 to v2.3.0,** nothing changes that a program sees. The jobs find more, and the log
 names each place:
 
