@@ -2750,9 +2750,6 @@ case_a_word_with_two_spellings() {
   expect fails unit-tests 'write behavior, not behaviour';
 }
 
-# The way to install a library from its clone: both steps in the one sentence of all libraries,
-# with any line breaks, or both in blocks of code of one section. A README without the way
-# passes too.
 # An example that ends with a failure says why. The examples of both files have each form once.
 case_an_example_that_gives_no_reason() {
   local data_path="$REPOSITORY_PATH/tests/data";
@@ -2778,6 +2775,9 @@ case_an_example_of_the_library_that_gives_no_reason() {
   expect_lines unit-tests 'the examples above can end with a failure and say nothing' 1;
 }
 
+# The way to install a library from its clone: both steps in the one sentence of all libraries,
+# with any line breaks, or both in blocks of code of one section. A README without the way
+# passes too.
 case_a_readme_with_the_way_to_build() {
   local fence='```';
   drop_license;
