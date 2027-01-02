@@ -1423,11 +1423,10 @@ case_a_callback_whose_context_is_not_the_last() {
 # shares with others. What is no function doesn't have to.
 case_a_function_that_the_readme_does_not_name() {
   local data_path="$REPOSITORY_PATH/tests/data";
-  export FUNCTION_PREFIXES='example word';
   mv README.md example.md;
   cp "$data_path/functions-in-the-readme.h" include/words.h;
   cp "$data_path/functions-in-the-readme.md" README.md;
-  HEADER_WITHOUT_THREADS='says nothing in this case' expect_report headers.sh "$data_path/functions-in-the-readme.txt" README.md include/words.h;
+  FUNCTION_PREFIXES='example word' HEADER_WITHOUT_THREADS='says nothing in this case' expect_report headers.sh "$data_path/functions-in-the-readme.txt" README.md include/words.h;
   mv example.md README.md;
 
   # A bracket without its partner is named by another script, and a file that isn't there by this one.
@@ -1437,8 +1436,9 @@ case_a_function_that_the_readme_does_not_name() {
   LIBRARY_NAME=libnone expect_reason 'cannot read include/none.h' headers.sh README.md include/none.h include/example.h;
   rm include/words.h;
 
-  # The job says it too. Without a README, it has nothing to compare.
-  sed -i 's/example_add()/its second function/; s/example_add(2, 3, &sum)/0/' README.md;
+  # The job says it too. The start of every name is no group. Without a README, it has nothing to
+  # compare.
+  sed -i 's/`example_add()`/Its second function, with `example_` in its name too,/; s/example_add(2, 3, &sum)/0/' README.md;
   expect fails unit-tests 'include/example.h:56: name example_add() in README.md, in full: nobody who searches there finds it.';
   rm README.md;
   expect passes unit-tests;
@@ -1476,7 +1476,7 @@ case_a_main_header_without_a_word_about_threads() {
     printf '%s\n' '/*' ' * The license.' ' */' '' '/**' ' * @file word.h' ' *' " * $sentence" ' */' > include/word.h;
     expect_threads said 0 include/word.h;
   done;
-  for sentence in 'It is threadbare.' 'It calls word_threads().' 'It sews with a threads2.' 'It has no multithreads.'; do
+  for sentence in 'It is threadbare.' 'It calls word_threads().' 'It sews with a threads2.' 'It has 2threads.' 'It has no multithreads.'; do
     printf '%s\n' '/*' ' * Two threads in the license.' ' */' '' '/**' ' * @file word.h' ' *' " * $sentence" ' */' '/** Two threads in another comment. */' > include/word.h;
     expect_threads missing 5 include/word.h;
   done;
@@ -1491,15 +1491,19 @@ case_a_main_header_without_a_word_about_threads() {
   expect_threads missing 1 include/word.h include/word_list.h;
   mv include/word.h include/wor_d.h;
   expect_threads missing 1 include/wor_d.h include/word_list.h;
+  printf '%s\n' '' '/**' ' * @file no_header.h' ' */' > include/no_header.h;
   for library in libwords libwor; do
     LIBRARY_NAME=$library expect_threads said 0 include/wor_d.h include/word_list.h;
     LIBRARY_NAME=$library expect_threads said 0 include/word_list.h include/wor_d.h;
-    LIBRARY_NAME=$library expect_threads missing 1 include/wor_d.h;
+    LIBRARY_NAME=$library expect_threads missing 1 include/wor_d.h include/no_header.h;
   done;
-  rm include/wor_d.h include/word_list.h;
+  LIBRARY_NAME=libw_ord expect_threads missing 1 include/wor_d.h include/word_list.h;
+  rm include/wor_d.h include/no_header.h;
+  expect_no_report headers.sh none.md;
 
   # The job says it too, and a library can give a reason, as long as it needs one.
   unset LIBRARY_NAME;
+  mv include/word_list.h "$CASE_PATH/word_list.h";
   expect passes unit-tests;
   echo "$setting" >> .github/library.conf;
   expect fails unit-tests 'library.conf: remove HEADER_WITHOUT_THREADS: include/example.h says something about threads.';
@@ -1508,6 +1512,7 @@ case_a_main_header_without_a_word_about_threads() {
   sed -i 's/^HEADER_WITHOUT_THREADS=.*/HEADER_WITHOUT_THREADS="no reason"/' .github/library.conf;
   expect_failures "$CHECKS" 'library.conf: HEADER_WITHOUT_THREADS must hold the reason why the main header says nothing about threads.';
   sed -i '/^HEADER_WITHOUT_THREADS=/d' .github/library.conf;
+  mv "$CASE_PATH/word_list.h" include/word_list.h;
   expect fails unit-tests 'include/example.h:16: say in this comment what two threads may do at the same time';
 }
 

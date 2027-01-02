@@ -10,7 +10,8 @@ int word_reader_open(const char *path);
 int word_reader_close(void);
 void word_internal_reset(void);
 static inline int word_half(int number) {
-  return word_hidden(number) / (2);
+  word_hide(number);
+  return word_hidden(number);
 }
 typedef int (*word_visit_function)(char letter);
 typedef int word_plain_function(int number);
@@ -33,7 +34,9 @@ int word_reader(void);
 static inline int word_double(int number) {
   return word_half(number) * (4);
 }
-__attribute__((format(printf, 1, 2))) void word_log_text(const char *format, ...);
+int word_old_word_reader_open(void);
+__attribute__((format(printf, 1, 2)))
+void word_log_text(const char *format, ...);
 enum word_kind word_kind_of(
   const char *text,
   int (*pick)(int first));

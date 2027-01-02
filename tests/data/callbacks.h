@@ -15,6 +15,11 @@ struct word_job {
 };
 int word_each(char letter, int (*visit)(char letter, void *context), void *context, size_t count);
 int word_run(void *context, size_t count);
+int (word_in_brackets)(void *context, size_t count);
+void word_fill(double (*rows)[3], void *context, size_t count);
+static inline int word_value(const int *value, void *context, size_t count) {
+  return word_look((*value), context, count);
+}
 
 // The wrong ones.
 typedef int (*word_early_function)(void *context, size_t item);

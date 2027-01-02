@@ -94,7 +94,7 @@ read_file_comment() {
   local start=0;
   FILE_COMMENT='';
   FILE_COMMENT_LINE=1;
-  read_plain_lines "$file" || exit 1;
+  read_plain_lines "$file";
   for number in "${!FILE_LINES[@]}"; do
     line=${FILE_LINES[number]};
     if [[ "$line" == *'/*'* ]]; then
@@ -123,7 +123,8 @@ check_threads() {
   local name='';
   local place='';
   local main_headers=();
-  # The two can have their _ at other places: state_machine.h is the one of libstatemachine.
+
+  # The library and its header can have their _ at other places: libstatemachine has state_machine.h.
   for header in "$@"; do
     name=${header##*/};
     name=${name%.h};
@@ -207,10 +208,11 @@ check_function() {
         name_index=$((index - 1));
         index=${PARTNERS[index]};
         ;;
-      '[' | '{') index=${PARTNERS[index]} ;;
+      '[') index=${PARTNERS[index]} ;;
     esac;
   done;
   name=${CODE_TEXTS[name_index]};
+
   # Without a name, it is a type, a variable, or a pointer to a function.
   if [[ "${CODE_KINDS[name_index]}" != 'word' || "$name" == *_internal_* || -n "${IS_NAMED[$name]:-}" ]]; then
     return;
@@ -238,12 +240,16 @@ check_header() {
   local end=0;
   local block_end=0;
   read_code "$file" || return 1;
+
   # statements.sh names a bracket without its partner.
   if [ "$UNPAIRED_LINE" -gt 0 ]; then
     return;
   fi;
+
+  # A ( before a * starts a pointer to a function. What else starts so, such as (*value), has no
+  # parameter with the name context.
   for ((index = CODE_START; index < CODE_END; index++)); do
-    if [[ "${CODE_TEXTS[index]}" == '(' && "${CODE_TEXTS[index + 1]}" == '*' && "${CODE_TEXTS[PARTNERS[index] + 1]:-}" == '(' ]]; then
+    if [[ "${CODE_TEXTS[index]}" == '(' && "${CODE_TEXTS[index + 1]}" == '*' ]]; then
       check_callback "$index";
     fi;
   done;
@@ -271,7 +277,7 @@ if [ -f "$README" ]; then
   read_readme;
 fi;
 exit_code=0;
-thread_problem=$(check_threads "$@") || exit 1;
+thread_problem=$(check_threads "$@");
 if [ -n "$thread_problem" ]; then
   echo "$thread_problem";
   exit_code=1;
