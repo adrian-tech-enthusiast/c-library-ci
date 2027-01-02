@@ -329,7 +329,8 @@ expect_report() {
   fi;
 }
 
-# Function to check that a script reports nothing on some files.
+# Function to check that a script reports nothing on some files: it passes, and prints no line. A
+# mistake of the script itself shows only there, because bash goes on after most of them.
 #
 # Arguments:
 #   $1 - The script.
@@ -342,6 +343,8 @@ expect_no_report() {
   shift;
   if ! "$REPOSITORY_PATH/scripts/$script" "$@" > "$CASE_PATH/report.log" 2>&1; then
     report "$script fails; expected: passes. $(cat "$CASE_PATH/report.log")";
+  elif [ -s "$CASE_PATH/report.log" ]; then
+    report "$script passes; expected: without a line. $(cat "$CASE_PATH/report.log")";
   fi;
 }
 
@@ -2178,6 +2181,18 @@ case_an_answer_that_the_library_throws_away() {
   printf '%s\n' '#include "../../include/own_answers.h"' '#include "save_all.h"' 'void check_all(void) {' '  (void)own_open("a");' '  (void)save_all();' '}' > tests/more/check_all.c;
   echo 'tests/more/check_all.c:5: the answer of save_all() is thrown away, and the function belongs to this library: look at the answer, or let the function give none. [own-answer]' > "$CASE_PATH/expected.txt";
   expect_report queries.sh "$CASE_PATH/expected.txt" '' '' tests/more/check_all.c -- -std=c11;
+}
+
+# The dependencies can lie outside of the library's folder, as with DEV_PREFIX. What clang-query finds
+# in their headers is left out without a word, and a mistake in the library's own file is told.
+case_a_header_outside_of_the_library() {
+  mkdir "$CASE_PATH/outside";
+  printf '%s\n' 'int word_save(const char *text, int length);' > "$CASE_PATH/outside/word.h";
+  printf '%s\n' '#include <word.h>' '' 'int save(const char *text);' '' 'int save(const char *text) {' '  return word_save(text, 1) == 0 ? 1 : 0;' '}' > src/save.c;
+  expect_no_report queries.sh '' '' src/save.c -- -std=c11 -I"$CASE_PATH/outside";
+  replace src/save.c 'word_save(text, 1) == 0 ?' 'word_save(text, 1) ?';
+  echo 'src/save.c:6: word_save() is a number, and only a bool stands alone: compare it with 0, or make it a bool when it says yes or no. [number-alone]' > "$CASE_PATH/expected.txt";
+  expect_report queries.sh "$CASE_PATH/expected.txt" '' '' src/save.c -- -std=c11 -I"$CASE_PATH/outside";
 }
 
 # A sizeof with a type is a mistake where the result goes into a variable.
