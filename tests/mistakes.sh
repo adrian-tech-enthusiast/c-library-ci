@@ -310,6 +310,9 @@ build_calls;
   if [ -f "$SCRIPTS_PATH/signatures.sh" ]; then
     "$SCRIPTS_PATH/signatures.sh" src/*.[ch] 2>&1 | print_messages signatures.sh;
   fi;
+  if [ -f "$SCRIPTS_PATH/headers.sh" ]; then
+    HEADER_WITHOUT_THREADS='none of these files is a main header' "$SCRIPTS_PATH/headers.sh" none.md src/*.h 2>&1 | print_messages headers.sh;
+  fi;
   "$SCRIPTS_PATH/calls.sh" source '' src/*.[ch] 2>&1 | print_messages calls.sh;
   check_licenses;
   "$SCRIPTS_PATH/linters.sh" '' src/*.c -- -std="$C_STANDARD" -march="$MARCH" 2>&1 | print_messages linters.sh;

@@ -7,7 +7,7 @@ small files; everything they do is here, at a version the library chooses.
 
 | Job | What it does |
 |---|---|
-| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, that each file under Apache-2.0 [names its author](#the-license), and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs [the examples](#the-readmes-examples) of the library's README, which have to print what it shows |
+| `unit-tests` | builds the library and its tests into `bin/`, runs the tests, checks the names and the style of the code, that a function does the same [for double, float and long double](#the-functions-for-three-types-githubtypestxt), that the README says [how the library is built](#how-the-library-is-built) and names its [sources](#the-standards-and-papers), that the headers and the README [tell a program](#what-the-headers-and-the-readme-tell-a-program) what it has to know, that each header compiles on its own, that a program [sees](#the-calls-inside-a-library) nothing but the public functions, that each file under Apache-2.0 [names its author](#the-license), and that the README names [what a program needs too](#libraries-it-needs-githubdepstxt), runs the tests [twice at the same time](#the-tests), and compiles and runs [the examples](#the-readmes-examples) of the library's README, which have to print what it shows |
 | `sanitizers` | runs the tests under gcc's address, leak and undefined-behavior sanitizers. Each new block is filled with a byte that isn't 0, so that a forgotten value shows. Options in `ASAN_OPTIONS` come on top, and win. Then it runs the tests with [clang's check](#the-check-of-clang) for undefined behavior |
 | `thread-sanitizer` | runs the tests under gcc's thread sanitizer, when the library [has threads](#two-threads-at-the-same-memory): it finds two threads that use the same memory at once without a lock |
 | `valgrind` | runs the tests under Valgrind's Memcheck |
@@ -163,6 +163,7 @@ Lines of the form `SETTING="value"`. Only `NAME` is required.
 | `STATUS_HEADER` | the header of `include/` that holds [the enums of the statuses](#the-statements). Without the setting it is the library's name with `_status_codes.h`: `csv_status_codes.h` for libcsv. A library whose name has no `_` between its words sets `"state_machine_status_codes.h"` |
 | `STATUS_WITHOUT_OK` | the statuses whose answers are all good ones, each with the reason: `"csv_record_status: a record and the end are both good answers; file_find_status: found and not found are both answers"`. Such an enum has no `_OK` |
 | `COMPATIBLE_CHANGES` | what is gone or changed in `include/` since the last release and breaks no program, each name with the reason: `"word_count: only a const is new, and every call compiles"`. See [What a new version promises](#what-a-new-version-promises) |
+| `HEADER_WITHOUT_THREADS` | why the main header says nothing about threads: `"it has no function, and each name in it is a number"`. See [What the headers and the README tell a program](#what-the-headers-and-the-readme-tell-a-program) |
 | `INT_RESULTS` | the functions of `include/` that return an `int`, each with the reason, and the pointers to such functions: `"console_run: gives the exit code for main(); row_compare_function: is what qsort() calls"`. A parameter stands with its function, as in the next line. A name that needs no reason any more fails the job |
 | `INT_COUNTS` | the same for what counts in an `int`: a parameter with its function, a field alone. `"console_write.length: is what printf() takes; width: belongs to a struct of another library"` |
 | `MEMORY_CALLS` and eight more | why the library may call [risky functions](#the-risky-functions) of this kind |
@@ -620,6 +621,43 @@ done
 A header that the steps leave out stops each program that includes it, also through another header.
 A name without a file ends the download with an error. Each header keeps its own name. The names of
 a loop can go on in the next line behind a `\`.
+
+### What the headers and the README tell a program
+
+Somebody who writes a program with a library reads its headers and its README, and not `src/`. The
+unit tests job looks there for three things.
+
+**The context of a callback is its last parameter.** A callback is a function that the program gives
+to the library. It gets what it needs in a `void *context`, which stands at its end in every type
+of a pointer to a function in `include/`: in a `typedef`, a field of a struct and a parameter. So
+somebody who writes many callbacks never has to look it up:
+
+```text
+typedef bool (*word_visit_function)(const char *word, size_t position, void *context);
+```
+
+A type without a context is right too. The job knows the context by its name. So whether a
+`void *data` is one is for the review.
+
+**The main header says what two threads may do at the same time.** Nobody can see that in the code,
+and a program that guesses wrong fails only now and then. The sentence stands in the comment with
+`@file`, and the job looks for the word "thread" or "threads" in it. The main header is the one with
+the name of the library, `json.h` for libjson. In a library without one, any header can say it. When
+there is nothing to say, `HEADER_WITHOUT_THREADS` in `library.conf` holds the reason.
+
+**The README names each function of `include/` in full,** at any place. Somebody who searches there
+for `num_sumf()` doesn't find it in "the same with the suffix `f`". Only steps that no program calls
+can stand together: `` `file_analyzer_` `` names each function that starts this way. What every name
+of the library starts with, such as `` `file_` ``, names none. A function with
+[`_internal_`](#the-names) in its name is left out.
+
+The log names each place:
+
+```text
+include/word.h:31: write context as the last parameter of word_visit_function: it stands there in every callback.
+include/word.h:16: say in this comment what two threads may do at the same time, such as "Several threads can call every function at the same time.": nobody can see it in the code.
+include/word.h:52: name word_count() in README.md, in full: nobody who searches there finds it.
+```
 
 ### The license
 
@@ -1116,6 +1154,15 @@ Replace the commit in the two files in `.github/workflows/`, and the version bes
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
 
+**From v2.4.0 to v2.5.0,** the `unit-tests` job looks for three things that
+[a program has to know](#what-the-headers-and-the-readme-tell-a-program). The log names each place:
+
+| What | Where |
+|---|---|
+| a word about threads in the comment with `@file` of the main header, or `HEADER_WITHOUT_THREADS` | `include/`, or `library.conf` |
+| the whole name of each function | `README.md` |
+| the `void *context` of a callback as its last parameter; a program sees this change, so the library gets a new main version | `include/` |
+
 **From v2.3.1 to v2.4.0,** an [example of the README](#the-readmes-examples) has to say why it ends
 with a failure. The log names each place that says nothing. An entry of
 [coverage.txt](#the-coverage-githubcoveragetxt) whose line has changed is named by the `unit-tests`
@@ -1353,8 +1400,8 @@ under "Actions" has the button that turns it on again.
 
 ## What the checks find
 
-The self-test holds 283 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 250 of 283 planted mistakes. Found means that a message is about
+The self-test holds 284 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 251 of 284 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.

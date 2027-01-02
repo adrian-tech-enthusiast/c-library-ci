@@ -1,0 +1,6 @@
+include/callbacks.h:20: write context as the last parameter of word_early_function: it stands there in every callback.
+include/callbacks.h:23: write context as the last parameter of word_long_function: it stands there in every callback.
+include/callbacks.h:28: write context as the last parameter of stop: it stands there in every callback.
+include/callbacks.h:30: write context as the last parameter of visit: it stands there in every callback.
+include/callbacks.h:31: write context as the last parameter of inner: it stands there in every callback.
+include/callbacks.h:32: write context as the last parameter of this pointer to a function: it stands there in every callback.

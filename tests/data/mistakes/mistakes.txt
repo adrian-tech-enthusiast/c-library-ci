@@ -226,6 +226,7 @@ empty-parameter-list.h | () without void | gcc | [-Werror=strict-prototypes]
 declaration-without-a-comment.h | declaration without a comment | style.sh | the function has no doc comment.
 struct-without-a-comment.h | struct without a comment | style.sh | the type has no doc comment.
 member-without-a-comment.h | member without a comment | style.sh | the field has no doc comment.
+callback-context-first.h | context that isn't the last parameter of a callback | headers.sh | write context as the last parameter of example_look_function
 callback-with-another-type.h | another type in the comment of a pointer to a function | style.sh | the doc comment of the field says "@var int (*compare)(double first, double second)."
 number-for-a-yes.c | 1 and 0 for a bool in a doc comment | style.sh | the text about "@return bool" has a 1 or a 0 for a yes or no
 enum-value-without-a-comment.h | enum value without a comment | style.sh | the value of the enum has no doc comment.

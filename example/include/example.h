@@ -16,6 +16,8 @@
 /**
  * @file example.h
  * @brief Repeat a text, and add two numbers without an overflow.
+ *
+ * The library keeps nothing between two calls, so several threads can use it at the same time.
  */
 
 #ifndef EXAMPLE_H
