@@ -26,6 +26,7 @@ copies the text as often as the caller wants.
 int main(void) {
   char *text = example_repeat("hello ", 2);
   if (text == NULL) {
+    fprintf(stderr, "Error: there is no memory for the text.\n");
     return EXIT_FAILURE;
   }
   printf("[%s]\n", text);

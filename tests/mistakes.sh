@@ -298,6 +298,11 @@ build_calls;
 (
   "$SCRIPTS_PATH/names.sh" '' 'example' src/*.[ch] 2>&1 | print_messages names.sh;
   "$SCRIPTS_PATH/style.sh" src/*.[ch] src/*.md 2>&1 | print_messages style.sh;
+  if [ -f "$SCRIPTS_PATH/reasons.sh" ]; then
+    for file in src/*.md; do
+      "$SCRIPTS_PATH/reasons.sh" "$file" 2>&1;
+    done | print_messages reasons.sh;
+  fi;
   "$SCRIPTS_PATH/statements.sh" src/*.[ch] 2>&1 | print_messages statements.sh;
   if [ -f "$SCRIPTS_PATH/forms.sh" ]; then
     "$SCRIPTS_PATH/forms.sh" src/*.[ch] 2>&1 | print_messages forms.sh;

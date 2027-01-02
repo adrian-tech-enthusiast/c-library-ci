@@ -1855,7 +1855,8 @@ build_library() {
 # spelling.sh). It compares the functions of the headers that are there for double,
 # float and long double (see types.sh). Then it checks that the README names each
 # standard and paper of the library's own code (see sources.sh), each source, and each
-# header in the steps that download them (see readme.sh).
+# header in the steps that download them (see readme.sh), and that no example of it ends with a
+# failure without saying why (see reasons.sh).
 #
 # It goes on after a finding, so a library sees the mistakes of all these scripts in one run.
 #
@@ -1934,6 +1935,10 @@ check_code_style() {
     LIBRARY_NAME="$NAME" "$SCRIPTS_PATH/readme.sh" README.md LICENSE "${source_files[@]}" "${header_files[@]}" >&2;
     if [ $? -ne 0 ]; then
       note_finding "the README needs the changes above. README.md of c-library-ci lists the rules.";
+    fi;
+    "$SCRIPTS_PATH/reasons.sh" README.md "${header_files[@]}" >&2;
+    if [ $? -ne 0 ]; then
+      note_finding "the examples above can end with a failure and say nothing. README.md of c-library-ci tells what counts as a reason.";
     fi;
   fi;
 }

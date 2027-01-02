@@ -991,6 +991,25 @@ the line of the README. They need no doc comments, because the text around them 
 One sentence is enough. But a comment that has a `@param` or a `@return` has all of them, as in the
 files.
 
+**An example says why it ends with a failure.** Who copies it gets its ways out too, and the job
+runs only the good one. So the log names each `return` of `main()` with a failure, and each
+`exit()`, when nothing says the reason before:
+
+```text
+README.md:189: print the reason before "return EXIT_FAILURE;": the program ends with a failure here, and nothing says why. stats_status_text() gives a status its text.
+```
+
+| What counts as the reason | An example |
+|---|---|
+| the block of the way out prints something | `if (status != WORD_OK) { fprintf(stderr, …); return EXIT_FAILURE; }` |
+| the same answer was looked at before, and its bad values were printed | an `if` or an `else` with `fprintf()`, and then `return (status == WORD_OK) ? EXIT_SUCCESS : EXIT_FAILURE;` |
+| the answer comes from a function of the example that writes to `stderr` | `if (!read_word(&word)) { return EXIT_FAILURE; }` |
+| tests have printed their failures | `failures += unit_test_int(…);`, and then `return (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;` |
+
+A function that hands its status to the caller ends nothing, so `main()` has to say the reason. The
+job can't see whether the sentence is the right one, and whether a function that writes to `stderr`
+does it for each of its failures.
+
 The job links an example with everything in `LINK`, and a user has only what the README says. So
 when the README has commands such as `gcc my_program.c -ljson` or `gcc my_program.c libjson.a -lm`,
 one of them has to link the example too, and each command has to link one of the examples.
@@ -1088,6 +1107,9 @@ it.
 Replace the commit in the two files in `.github/workflows/`, and the version beside it. `build.sh`
 reads it there, and stops when the two name different commits. The one of a library from before
 v2.1.0 names the commit too: copy the new [build.sh](example/.github/build.sh) in its place.
+
+**From v2.3.1 to v2.4.0,** an [example of the README](#the-readmes-examples) has to say why it ends
+with a failure. The log names each place that says nothing.
 
 **From v2.3.0 to v2.3.1,** nothing changes for a library. When its dependencies lie in a folder
 outside of its own, as with `DEV_PREFIX`, the log of the `linters` job has no line "bad array
@@ -1321,8 +1343,8 @@ under "Actions" has the button that turns it on again.
 
 ## What the checks find
 
-The self-test holds 282 small files with one mistake in each, such as a block that is freed twice or
-a name in capitals. The checks find 249 of 282 planted mistakes. Found means that a message is about
+The self-test holds 283 small files with one mistake in each, such as a block that is freed twice or
+a name in capitals. The checks find 250 of 283 planted mistakes. Found means that a message is about
 this mistake. [`mistakes.txt`](tests/data/mistakes/mistakes.txt) names the check for each of them,
 and for each of the others the reason why no check sees it. So a library that passes still needs a
 reader.
