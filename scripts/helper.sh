@@ -1856,7 +1856,8 @@ build_library() {
 # float and long double (see types.sh). Then it checks that the README names each
 # standard and paper of the library's own code (see sources.sh), each source, and each
 # header in the steps that download them (see readme.sh), and that no example of it ends with a
-# failure without saying why (see reasons.sh).
+# failure without saying why (see reasons.sh). And each entry of .github/coverage.txt has to name a
+# line that is still there (see entries.sh).
 #
 # It goes on after a finding, so a library sees the mistakes of all these scripts in one run.
 #
@@ -1940,6 +1941,10 @@ check_code_style() {
     if [ $? -ne 0 ]; then
       note_finding "the examples above can end with a failure and say nothing. README.md of c-library-ci tells what counts as a reason.";
     fi;
+  fi;
+  "$SCRIPTS_PATH/entries.sh" >&2;
+  if [ $? -ne 0 ]; then
+    note_finding "the entries above name no line of the code any more. The coverage job would say it too, after all tests.";
   fi;
 }
 

@@ -3524,8 +3524,10 @@ case_a_list_that_is_out_of_date() {
   # The text, the function and the file are gone, and one line has no parts. The
   # second text only starts like a line of the code.
   printf '%s\n' 'src/example.c | example_add | *sum = first - second; | no test yet' 'src/example.c | example_add | *sum = first + second; // The sum. | no test yet' 'src/example.c | example_sum | return 1; | no test yet' 'src/other.c | example_add | return 1; | no test yet' 'return 1;' > .github/coverage.txt;
-  expect_failures 'coverage' '.github/coverage.txt:1: the code has no such line. Remove it, or write it as <file> | <function> |';
-  expect fails coverage ': src/example.c | example_add | *sum = first - second; | no test yet';
+  # The job with the style check says it too, and both mean the same five lines.
+  expect_failures 'unit-tests coverage' ': src/example.c | example_add | *sum = first - second; | no test yet';
+  expect_lines unit-tests '.github/coverage.txt:' 5;
+  expect fails coverage '.github/coverage.txt:1: the code has no such line. Remove it, or write it as <file> | <function> |';
   expect fails coverage ': src/example.c | example_sum | return 1; | no test yet';
   expect fails coverage ': src/other.c | example_add | return 1; | no test yet';
   expect fails coverage ': return 1;';
@@ -3726,6 +3728,43 @@ case_the_gcov_of_the_compiler() {
   mv "$CASE_PATH/programs/gcc-0" "$CASE_PATH/programs/compiler";
   export CC="$CASE_PATH/programs/compiler";
   expect passes coverage;
+}
+
+# An entry whose line has changed, one of a function with another name, one of a file that is gone,
+# one whose text stands in another function only, and one that isn't an entry. What the coverage job
+# reads as the right line passes here too: a | in the line, a line in a header, and a function's own.
+case_the_entries_of_the_coverage() {
+  local list='.github/coverage.txt';
+  local form="<file> | <function> | <the line's text> | <the reason>";
+  local old_line='src/example.c | example_add | *sum = first - second; | no test yet';
+  local old_function='src/example.c | example_sum | return EXAMPLE_OK; | no test yet';
+  local old_file='src/other.c | example_add | return EXAMPLE_OK; | no test yet';
+  local other_function='src/example.c | example_repeat | *sum = first + second; | no test yet';
+  expect_no_report entries.sh;
+  add_code src/example.c coverage-entries.c;
+  cp "$REPOSITORY_PATH/tests/data/coverage-entries.h" include/coverage_entries.h;
+  cp "$REPOSITORY_PATH/tests/data/coverage-entries.txt" "$list";
+  expect_no_report entries.sh;
+  printf '%s\n' "$old_line" "  $old_function" "$old_file" '# A comment | with | three marks | of these' "$other_function" '' 'return 1;' >> "$list";
+  printf '%s\n' \
+    "$list:10: example_add() has no line with this text. Write the line as it is now, or remove the entry: $old_line" \
+    "$list:11: src/example.c has no function example_sum(). Name the one where the line stands now, or remove the entry: $old_function" \
+    "$list:12: there is no file src/other.c. Name the one where the line stands now, or remove the entry: $old_file" \
+    "$list:14: example_repeat() has no line with this text. Write the line as it is now, or remove the entry: $other_function" \
+    "$list:16: write the entry as $form: return 1;" > "$CASE_PATH/expected.txt";
+  expect_report entries.sh "$CASE_PATH/expected.txt";
+
+  # A bracket without its partner hides the functions, and statements.sh names that place.
+  echo '}' >> src/example.c;
+  sed -i '/src\/example\.c/d' "$CASE_PATH/expected.txt";
+  expect_report entries.sh "$CASE_PATH/expected.txt";
+}
+
+# The job says it before it builds anything, beside the other findings.
+case_an_entry_of_the_coverage_without_its_line() {
+  echo 'src/example.c | example_add | *sum = first - second; | no test yet' > .github/coverage.txt;
+  expect fails unit-tests '.github/coverage.txt:1: example_add() has no line with this text.';
+  expect_lines unit-tests 'the entries above name no line of the code any more' 1;
 }
 
 case_a_wrong_argument_of_the_coverage() {
